@@ -9,8 +9,8 @@
   Never merge directories. Stop before writes if any planned target conflicts.
 
 Local state belongs to the current user and checkout. Do not put it in Git.
-The key includes the path, device, directory inode and creation time when
-available. After replacing a checkout, review the plan before a full sync.
+The key includes the path, device and directory inode. After replacing a
+checkout, review the plan before a full sync.
 Match the committed files to the template before claiming them. Updates
 preserve ordinary permission bits.
 Only synchronize trusted declarations. Review changes to skills and policies

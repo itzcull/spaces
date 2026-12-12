@@ -5,7 +5,9 @@ The framework does not manage accounts or credentials.
 
 ## Start a space
 
-From a checkout, run `nix build` and put `result/bin` on PATH.
+Run `nix run . -- --help` from a checkout. Nix builds the Go CLI and
+supplies the declaration resolver. To use `spaces` in the current shell,
+run `nix build`, then `export PATH="$PWD/result/bin:$PATH"`.
 For an existing directory, replace init with adopt. Adopt writes only
 `space.json`. Run from a trusted directory. Review skills before loading them.
 
@@ -89,6 +91,10 @@ committing. Local recovery records live under `$XDG_STATE_HOME/spaces`
 (default `~/.local/state/spaces`). Do not delete these during a migration.
 
 ## Contributing
+
+The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
+To check upgrade and rollback with a previous build, run
+`bash tests/upgrade.sh /path/to/previous/bin/spaces`.
 
 Run `bash tests/declarations.sh`, `bash tests/cli.sh`, `bash tests/ownership.sh`,
 `bash tests/migrations.sh`,
