@@ -39,6 +39,14 @@ echo pinned > "$tmp/remote/SKILL.md"
 git -C "$tmp/remote" add .
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qm init
 "$bin" skill add "file://$tmp/remote" --ref HEAD
+mkdir "$tmp/partial"
+cp space.json "$tmp/partial/"
+cp -R skills "$tmp/partial/"
+"$bin" sync "$tmp/partial" --directories-only --json > result
+jq -e 'any(.items[]; .path=="meetings" and .status=="created") and
+  any(.items[]; .path==".agents/skills/remote/" and .status=="deferred") and
+  any(.items[]; .path==".agents/skills/spaces-cli/SKILL.md" and .status=="deferred")' result
+[[ -d "$tmp/partial/meetings" && ! -e "$tmp/partial/.agents" ]]
 echo later > "$tmp/remote/SKILL.md"
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qam changed
 "$bin" skill sync

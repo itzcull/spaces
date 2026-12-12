@@ -121,12 +121,26 @@ func inspectTree(root string, m manifest, s *state) ([]change, error) {
 
 func (c change) report(root string, m manifest, opt options) {
 	file := c.status == "create" || c.status == "update"
-	if opt.directoriesOnly && file {
-		fmt.Fprintf(os.Stderr, "Deferred %s %s; review with spaces plan at %s\n", c.status, c.path, root)
+	if opt.directoriesOnly && c.status != "missing" {
+		if opt.json {
+			opt.emit(map[string]string{"status": "deferred", "path": c.path, "action": c.status}, "")
+		} else {
+			fmt.Fprintf(os.Stderr, "Deferred %s %s; review with spaces plan at %s\n", c.status, c.path, root)
+		}
 		return
 	}
-	if opt.command == "plan" && c.status == "missing" {
-		c.status = "mkdir"
+	switch opt.command {
+	case "plan":
+		if c.status == "missing" {
+			c.status = "mkdir"
+		}
+	case "sync", "init":
+		switch c.status {
+		case "missing", "create":
+			c.status = "created"
+		case "update":
+			c.status = "updated"
+		}
 	}
 	item := map[string]string{"status": c.status, "path": c.path}
 	line := c.status + " " + c.path
