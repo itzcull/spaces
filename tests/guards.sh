@@ -15,6 +15,16 @@ refuse config validate
 echo '{"version":1,"name":"study","conventions":{"decisions":{"template":"../external"}}}' > space.json
 refuse init "$tmp/unsafe" --config space.json
 [[ ! -e "$tmp/unsafe" ]]
+echo '{"version":1,"name":"study","layout":{"reports":"reports"}}' > "$tmp/config"
+rm space.json
+touch reports
+refuse adopt . --config "$tmp/config"
+[[ ! -e space.json && ! -e .spaces ]]
+rm reports
+refuse list --config "$tmp/missing"
+echo '{"version":1,"name":"study","conventions":{"decisions":{"template":"./missing.md"}}}' > space.json
+refuse sync
+[[ ! -e meetings ]]
 rm space.json
 "$bin" adopt
 "$bin" sync

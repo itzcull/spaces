@@ -89,6 +89,7 @@ type result struct {
 	Items        []any       `json:"items"`
 }
 type options struct {
+	registry                    map[string]registration
 	dryRun                      bool
 	recursive, preflight        bool
 	fresh                       bool
@@ -269,6 +270,7 @@ func (o *options) run(args []string) (int, error) {
 			return 0, fmt.Errorf("invalid registry: %s", path)
 		}
 	}
+	o.registry = registry
 	if space != "" && registry[space].Root == "" {
 		return 0, fail(invalidSelector, "unknown space %s", space)
 	}
@@ -284,6 +286,9 @@ func (o *options) run(args []string) (int, error) {
 		return o.tree(roots)
 	}
 	if o.command == "list" && !o.recursive {
+		if o.target != "" && (space != "" || o.configPath != "" || len(rest) > 0) {
+			return 0, fail(invalidSelector, "list requires --recursive to select a root")
+		}
 		for _, name := range sortedKeys(registry) {
 			p := registry[name].Root
 			o.emit(map[string]string{"name": name, "path": p}, name+" "+p)
@@ -307,6 +312,9 @@ func (opt options) execute(root string, item registration) (int, error) {
 	opt.out.Root = root
 	m, err := loadManifest(root, item, opt)
 	if err != nil {
+		return 0, err
+	}
+	if err := opt.protectChildren(root, m); err != nil {
 		return 0, err
 	}
 	opt.out.Source = m.Source
@@ -381,6 +389,14 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if err := m.loadTransitions(root); err != nil {
 			return 0, fail(migrationHistory, "%w", err)
 		}
+		if err := opt.protectChildren(root, m); err != nil {
+			return 0, err
+		}
+		if opt.command == "sync" || opt.preflight {
+			if _, err := m.Config.decisionTemplate(root); err != nil {
+				return 0, err
+			}
+		}
 		m.Fresh = opt.fresh
 	}
 	if opt.command == "migration list" || opt.command == "migration show" {
@@ -420,12 +436,18 @@ func (opt options) execute(root string, item registration) (int, error) {
 				return 0, errors.New("layout changed; generate and review a migration first")
 			case "check", "doctor":
 				return 1, nil
+			case "plan":
+				return 0, nil
 			}
 		}
 	} else if opt.command == "config diff" {
 		return 0, errors.New("config diff requires version 1")
 	}
 	if m.Config != nil && (opt.command == "check" || opt.command == "doctor") {
+		if info, e := checked(root, m.Config.Layout["decisions"]); e == nil && info != nil && !info.IsDir() {
+			opt.emit(map[string]string{"path": m.Config.Layout["decisions"], "status": "conflict"}, "conflict "+m.Config.Layout["decisions"])
+			return 1, nil
+		}
 		records, err := m.Config.decisions(root)
 		if err != nil {
 			return 0, err

@@ -8,6 +8,49 @@ import (
 	"strings"
 )
 
+// Host declarations have no space.json marker for filesystem checks to find.
+func (o options) protectChildren(root string, m manifest) error {
+	for _, entry := range o.registry {
+		if entry.Manifest == nil && (len(entry.Declaration) == 0 || string(entry.Declaration) == "null") {
+			continue
+		}
+		child, err := canonical(entry.Root)
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, child)
+		if err != nil || rel == "." || !filepath.IsLocal(rel) {
+			continue
+		}
+		boundary := pathKey(rel)
+		conflict := func(p string) bool { return containsPath(boundary, pathKey(p)) }
+		blocked := func(p string) bool { return conflict(p) || containsPath(pathKey(p), boundary) }
+		if m.Config != nil {
+			if blocked(".spaces") || blocked(".agents") || blocked(m.Config.Layout["decisions"]) || blocked(m.Config.Layout["repos"]) {
+				return fmt.Errorf("protected host space: %s", child)
+			}
+		}
+		for _, p := range m.Directories {
+			if conflict(p) {
+				return &pathConflict{p}
+			}
+		}
+		for p := range m.Files {
+			if blocked(p) {
+				return &pathConflict{p}
+			}
+		}
+		for _, version := range m.Migrations {
+			for _, op := range version {
+				if blocked(op.From) || blocked(op.To) {
+					return fail(migrationEndpoint, "refusing to move host space: %s", child)
+				}
+			}
+		}
+	}
+	return nil
+}
+
 type node struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
@@ -48,6 +91,7 @@ func (n node) children(c *config) ([]node, error) {
 func (o options) tree(roots []node) (int, error) {
 	var nodes []node
 	seen := map[string]bool{}
+	var physical []os.FileInfo
 	var visit func(node) error
 	visit = func(n node) error {
 		key := pathKey(n.Path)
@@ -55,6 +99,27 @@ func (o options) tree(roots []node) (int, error) {
 			return fmt.Errorf("repeated space %s", n.Path)
 		}
 		seen[key] = true
+		if n.Parent != "" {
+			_, registered, err := resolveTarget(o.registry, n.Path)
+			if err != nil {
+				return err
+			}
+			if registered.Manifest != nil || len(registered.Declaration) > 0 && string(registered.Declaration) != "null" {
+				return fmt.Errorf("host-defined child %s; manage this root separately", n.Path)
+			}
+		}
+		if !n.Missing {
+			info, err := os.Stat(n.Path)
+			if err != nil {
+				return err
+			}
+			for _, prior := range physical {
+				if os.SameFile(prior, info) {
+					return fmt.Errorf("repeated physical space %s", n.Path)
+				}
+			}
+			physical = append(physical, info)
+		}
 		if n.Missing {
 			nodes = append(nodes, n)
 			return nil
@@ -103,7 +168,7 @@ func (o options) tree(roots []node) (int, error) {
 			if n.Missing {
 				continue
 			}
-			probe := options{command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
+			probe := options{registry: o.registry, command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
 			if _, err := probe.execute(n.Path, n.item); err != nil {
 				return 0, fmt.Errorf("preflight %s: %w", n.Path, err)
 			}
@@ -179,7 +244,8 @@ func (o options) doctor(root string, item registration) (int, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
 	}
-	probe := options{command: "doctor", configPath: o.configPath, json: true, out: &result{}}
+	missing := false
+	probe := options{registry: o.registry, command: "doctor", configPath: o.configPath, json: true, out: &result{}}
 	m, err := loadManifest(root, item, probe)
 	if err != nil {
 		report(root, "error", err.Error(), "review the declaration")
@@ -191,15 +257,11 @@ func (o options) doctor(root string, item registration) (int, error) {
 			report(root, "error", err.Error(), "review child ownership")
 			return 0, err
 		}
-		missing := false
 		for _, child := range children {
 			if child.Missing {
 				report(child.Path, "warning", "missing child", "review plan --recursive")
 				missing = true
 			}
-		}
-		if missing {
-			return 1, nil
 		}
 		if _, err := c.decisionTemplate(root); err != nil {
 			report(root, "error", err.Error(), "check conventions.decisions.template")
@@ -241,6 +303,9 @@ func (o options) doctor(root string, item registration) (int, error) {
 		default:
 			report(root, "warning", "pending layout change", "review migration plan")
 		}
+	}
+	if missing {
+		code = 1
 	}
 	if code == 0 && len(probe.out.Items) == 0 {
 		report(root, "ok", "ready (this root only)", "use check --recursive to verify child spaces")

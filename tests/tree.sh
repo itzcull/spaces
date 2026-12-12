@@ -12,6 +12,14 @@ cd "$tmp/study"
 echo '{"version":1,"name":"study","spaces":{"eng":{},"sales":{}},"layout":{"spaces":"domains"}}' > space.json
 "$bin" sync
 [[ ! -e domains/eng ]]
+jq -n --arg root "$PWD/domains/eng" '{eng:{root:$root,declaration:{version:1,name:"eng",layout:{meetings:"sessions"}}}}' > "$tmp/reg"
+if SPACES_REGISTRY="$tmp/reg" "$bin" sync --recursive; then exit 1; fi
+[[ ! -e domains/eng ]]
+mkdir "$tmp/legacy"
+echo '{"templates":[],"files":{"host/private":"bad"}}' > "$tmp/legacy/space.json"
+jq --arg root "$tmp/legacy/host" '.eng.root=$root' "$tmp/reg" > "$tmp/hosts"
+if SPACES_REGISTRY="$tmp/hosts" "$bin" sync "$tmp/legacy"; then exit 1; fi
+[[ ! -e $tmp/legacy/host ]]
 "$bin" plan --recursive --diff --json > preview
 jq -e '.items[] | select((.root // "")|endswith("/domains/eng")) |
   ([.items[]|select(.status=="mkdir")]|length)==5 and

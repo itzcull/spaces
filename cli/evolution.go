@@ -186,6 +186,9 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if !t.Draft {
 		// A proposal must pass the same checks as a plan before it can replace the baseline.
 		m.addTransition(t)
+		if err := o.protectChildren(root, m); err != nil {
+			return err
+		}
 		pending, err := s.pendingVersions(root, m)
 		if err != nil {
 			return fmt.Errorf("cannot generate migration: %w", err)

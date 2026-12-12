@@ -160,6 +160,9 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 				return m, err
 			}
 		}
+		if err := opt.protectChildren(root, m); err != nil {
+			return m, err
+		}
 		if opt.command == "init" {
 			if err = os.MkdirAll(filepath.Dir(root), os.ModePerm); err != nil {
 				return m, err
@@ -176,6 +179,12 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		}
 		if opt.command == "adopt" {
 			if m.Config != nil {
+				for _, dir := range m.Directories {
+					info, err := checked(root, dir)
+					if err != nil || info != nil && !info.IsDir() {
+						return m, &pathConflict{dir}
+					}
+				}
 				if err := opt.adoptionLayout(data, m.Config); err != nil {
 					return m, err
 				}
@@ -209,6 +218,14 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return m, err
 		}
 		if opt.command == "sync" {
+			if err := opt.protectChildren(root, m); err != nil {
+				return m, err
+			}
+			if m.Config != nil {
+				if err := m.Config.validateSources(root); err != nil {
+					return m, err
+				}
+			}
 			return m, os.MkdirAll(root, os.ModePerm)
 		}
 		return m, nil

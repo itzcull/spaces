@@ -155,14 +155,25 @@ func (o options) compare(root string, c *config) (bool, error) {
 		}
 		return false, nil
 	}
-	moves := false
+	moves, added, removed := false, false, false
 	for _, change := range changesBetween(previous, c) {
+		added = added || change.Kind == "add"
+		removed = removed || change.Kind == "unmanage"
 		if change.Kind == "relocate" {
 			moves = true
 		} else if o.command != "config diff" {
 			continue
 		}
+		if strings.HasPrefix(o.command, "decision ") {
+			continue
+		}
 		o.emit(change, strings.Join([]string{change.Kind, change.Key, change.Before, "->", change.After}, " "))
+	}
+	if added && removed {
+		moves = true
+		if o.command == "config diff" || o.command == "plan" {
+			o.emit(map[string]string{"kind": "ambiguous"}, "ambiguous identity change; review manually")
+		}
 	}
 	return moves, nil
 }
