@@ -4,101 +4,189 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
-	"slices"
+	"path/filepath"
+	"strings"
 
 	"github.com/spf13/pflag"
 	"golang.org/x/sys/unix"
 )
 
-const usage = "Usage: spaces {list|inspect|check|plan|init|adopt|sync|migrate|rollback} [target] [options]"
+var commands = map[string]string{
+	"list":            "List registered spaces",
+	"inspect":         "Show observed differences without changes",
+	"check":           "Report drift without writing (exit 1 for drift)",
+	"plan":            "Preview changes; --diff includes managed text",
+	"init":            "Create a new space at PATH",
+	"adopt":           "Record a baseline without moving existing content",
+	"sync":            "Provision declared resources without moving knowledge",
+	"migrate":         "Apply pending moves explicitly",
+	"rollback":        "Undo the latest eligible local migration",
+	"config show":     "Print effective configuration",
+	"config validate": "Validate configuration without writing",
+}
 
+type result struct {
+	Code   int    `json:"code"`
+	Error  string `json:"error,omitempty"`
+	Root   string `json:"root,omitempty"`
+	Source string `json:"source,omitempty"`
+	Data   any    `json:"data,omitempty"`
+	Items  []any  `json:"items"`
+}
 type options struct {
-	command, target       string
-	templates             []string
-	directoriesOnly, diff bool
+	command, target, configPath string
+	templates, args             []string
+	directoriesOnly, diff, json bool
+	out                         *result
+}
+
+func (o options) emit(item any, line string) {
+	if o.json {
+		o.out.Items = append(o.out.Items, item)
+	} else {
+		fmt.Println(line)
+	}
+}
+func (o options) data(v any) {
+	o.out.Data = v
+	if !o.json {
+		if s, ok := v.(string); ok {
+			fmt.Println(s)
+			return
+		}
+		b, _ := json.MarshalIndent(v, "", "  ")
+		fmt.Println(string(b))
+	}
 }
 
 func main() {
-	code, err := run(os.Args[1:])
+	o := options{out: &result{Items: []any{}}}
+	for _, a := range os.Args[1:] {
+		if a == "--json" || a == "--json=true" {
+			o.json = true
+		}
+	}
+	code, err := o.run(os.Args[1:])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "spaces:", err)
-		os.Exit(2)
+		code = 2
+		o.out.Error = err.Error()
+		if !o.json {
+			fmt.Fprintln(os.Stderr, "spaces:", err)
+		}
+	}
+	if o.json {
+		o.out.Code = code
+		_ = json.NewEncoder(os.Stdout).Encode(o.out)
 	}
 	os.Exit(code)
 }
 
-func run(args []string) (int, error) {
-	var opt options
+func (o *options) run(args []string) (int, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
+	flags.SetOutput(os.Stderr)
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
-	flags.StringArrayVar(&opt.templates, "template", nil, "Template to include during init or adopt (repeatable)")
-	flags.BoolVar(&opt.directoriesOnly, "directories-only", false, "Create missing directories without installing or updating files")
-	flags.BoolVar(&opt.diff, "diff", false, "Preview proposed managed text")
+	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
+	flags.StringVar(&o.configPath, "config", "", "Explicit declaration path")
+	space := flags.String("space", "", "Registered name")
+	flags.StringArrayVar(&o.templates, "template", nil, "Legacy template for init or adopt (repeatable)")
+	flags.BoolVar(&o.directoriesOnly, "directories-only", false, "Create missing directories only")
+	flags.BoolVar(&o.diff, "diff", false, "Preview proposed managed text")
 	if err := flags.Parse(args); err != nil {
 		return 0, err
 	}
-	if *help {
-		fmt.Println(usage)
-		fmt.Print(flags.FlagUsages())
-		return 0, nil
-	}
 	if *version {
-		fmt.Println("spaces 0.1.0")
+		o.data("spaces 0.2.0")
 		return 0, nil
 	}
-	opt.command = flags.Arg(0)
-	opt.target = "."
-	if flags.NArg() == 2 {
-		opt.target = flags.Arg(1)
+	o.command = flags.Arg(0)
+	rest := flags.Args()
+	if len(rest) > 0 {
+		rest = rest[1:]
 	}
-	switch opt.command {
-	case "list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate", "rollback":
-	default:
-		return 0, errors.New(usage)
+	if _, ok := commands[o.command]; !ok && len(rest) > 0 {
+		o.command += " " + rest[0]
+		rest = rest[1:]
 	}
-	switch {
-	case flags.NArg() > 2:
-		return 0, errors.New(usage)
-	case opt.diff && opt.command != "plan":
-		return 0, errors.New("--diff requires plan")
-	case opt.directoriesOnly && opt.command != "sync":
-		return 0, errors.New("--directories-only requires sync")
-	case len(opt.templates) > 0 && opt.command != "init" && opt.command != "adopt":
-		return 0, errors.New("--template requires init or adopt")
+	if *help {
+		lines := []string{"Usage: spaces COMMAND [target] [options] (default: current directory)"}
+		for _, k := range sortedKeys(commands) {
+			if o.command == "" || k == o.command || strings.HasPrefix(k, o.command+" ") {
+				lines = append(lines, k+"  "+commands[k])
+			}
+		}
+		if len(lines) == 1 {
+			return 0, fmt.Errorf("unknown command %q", o.command)
+		}
+		o.data(strings.Join(lines, "\n") + "\n" + flags.FlagUsages())
+		return 0, nil
 	}
-
-	return opt.execute()
-}
-
-func (opt options) execute() (int, error) {
+	if _, ok := commands[o.command]; !ok {
+		return 0, fmt.Errorf("unknown command %q; run spaces --help", o.command)
+	}
+	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
+		return 0, errors.New("invalid option for " + o.command)
+	}
+	o.target = "."
+	if len(rest) > 1 || (*space != "" && (len(rest) > 0 || o.configPath != "")) || o.configPath != "" && len(rest) > 0 && o.command != "init" && o.command != "adopt" {
+		return 0, errors.New("conflicting selectors or extra arguments")
+	}
+	if len(rest) > 0 {
+		o.target = rest[0]
+	}
+	if o.configPath != "" && len(rest) == 0 {
+		o.target = filepath.Dir(o.configPath)
+	}
+	if *space != "" {
+		o.target = *space
+	}
 	registry := map[string]registration{}
 	if path := os.Getenv("SPACES_REGISTRY"); path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return 0, err
 		}
-		if err = json.Unmarshal(data, &registry); err != nil || registry == nil {
+		if json.Unmarshal(data, &registry) != nil || registry == nil {
 			return 0, fmt.Errorf("invalid registry: %s", path)
 		}
 	}
-	if opt.command == "list" {
-		for _, name := range slices.Sorted(maps.Keys(registry)) {
-			fmt.Println(name, registry[name].Root)
+	if *space != "" && registry[*space].Root == "" {
+		return 0, fmt.Errorf("unknown space %s", *space)
+	}
+	if o.command == "list" {
+		for _, name := range sortedKeys(registry) {
+			p := registry[name].Root
+			o.emit(map[string]string{"name": name, "path": p}, name+" "+p)
 		}
 		return 0, nil
 	}
-	root, item, err := resolveTarget(registry, opt.target)
+	root, item, err := resolveTarget(registry, o.target)
 	if err != nil {
 		return 0, err
 	}
+	return o.execute(root, item)
+}
+
+func (opt options) execute(root string, item registration) (int, error) {
+	opt.out.Root = root
 	m, err := loadManifest(root, item, opt)
 	if err != nil || opt.command == "adopt" {
 		return 0, err
 	}
-
+	opt.out.Source = m.Source
+	switch opt.command {
+	case "config show":
+		if m.Config != nil {
+			opt.data(m.Config)
+		} else {
+			opt.data(m)
+		}
+		return 0, nil
+	case "config validate":
+		opt.data("valid")
+		return 0, nil
+	}
 	switch opt.command {
 	case "init", "sync", "migrate", "rollback":
 		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
@@ -127,7 +215,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	}
 	for i, moves := range pending {
 		for _, move := range moves {
-			fmt.Printf("move v%d %s -> %s\n", len(state.History)+i+1, move.From, move.To)
+			opt.emit(move, fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To))
 		}
 	}
 	if len(pending) > 0 && opt.command == "sync" {

@@ -15,6 +15,8 @@ type registration struct {
 }
 
 type manifest struct {
+	Config      *config           `json:"-"`
+	Source      string            `json:"-"`
 	Directories []string          `json:"directories"`
 	Files       map[string]string `json:"files"`
 	Migrations  [][]move          `json:"migrations"`
@@ -94,6 +96,14 @@ func resolveTarget(registry map[string]registration, target string) (string, reg
 
 func loadManifest(root string, item registration, opt options) (manifest, error) {
 	local := filepath.Join(root, "space.json")
+	if opt.configPath != "" && opt.command != "init" && opt.command != "adopt" {
+		if filepath.Base(opt.configPath) != "space.json" {
+			if _, e := os.Lstat(local); !os.IsNotExist(e) {
+				return manifest{}, fmt.Errorf("both external and checkout declare this space")
+			}
+		}
+		local = opt.configPath
+	}
 	info, err := os.Lstat(local)
 	if err != nil && !os.IsNotExist(err) {
 		return manifest{}, err
@@ -147,6 +157,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		return manifest{}, err
 	}
 	m, err := resolve(data)
+	m.Source = local
 	if err != nil {
 		return m, fmt.Errorf("%s: %w", local, err)
 	}

@@ -97,6 +97,13 @@ func safePath(p string) bool {
 }
 
 func resolve(data []byte) (manifest, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return manifest{}, err
+	}
+	if _, ok := fields["version"]; ok {
+		return resolveConfig(data)
+	}
 	var l legacy
 	m := manifest{Files: map[string]string{}}
 	if err := decode(data, &l); err != nil {

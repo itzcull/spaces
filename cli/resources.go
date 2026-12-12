@@ -122,10 +122,16 @@ func (c change) report(root string, m manifest, opt options) {
 	if opt.command == "plan" && c.status == "missing" {
 		c.status = "mkdir"
 	}
-	fmt.Println(c.status, c.path)
-	if opt.diff && file {
-		fmt.Print(string(diff.Diff("current/"+c.path, c.current, "proposed/"+c.path, []byte(m.Files[c.path]))))
+	item := map[string]string{"status": c.status, "path": c.path}
+	line := c.status + " " + c.path
+	if c.status == "conflict" {
+		item["reason"] = "unsafe path, unmanaged content or local edits"
 	}
+	if opt.diff && file {
+		item["diff"] = string(diff.Diff("current/"+c.path, c.current, "proposed/"+c.path, []byte(m.Files[c.path])))
+		line += "\n" + strings.TrimSuffix(item["diff"], "\n")
+	}
+	opt.emit(item, line)
 }
 
 func synchronize(root string, m manifest, s *state, changes []change, directoriesOnly bool) error {

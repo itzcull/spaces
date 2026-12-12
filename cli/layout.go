@@ -1,0 +1,89 @@
+package main
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+type config struct {
+	Version     int                   `json:"version"`
+	Name        string                `json:"name"`
+	Description string                `json:"description,omitempty"`
+	Layout      map[string]string     `json:"layout"`
+	Conventions conventions           `json:"conventions"`
+	Skills      map[string]skill      `json:"skills,omitempty"`
+	Repos       map[string]repository `json:"repos,omitempty"`
+	Spaces      map[string]struct{}   `json:"spaces,omitempty"`
+}
+type conventions struct {
+	Decisions struct {
+		Filename string `json:"filename"`
+		Template string `json:"template"`
+		Skill    string `json:"skill"`
+	} `json:"decisions"`
+	Meetings struct {
+		Filename string `json:"filename"`
+	} `json:"meetings"`
+}
+type skill struct {
+	Source string `json:"source"`
+	Ref    string `json:"ref,omitempty"`
+	Path   string `json:"path,omitempty"`
+}
+type repository struct {
+	URL         string `json:"url"`
+	Branch      string `json:"branch"`
+	Description string `json:"description,omitempty"`
+	Purpose     string `json:"purpose,omitempty"`
+}
+
+func resolveConfig(data []byte) (manifest, error) {
+	c := config{Layout: map[string]string{"decisions": "decisions", "meetings": "meetings", "scratch": "scratch", "spaces": "spaces", "repos": "repos"}}
+	d := &c.Conventions.Decisions
+	d.Filename = "{number}-{slug}.md"
+	d.Template = "builtin:decision"
+	d.Skill = "builtin:spaces-decisions"
+	c.Conventions.Meetings.Filename = "{date}-{slug}.md"
+	m := manifest{Config: &c, Files: map[string]string{}}
+	if err := decode(data, &c); err != nil {
+		return m, err
+	}
+	if c.Version != 1 {
+		return m, fmt.Errorf("unsupported version %d; install a compatible CLI", c.Version)
+	}
+	if !namePattern.MatchString(c.Name) {
+		return m, fmt.Errorf("name: use a lowercase name starting with a letter")
+	}
+	for _, key := range sortedKeys(c.Layout) {
+		p := c.Layout[key]
+		if !namePattern.MatchString(key) || !safePath(p) || containsPath(".agents", pathKey(p)) {
+			return m, fmt.Errorf("invalid layout.%s: %s", key, p)
+		}
+		for _, other := range m.Directories {
+			if containsPath(pathKey(other), pathKey(p)) || containsPath(pathKey(p), pathKey(other)) {
+				return m, fmt.Errorf("overlapping layout.%s: %s and %s", key, p, other)
+			}
+		}
+		m.Directories = append(m.Directories, p)
+	}
+	slices.Sort(m.Directories)
+	for kind, pattern := range map[string]string{"decisions": d.Filename, "meetings": c.Conventions.Meetings.Filename} {
+		sample := strings.NewReplacer("{date}", "2000-01-01", "{slug}", "example").Replace(pattern)
+		if kind == "decisions" {
+			if strings.Count(pattern, "{number}") != 1 {
+				return m, fmt.Errorf("decisions.filename requires one {number}")
+			}
+			sample = strings.ReplaceAll(sample, "{number}", "001")
+		}
+		if strings.ContainsAny(sample, "{}/\\") || !safePath(sample) || !strings.HasSuffix(sample, ".md") || sample == ".md" {
+			return m, fmt.Errorf("invalid %s.filename: %s", kind, pattern)
+		}
+	}
+	for key := range c.Spaces {
+		if !namePattern.MatchString(key) {
+			return m, fmt.Errorf("invalid child name %s", key)
+		}
+	}
+	return m, m.validate()
+}

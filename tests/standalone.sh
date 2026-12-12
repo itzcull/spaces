@@ -14,3 +14,14 @@ PATH=/nonexistent "$bin" plan | grep 'create policies/space.md'
 PATH=/nonexistent "$bin" sync
 "$bin" check
 [[ -d knowledge/domain && -d domains && -d scratch && -s .agents/skills/space-maintenance/SKILL.md ]]
+echo '{"version":1,"name":"study","layout":{"decisions":"context/decisions","reports":"reports"}}' > space.json
+"$bin" config show --json | jq -e '.data.layout.decisions=="context/decisions" and .data.layout.repos=="repos"'
+"$bin" config validate --config "$PWD/space.json"
+"$bin" --json config --help | jq -e '.data|contains("show")'
+if "$bin" check --json >result; then exit 1; else [[ $? == 1 ]]; fi
+jq -e '.code==1 and (.items|length)==3' result
+for invalid in '{"version":2}' '{"version":1,"name":"a","name":"b"}' '{"version":1,"name":"study","layout":{"x":"DECISIONS"}}' '{"version":1,"name":"study","layout":{"repos":"../out"}}' '{"version":1,"name":"study","conventions":{"decisions":{"filename":"{foo}"}}}' '{"unknown":1}' '{"directories":null}'; do
+  echo "$invalid" > space.json
+  if "$bin" config validate --json >result; then exit 1; fi
+  jq -e '.code==2 and .error!=null' result
+done
