@@ -80,6 +80,9 @@ func resolveConfig(data []byte) (manifest, error) {
 			return m, fmt.Errorf("invalid %s.filename: %s", kind, pattern)
 		}
 	}
+	if d.Template != "builtin:decision" && (!strings.HasPrefix(d.Template, "./") || !safePath(strings.TrimPrefix(d.Template, "./"))) {
+		return m, fmt.Errorf("invalid conventions.decisions.template")
+	}
 	for key, r := range c.Repos {
 		if !namePattern.MatchString(key) || !remoteOK(r.URL) || !validBranch(r.Branch) {
 			return m, fmt.Errorf("invalid repos.%s: expected safe name, credential-free URL and branch", key)

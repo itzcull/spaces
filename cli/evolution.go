@@ -126,6 +126,15 @@ func (m *manifest) loadTransitions(root string) error {
 		m.Versions = append(m.Versions, t)
 		previous = t.After
 	}
+	if previous != nil && !m.draft() {
+		snapshot, err := baseline(root)
+		if err != nil {
+			return err
+		}
+		if snapshot == nil || !maps.Equal(previous, snapshot.Layout) {
+			return fmt.Errorf("migration target differs from %s; restore the reviewed version and snapshot", snapshotPath)
+		}
+	}
 	return nil
 }
 

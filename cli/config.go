@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,7 +36,10 @@ type legacy struct {
 func sortedKeys[K ~int | ~string, T any](m map[K]T) []K { return slices.Sorted(maps.Keys(m)) }
 
 // encoding/json accepts duplicate keys and silently converts null into zero values.
-func scanValue(d *json.Decoder, field string) error {
+func scanValue(d *json.Decoder, field string, typ reflect.Type, depth int) error {
+	if depth > 32 {
+		return fmt.Errorf("JSON nesting exceeds schema depth")
+	}
 	token, err := d.Token()
 	if err != nil {
 		return fmt.Errorf("%s: %w", field, err)
@@ -58,7 +62,26 @@ func scanValue(d *json.Decoder, field string) error {
 				}
 				seen[key] = true
 			}
-			if err := scanValue(d, field+"."+key); err != nil {
+			var child reflect.Type
+			if typ != nil && typ != reflect.TypeFor[json.RawMessage]() {
+				switch typ.Kind() {
+				case reflect.Map, reflect.Slice:
+					child = typ.Elem()
+				case reflect.Struct:
+					for j := 0; j < typ.NumField(); j++ {
+						f := typ.Field(j)
+						tag, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+						if tag == key {
+							child = f.Type
+							break
+						}
+					}
+					if child == nil {
+						return fmt.Errorf("%s: unknown field %q", field, key)
+					}
+				}
+			}
+			if err := scanValue(d, field+"."+key, child, depth+1); err != nil {
 				return err
 			}
 		}
@@ -72,7 +95,7 @@ func decode(data []byte, v any) error {
 		return fmt.Errorf("invalid UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
-	if err := scanValue(d, "$"); err != nil {
+	if err := scanValue(d, "$", reflect.TypeOf(v).Elem(), 0); err != nil {
 		return err
 	}
 	if _, err := d.Token(); err != io.EOF {
@@ -108,6 +131,13 @@ func resolve(data []byte) (manifest, error) {
 	m := manifest{Files: map[string]string{}}
 	if err := decode(data, &l); err != nil {
 		return m, err
+	}
+	for _, version := range l.Migrations {
+		for _, op := range version {
+			if op.Definition != "" {
+				return m, fmt.Errorf("invalid legacy move: expected from and to")
+			}
+		}
 	}
 	m.Migrations = l.Migrations
 	m.Directories = l.Directories
