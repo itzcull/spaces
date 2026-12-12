@@ -13,11 +13,11 @@ def fingerprint(path):
         raise ValueError(f"Refusing linked or Git content: {path}")
     if path.is_file():
         with path.open("rb") as stream:
-            return hashlib.file_digest(stream, "sha256").hexdigest()
+            return "v2:file:" + hashlib.file_digest(stream, "sha256").hexdigest()
     if not path.is_dir():
         raise ValueError(f"Not a regular file or directory: {path}")
     children = [(p.name, fingerprint(p)) for p in sorted(path.iterdir())]
-    return hashlib.sha256(json.dumps(children).encode()).hexdigest()
+    return "v2:directory:" + hashlib.sha256(json.dumps(children).encode()).hexdigest()
 
 
 def validate_moves(manifest):
@@ -81,6 +81,8 @@ def rollback(root, manifest, state):
     entry = history[-1]
     reverse = []
     for move, expected in zip(entry["moves"], entry["before"], strict=True):
+        if not expected.startswith("v2:"):
+            raise ValueError("Unversioned recovery record; verify the backup before restoring")
         source = checked(root, move["from"])
         target = checked(root, move["to"])
         if entry["incomplete"] and source.exists() and not target.exists():

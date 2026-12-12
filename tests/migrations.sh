@@ -85,3 +85,22 @@ for action in sync migrate rollback; do
     expect 2 check "$project"
   fi
 done
+
+for kind in file directory nested; do
+  project="$tmp/type-$kind"
+  mkdir "$project"
+  echo '{"templates":[],"migrations":[[{"from":"old","to":"new"}]]}' > "$project/space.json"
+  case $kind in
+    file) printf '[]' > "$project/old" ;;
+    directory) mkdir "$project/old" ;;
+    nested) mkdir -p "$project/old/child" ;;
+  esac
+  expect 0 migrate "$project"
+  case $kind in
+    file) unlink "$project/new"; mkdir "$project/new" ;;
+    directory) rmdir "$project/new"; printf '[]' > "$project/new" ;;
+    nested) rmdir "$project/new/child"; printf '[]' > "$project/new/child" ;;
+  esac
+  expect 2 rollback "$project"
+  [[ -e $project/new && ! -e $project/old ]]
+done
