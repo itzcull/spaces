@@ -41,6 +41,27 @@ def load(root, item):
     return resolve(read_object(local))
 
 
+def resolve_target(registry, target):
+    item = registry.get(target)
+    path = Path(item["root"] if item else target).absolute()
+    if path.is_symlink():
+        raise ValueError("Refusing a linked space root")
+    root = path.resolve()
+    if item is None:
+        for entry in registry.values():
+            registered = Path(entry["root"])
+            if registered.resolve() == root or (root.exists() and registered.exists()
+                                                  and registered.samefile(root)):
+                item = entry
+                break
+    if item and "home" in item:
+        home = Path(item["home"])
+        registered = Path(item["root"])
+        if registered.resolve() != home.resolve() / registered.relative_to(home):
+            raise ValueError(f"Refusing linked host path: {registered}")
+    return root, item or {}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
@@ -56,16 +77,7 @@ def main():
             print(name, item["root"])
         return 0
 
-    item = registry.get(args.target, {})
-    root = Path(item.get("root", args.target)).absolute()
-    if "home" in item:
-        home = Path(item["home"])
-        expected = home.resolve() / root.relative_to(home)
-        if root.resolve() != expected:
-            raise ValueError(f"Refusing linked host path: {root}")
-    if root.is_symlink():
-        raise ValueError("Refusing a linked space root")
-    root = root.resolve()
+    root, item = resolve_target(registry, args.target)
     if args.command in ("init", "adopt"):
         if item.get("manifest") is not None:
             raise ValueError("Space already declared by host")

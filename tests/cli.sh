@@ -67,3 +67,18 @@ PY
 echo 'not JSON' > "$tmp/existing/space.json"
 expect 2 check "$tmp/existing"
 grep -q 'space.json' "$tmp/err"
+
+mkdir "$tmp/managed"
+printf '{"host":{"root":"%s/managed","home":"%s","manifest":{"files":{},"directories":[],"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+expect 0 check host
+expect 0 check "$tmp/managed"
+cli="$PWD/cli/spaces.py"
+(
+  cd "$tmp/managed"
+  python3 -B "$cli" plan .
+  python3 -B "$cli" sync
+  python3 -B "$cli" check
+)
+expect 2 adopt "$tmp/managed"
+[[ ! -e $tmp/managed/space.json ]]
+expect 0 sync host
