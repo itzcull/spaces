@@ -57,11 +57,11 @@ ln -s "$tmp/outside" "$tmp/link"
 printf '{"external":{"root":"%s/link/space","home":"%s","manifest":{"directories":[],"files":{},"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 2 sync external
 [[ ! -d $tmp/outside/space ]]
-python3 - "$tmp/existing" <<'PY'
+python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
 import fcntl, os, subprocess, sys
 directory = os.open(sys.argv[1], os.O_RDONLY)
 fcntl.flock(directory, fcntl.LOCK_EX)
-result = subprocess.run([sys.executable, "-B", "cli/spaces.py", "sync", sys.argv[1]], timeout=5)
+result = subprocess.run([sys.argv[2], "sync", sys.argv[1]], timeout=5)
 assert result.returncode == 2
 PY
 echo 'not JSON' > "$tmp/existing/space.json"
@@ -72,12 +72,11 @@ mkdir "$tmp/managed"
 printf '{"host":{"root":"%s/managed","home":"%s","manifest":{"files":{},"directories":[],"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 0 check host
 expect 0 check "$tmp/managed"
-cli="$PWD/cli/spaces.py"
 (
   cd "$tmp/managed"
-  python3 -B "$cli" plan .
-  python3 -B "$cli" sync
-  python3 -B "$cli" check
+  spaces plan .
+  spaces sync
+  spaces check
 )
 expect 2 adopt "$tmp/managed"
 [[ ! -e $tmp/managed/space.json ]]

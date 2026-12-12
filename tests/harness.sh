@@ -6,7 +6,12 @@ trap 'rm -rf "$tmp"' EXIT
 export SPACES_REGISTRY="$tmp/registry.json"
 export XDG_STATE_HOME="$tmp/state"
 export NIX_PATH="nixpkgs=$(nix eval --impure --offline --raw --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.outPath')"
-spaces() { python3 -B cli/spaces.py "$@"; }
+if [[ -z ${SPACES_CLI:-} ]]; then
+  SPACES_CLI="$tmp/spaces"
+  printf '#!/bin/sh\nexec python3 -B "%s/cli/spaces.py" "$@"\n' "$PWD" > "$SPACES_CLI"
+  chmod +x "$SPACES_CLI"
+fi
+spaces() { "$SPACES_CLI" "$@"; }
 expect() {
   local code=$1 result=0
   shift
