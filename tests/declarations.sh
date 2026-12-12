@@ -21,3 +21,6 @@ resolve '{"templates":["domain"]}' | jq -e '.directories | index("meetings")' >/
 reject '{"templates":["missing"]}'
 resolve '{"templates":["domain","knowledge"],"directories":["meetings"]}' |
   jq -e '(.directories | length) == 8 and (.directories | index("knowledge/journal"))' >/dev/null
+resolve '{"skills":{"note":"abc"},"policies":{"work":"xyz"}}' |
+  jq -e '.files[".agents/skills/note/SKILL.md"]=="abc" and .files["policies/work.md"]=="xyz"' >/dev/null
+reject '{"skills":{"note":"abc"},"files":{".agents/skills/note/SKILL.md":"x"}}'

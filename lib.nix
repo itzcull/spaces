@@ -31,5 +31,15 @@ let
       cfg = (lib.evalModules {
         modules = [ { inherit options; } { config = declaration; } ] ++ map template selected;
       }).config;
-    in validate (cfg // { directories = lib.unique cfg.directories; });
+      skills = lib.mapAttrs' (key: lib.nameValuePair ".agents/skills/${key}/SKILL.md") cfg.skills;
+      policies = lib.mapAttrs' (key: lib.nameValuePair "policies/${key}.md") cfg.policies;
+      derived = skills // policies;
+      conflict = key: value: cfg.files ? ${key} && cfg.files.${key} != value;
+      manifest = cfg // {
+        directories = lib.unique cfg.directories;
+        files = cfg.files // derived;
+      };
+    in if lib.any (key: conflict key derived.${key}) (builtins.attrNames derived)
+       then throw "Multiple owners of a managed file"
+       else removeAttrs (validate manifest) [ "skills" "policies" "templates" ];
 in { inherit resolve; }
