@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target=${1:?Expected darwin-arm64, linux-amd64 or linux-arm64}
+dist=${2:?Expected package directory}
+version=$(<cli/version.txt)
+archive="spaces-$version-$target.tar.gz"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp" XDG_STATE_HOME="$tmp/state"
+unset SPACES_REGISTRY
+
+cd "$dist"
+shasum -a 256 -c SHA256SUMS
+[[ $(tar -tzf "$archive") == spaces ]]
+tar -xzf "$archive" -C "$tmp"
+[[ -x $tmp/spaces ]]
+go version -m "$tmp/spaces" > "$tmp/build"
+grep -q "GOOS=${target%-*}$" "$tmp/build"
+grep -q "GOARCH=${target#*-}$" "$tmp/build"
+grep -q 'CGO_ENABLED=0$' "$tmp/build"
+
+if [[ $target == "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" ]]; then
+  [[ $("$tmp/spaces" --version) == "spaces $version" ]]
+  "$tmp/spaces" init "$tmp/study" >/dev/null
+  "$tmp/spaces" check "$tmp/study"
+fi

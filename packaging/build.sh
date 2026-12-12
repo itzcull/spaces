@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 2 ]]; then
+  echo "Usage: bash packaging/build.sh TARGET NEW_DIRECTORY" >&2
+  exit 2
+fi
+target=$1
+case "$target" in
+  darwin-arm64|linux-amd64|linux-arm64) ;;
+  *) echo "Unsupported target: $target" >&2; exit 2 ;;
+esac
+
+mkdir -- "$2"
+dist=$(cd "$2" && pwd -P)
+cd "$(dirname "$0")/.."
+version=$(<cli/version.txt)
+name="spaces-$version-$target"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+(
+  cd cli
+  GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 \
+    go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$tmp/spaces" .
+)
+COPYFILE_DISABLE=1 tar -czf "$dist/$name.tar.gz" -C "$tmp" spaces
+
+(cd "$dist" && shasum -a 256 ./* > SHA256SUMS)
