@@ -401,7 +401,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if err := s.verifyHistory(m); err != nil {
 			return 0, err
 		}
-		return 0, opt.generate(root, m)
+		return 0, opt.generate(root, m, s)
 	}
 	if m.Config != nil {
 		moves, err := opt.compare(root, m.Config)

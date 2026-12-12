@@ -65,3 +65,13 @@ if "$bin" migration generate 'Move children' 2>err; then exit 1; fi
 grep 'child space' err
 cmp original .spaces/snapshot.json
 [[ ! -d .spaces/migrations && -f spaces/child/space.json ]]
+"$bin" init annex
+mkdir occupied
+echo preserve > occupied/note
+for target in "annex/calls" occupied; do
+  jq --arg path "$target" 'del(.layout.spaces) | .layout.meetings=$path' space.json > next && mv next space.json
+  if "$bin" migration generate Impossible --json > result; then exit 1; fi
+  jq -e --arg path "$target" '.errorCode=="migration_endpoint" and (.error | contains($path))' result
+  cmp original .spaces/snapshot.json
+  [[ ! -e .spaces/migrations && ! -e annex/calls && -s occupied/note ]]
+done

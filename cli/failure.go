@@ -8,6 +8,7 @@ import (
 type failureCode string
 
 const (
+	migrationEndpoint   failureCode = "migration_endpoint"
 	invalidDecision     failureCode = "invalid_decision"
 	invalidDecisionLink failureCode = "invalid_decision_link"
 	invalidSelector     failureCode = "invalid_selector"

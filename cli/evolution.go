@@ -121,12 +121,7 @@ func (m *manifest) loadTransitions(root string) error {
 		if err := t.validate(previous); err != nil {
 			return err
 		}
-		var moves []move
-		for _, op := range t.Operations {
-			moves = append(moves, move{From: op.From, To: op.To, Definition: digest(pretty(t))})
-		}
-		m.Migrations = append(m.Migrations, moves)
-		m.Versions = append(m.Versions, t)
+		m.addTransition(t)
 		previous = t.After
 	}
 	if previous != nil && !m.draft() {
@@ -141,7 +136,16 @@ func (m *manifest) loadTransitions(root string) error {
 	return nil
 }
 
-func (o options) generate(root string, m manifest) error {
+func (m *manifest) addTransition(t transition) {
+	var moves []move
+	for _, op := range t.Operations {
+		moves = append(moves, move{From: op.From, To: op.To, Definition: digest(pretty(t))})
+	}
+	m.Migrations = append(m.Migrations, moves)
+	m.Versions = append(m.Versions, t)
+}
+
+func (o options) generate(root string, m manifest, s *state) error {
 	prior, err := baseline(root)
 	if err != nil {
 		return err
@@ -180,16 +184,14 @@ func (o options) generate(root string, m manifest) error {
 		return err
 	}
 	if !t.Draft {
-		for _, op := range t.Operations {
-			info, err := checked(root, op.From)
-			if err != nil {
-				return err
-			}
-			if info != nil {
-				if _, err := fingerprint(filepath.Join(root, op.From)); err != nil {
-					return fmt.Errorf("cannot generate move for %s: %w; keep its original mapping and manage nested roots separately", op.Resource, err)
-				}
-			}
+		// A proposal must pass the same checks as a plan before it can replace the baseline.
+		m.addTransition(t)
+		pending, err := s.pendingVersions(root, m)
+		if err != nil {
+			return fmt.Errorf("cannot generate migration: %w", err)
+		}
+		if len(pending) == 0 {
+			return fail(migrationEndpoint, "destination already occupied: %s; restore the source before generating a move", t.Operations[0].To)
 		}
 	}
 	dir := filepath.Join(root, versionsDir)
@@ -232,13 +234,16 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 		path, key := e.path, e.resource
 		info, err := checked(root, path)
 		if err != nil {
-			return nil, err
+			return nil, fail(migrationEndpoint, "%s: %w", path, err)
 		}
 		if info == nil {
 			continue
 		}
-		if !info.IsDir() || observed[key] != "" {
-			return nil, fmt.Errorf("conflicting migration endpoint: %s", path)
+		if !info.IsDir() {
+			return nil, fail(migrationEndpoint, "expected a directory at %s", path)
+		}
+		if observed[key] != "" {
+			return nil, fail(migrationEndpoint, "conflicting migration endpoints: %s and %s", observed[key], path)
 		}
 		observed[key] = path
 	}
@@ -264,7 +269,7 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 		match = len(m.Versions)
 	}
 	if match < 0 {
-		return nil, fmt.Errorf("incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
+		return nil, fail(migrationEndpoint, "incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
 	}
 	for i := len(s.History); i < match; i++ {
 		s.History = append(s.History, entry{Moves: m.Migrations[i]})
@@ -272,7 +277,7 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 	for _, t := range m.Versions[match:] {
 		for _, op := range t.Operations {
 			if _, err := fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
-				return nil, err
+				return nil, fail(migrationEndpoint, "%s: %w", op.Resource, err)
 			}
 		}
 	}
