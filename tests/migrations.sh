@@ -47,3 +47,16 @@ expect 0 rollback "$root"
 [[ -f $root/file && -f $root/new/notes/a ]]
 expect 0 rollback "$root"
 [[ -f $root/old/a ]]
+
+# Fail the second rename after the first succeeded.
+if [[ $EUID != 0 ]]; then
+  mkdir "$root/locked"
+  chmod 500 "$root/locked"
+  echo '{"templates":[],"migrations":[[{"from":"old","to":"new/notes"},{"from":"file","to":"locked/file"}]]}' > "$root/space.json"
+  expect 2 migrate "$root"
+  chmod 700 "$root/locked"
+  [[ -f $root/new/notes/a && -f $root/file ]]
+  expect 2 sync "$root"
+  expect 0 rollback "$root"
+  [[ -f $root/old/a && -f $root/file && ! -e $root/new/notes ]]
+fi
