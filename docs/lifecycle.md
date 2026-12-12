@@ -18,7 +18,11 @@ execution state out of committed configuration. For an existing hand-written
 v1 file without a snapshot, restore the reviewed snapshot from Git. If none
 ever existed, review `spaces config show` **before editing the layout**.
 Save that output as .spaces/snapshot.json in a new, trusted directory.
-Do not replace an existing baseline to bypass a conflict.
+Do not replace an existing baseline to bypass a conflict. If a mapped
+directory differs from a populated default path, Spaces can refuse sync
+without a snapshot. This check cannot reconstruct earlier custom paths.
+Before changing decision filenames or templates, run `spaces config validate`.
+Migration generation refuses to discard rules needed to identify a record.
 
 ## Change a v1 layout
 

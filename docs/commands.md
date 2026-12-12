@@ -82,7 +82,7 @@ report conflicts. Check each item's status before authorizing a write.
 Exit 0 means the command succeeded. It does not mean every resource is current.
 
 - For sync, look for `created` and `updated`. Directory-only sync marks pending file work and all unchecked repositories as `deferred`.
-- Recursive sync errors can include the failing `root` and `phase` (`preflight` or `execution`). A failed repository operation reports `failed` and marks later checkouts `not_processed`.
+- Recursive sync errors can include the failing `root` and `phase` (`discovery`, `preflight` or `execution`). A failed repository operation reports `failed` and marks later checkouts `not_processed`.
 - General sync omits clean repositories. Use `repo sync` for a complete repository receipt. Doctor can exit 0 with advisory warnings for dirty or feature branches. Missing checkouts cause drift.
 - For repositories, check `skipped` and the reason in `status`. An `advanced` result includes the commit IDs `before` and `after`.
 - If recursive sync stops during execution, inspect each root in `items`. The optional `notProcessed` array lists later roots that did not run.
@@ -103,6 +103,7 @@ If a code is absent or unknown, stop and inspect the failure. Only
 | `invalid_decision`, `invalid_decision_link` | Review [decision IDs and links](declaration.md#decisions). |
 | `migration_endpoint`, `migration_history`, `rollback_blocked` | Preserve edits and [review the migration](lifecycle.md#restore-or-roll-back). |
 | `resource_conflict` | Review ownership and local edits at the reported path. |
-| `repo_clone`, `skill_fetch` | Verify the remote and branch or pinned commit. |
-| `repo_ignored_conflict` | Preserve the ignored file before updating Git. |
+| `child_conflict` | Check the child path, owner and declaration before retrying. |
+| `repo_clone`, `repo_fetch`, `skill_fetch` | Verify the remote and branch or pinned commit. |
+| `repo_ignored_conflict` | Preserve the ignored file at `details.conflictPath` under `details.path` before updating Git. |
 | `lock_busy` | Wait for the current writer to finish. |

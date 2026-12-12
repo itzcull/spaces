@@ -28,7 +28,8 @@ The version and name are required. Optional fields:
 
 The layout maps stable names to relative directories. The defaults are
 decisions, meetings, scratch, spaces and repos. Each path defaults to its key.
-Empty maps add no entries. They do not disable defaults. Use distinct paths.
+Empty maps add no entries. Omit convention strings to use defaults.
+Empty filenames, decision template names and decision skill names are invalid. They do not disable defaults. Use distinct paths.
 Do not use .git, .spaces, .agents or space.json for layout paths.
 A skill selects a local directory or a Git URL with an immutable ref and
 optional subdirectory (path). Only conventions.decisions.skill can replace
@@ -49,6 +50,11 @@ a local writing procedure. Remove this setting to restore the default
 on the next reviewed sync. If the replacement omits an installed asset,
 sync reports it as `retained` and leaves it on disk. Review these files
 before using the skill. Distribution copies assets without running them.
+
+If a Git skill is present without local verification, its status is
+`unverified`. Sync needs the source to verify the initial installation.
+To change the pin, review the new revision and edit the declaration or
+remove and re-add the skill. Review the plan before synchronization.
 
 Sync can reuse a pinned Git skill offline when the pin and all recorded
 file hashes match. If the installation is missing, changed or unverified,
@@ -99,5 +105,6 @@ applied moves. Commit the declaration, managed text and moved files together
 after review. A new clone needs to recognize completed moves by their targets.
 
 Names use lowercase ASCII letters, digits and hyphens, starting with a letter.
+If you omit legacy templates, Spaces uses `base`. An empty array selects none.
 Compose templates by union. Equal definitions can repeat. Different definitions
 of a file conflict. Directory and file paths cannot overlap as different types.
