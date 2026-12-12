@@ -116,7 +116,8 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		item.Manifest = &m
 	}
 	local := filepath.Join(root, "space.json")
-	if opt.configPath != "" && opt.command != "init" && opt.command != "adopt" {
+	explicit := opt.configPath != "" && opt.command != "init" && opt.command != "adopt"
+	if explicit {
 		if filepath.Base(opt.configPath) != "space.json" {
 			if _, e := os.Lstat(local); !os.IsNotExist(e) {
 				return manifest{}, fmt.Errorf("both external and checkout declare this space")
@@ -125,7 +126,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		local = opt.configPath
 	}
 	info, err := os.Lstat(local)
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && (explicit || !os.IsNotExist(err)) {
 		return manifest{}, err
 	}
 	if info != nil && !info.Mode().IsRegular() {

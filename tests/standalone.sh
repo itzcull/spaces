@@ -36,6 +36,15 @@ printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layou
 "$bin" sync --space remote --directories-only
 [[ -d "$tmp/host/notes" && ! -d "$tmp/host/.agents" ]]
 "$bin" config show --space remote --json | jq -e '.data.layout.meetings=="notes"'
+# Never substitute a registered declaration or the current directory for a missing selector.
+(
+  cd "$tmp/host"
+  for selector in '--config=missing.json' '--config=' '--space='; do
+    if "$bin" decision create Unintended "$selector" --json > result; then exit 1; fi
+    jq -e '.code==2 and .error!=null' result
+    [[ ! -e decisions/001-unintended.md ]]
+  done
+)
 echo '{}' > "$tmp/host/space.json"
 if "$bin" sync remote; then exit 1; fi
 # A relative config parent can also be the name of a different registered space.

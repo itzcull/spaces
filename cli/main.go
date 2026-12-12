@@ -207,6 +207,9 @@ func (o *options) run(args []string) (int, error) {
 	if flagErr != nil {
 		return 0, flagErr
 	}
+	if flags.Changed("config") && o.configPath == "" || flags.Changed("space") && *space == "" {
+		return 0, errors.New("provide a nonempty --config path or --space name")
+	}
 	if o.recursive && (o.directoriesOnly || o.fresh) || o.fresh && o.directoriesOnly {
 		return 0, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
