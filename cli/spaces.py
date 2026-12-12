@@ -5,7 +5,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from resources import inspect_tree
+from resources import inspect_tree, synchronize
+from state import State
 
 
 def resolve(declaration):
@@ -65,12 +66,10 @@ def main():
             file.write(json.dumps(declaration, indent=2) + "\n")
     else:
         manifest = load(root, item)
-    changes = inspect_tree(root, manifest)
+    state = State(root)
+    changes = inspect_tree(root, manifest, state)
     if args.command in ("init", "sync"):
-        if any(status == "conflict" for status, _ in changes):
-            raise ValueError(f"Conflicting resources: {changes}")
-        for _, relative in changes:
-            (root / relative).mkdir(exist_ok=True, parents=True)
+        synchronize(root, manifest, state, changes)
     for status, path in changes:
         if args.command == "plan" and status == "missing":
             status = "mkdir"

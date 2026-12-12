@@ -47,3 +47,18 @@ echo '{}' > "$root/space.json"
 expect 0 sync study
 expect 0 sync study
 [[ -d $root/scratch && ! -s $tmp/out ]]
+echo '{"skills":{"review":"v1"},"policies":{"rules":"one"},"files":{"guide":"a"}}' > "$root/space.json"
+expect 0 sync study
+[[ $(<"$root/.agents/skills/review/SKILL.md") == v1 && $(<"$root/policies/rules.md") == one ]]
+echo '{"skills":{"review":"v2"},"policies":{"rules":"two"},"files":{"guide":"b"}}' > "$root/space.json"
+echo local > "$root/guide"
+expect 2 sync study
+[[ $(<"$root/guide") == local && $(<"$root/policies/rules.md") == one ]]
+printf a > "$root/guide"
+expect 0 sync study
+[[ $(<"$root/.agents/skills/review/SKILL.md") == v2 && $(<"$root/guide") == b ]]
+expect 0 check study
+echo '{"files":{"guide":"b","local":"bad"}}' > "$root/space.json"
+echo keep > "$root/local"
+expect 2 sync study
+[[ $(<"$root/local") == keep ]]
