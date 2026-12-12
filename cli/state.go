@@ -14,6 +14,7 @@ import (
 )
 
 type state struct {
+	PendingLink  *decisionLink `json:"pendingLink,omitempty"`
 	identityHint string
 	BirthTime    string            `json:"birthTime,omitempty"`
 	Pins         map[string]string `json:"pins,omitempty"`
@@ -58,6 +59,14 @@ func quoted(text string) string {
 }
 
 func loadState(root string) (*state, error) {
+	s, err := loadJournal(root)
+	if err == nil && s.PendingLink != nil {
+		return nil, s.PendingLink.interrupted()
+	}
+	return s, err
+}
+
+func loadJournal(root string) (*state, error) {
 	s := &state{History: []entry{}}
 	info, err := os.Stat(root)
 	if os.IsNotExist(err) {
@@ -112,7 +121,7 @@ func loadState(root string) (*state, error) {
 }
 
 func (s *state) save() error {
-	if len(s.History) == 0 && s.Files == nil {
+	if len(s.History) == 0 && s.Files == nil && s.PendingLink == nil {
 		if _, err := os.Stat(s.path); os.IsNotExist(err) {
 			return nil
 		}

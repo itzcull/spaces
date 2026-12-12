@@ -97,6 +97,31 @@ jq -e '.errorCode=="invalid_decision_link"' result
 if "$bin" decision create Broken; then exit 1; fi
 if "$bin" doctor --json > result; then exit 1; fi
 jq -e '.errorCode=="invalid_decision_link" and any(.items[]; .action|contains("decision"))' result
+# A file-size limit interrupts the second replacement after the first is visible.
+"$bin" init "$tmp/recovery"
+cd "$tmp/recovery"
+"$bin" decision create Old
+"$bin" decision create Replacement
+python3 -c 'print("Rationale " * 20000)' >> decisions/002-replacement.md
+cp decisions/002-replacement.md backup
+if (ulimit -c 0; ulimit -f 32; "$bin" decision supersede 001 --with 002) 2>/dev/null; then exit 1; fi
+grep -q 'Superseded by: 002' decisions/001-old.md
+cmp backup decisions/002-replacement.md
+if "$bin" doctor --json > result; then exit 1; fi
+jq -e '.errorCode=="invalid_decision_link" and (.error|contains("supersede 001 --with 002"))' result
+if "$bin" decision create Third; then exit 1; fi
+echo "Later edit" >> decisions/002-replacement.md
+if "$bin" decision supersede 001 --with 002; then exit 1; fi
+grep -q 'Later edit' decisions/002-replacement.md
+cp backup decisions/002-replacement.md
+cp decisions/001-old.md linked
+perl -pi -e 's/^Status: Superseded/Status: Accepted/' decisions/001-old.md
+if "$bin" decision supersede 001 --with 002; then exit 1; fi
+grep -q 'Status: Accepted' decisions/001-old.md
+cp linked decisions/001-old.md
+"$bin" decision supersede 001 --with 002
+"$bin" decision show 002 --json | jq -e '.data.supersedes=="001" and (.data.text|contains("Rationale"))'
+"$bin" check
 "$bin" init "$tmp/notes"
 cd "$tmp/notes"
 echo minutes > decisions/2026-04-notes.md

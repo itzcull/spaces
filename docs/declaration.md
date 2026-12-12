@@ -74,7 +74,15 @@ Only change Status from Proposed to Accepted with the author's approval.
 For example, record the choice of a support rotation or a storage engine.
 To replace an earlier choice, use `spaces decision supersede 001 --with 003`.
 The old record becomes Superseded. The CLI preserves both bodies and links
-both records. Use show to verify the links. Keep the header fields in their
+both records. Use show to verify the links.
+
+If a write stops between records, run `spaces doctor`. Inspect both records.
+Repeat the same supersede command to finish. The local journal stores IDs
+and hashes of the original and intended records, not the decision bodies.
+If either record changed, preserve the edits separately and restore the
+reviewed pair from backup before retrying. Do not delete the journal.
+
+ Keep the header fields in their
 original order. The CLI accepts both Unix and Windows line endings.
 
 Legacy Markdown files that match the configured filename or the original

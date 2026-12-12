@@ -240,13 +240,31 @@ func verifyDecisionLinks(records map[int]decision) error {
 	return nil
 }
 
-func (o options) decision(root string, c *config) error {
+type decisionLink struct {
+	Old    string    `json:"old"`
+	New    string    `json:"new"`
+	Before [2]string `json:"before"`
+	After  [2]string `json:"after"`
+}
+
+func (l decisionLink) interrupted() error {
+	return fail(invalidDecisionLink, "interrupted decision update; inspect both records, then repeat spaces decision supersede %s --with %s", l.Old, l.New)
+}
+
+func (d decision) linkedText() string {
+	return d.render(d.Text[header.FindStringIndex(d.Text)[1]:])
+}
+
+// Bind recovery to the exact paths and intended bytes, without storing decision bodies.
+func (d decision) linkDigest(text string) string { return digest([]byte(d.Path + "\x00" + text)) }
+
+func (o options) decision(root string, c *config, journal *state) error {
 	dir := c.Layout["decisions"]
 	records, err := c.decisions(root)
 	if err != nil {
 		return err
 	}
-	if o.command == "decision create" || o.command == "decision supersede" {
+	if journal != nil && journal.PendingLink == nil {
 		if err := verifyDecisionLinks(records); err != nil {
 			return err
 		}
@@ -301,12 +319,13 @@ func (o options) decision(root string, c *config) error {
 	}
 	old, ok := records[n]
 	if !ok {
-		return fmt.Errorf("unknown decision: %s", o.args[0])
+		return fail(invalidDecision, "unknown decision: %s; use decision list to find its ID", o.args[0])
 	}
 	if o.command == "decision show" {
 		if o.json {
 			o.data(old)
 		} else {
+			fmt.Println(old.ID, old.Path)
 			o.data(old.Text)
 		}
 		return nil
@@ -322,39 +341,58 @@ func (o options) decision(root string, c *config) error {
 	if old.Status == "Legacy" || next.Status == "Legacy" {
 		return fmt.Errorf("preserve legacy decisions; review and add metadata before linking")
 	}
-	if old.Replacement == next.ID && next.Supersedes == old.ID {
-		return nil
-	}
-	if old.Status == "Superseded" || next.Status == "Superseded" || old.Replacement != "" || next.Supersedes != "" {
-		return fmt.Errorf("conflicting or circular replacement")
+	if journal.PendingLink == nil {
+		if old.Replacement == next.ID && next.Supersedes == old.ID {
+			return nil
+		}
+		if old.Status == "Superseded" || next.Status == "Superseded" || old.Replacement != "" || next.Supersedes != "" {
+			return fail(invalidDecisionLink, "conflicting or circular replacement")
+		}
+	} else if journal.PendingLink.Old != old.ID || journal.PendingLink.New != next.ID {
+		return journal.PendingLink.interrupted()
 	}
 	old.Status = "Superseded"
 	old.Replacement = next.ID
 	next.Supersedes = old.ID
-	update := func(d decision) error {
+	records[n], records[num] = old, next
+	if err := verifyDecisionLinks(records); err != nil {
+		return err
+	}
+	link := decisionLink{Old: old.ID, New: next.ID}
+	pair := [2]decision{old, next}
+	for i, d := range pair {
+		link.Before[i] = d.linkDigest(d.Text)
+		link.After[i] = d.linkDigest(d.linkedText())
+		if saved := journal.PendingLink; saved != nil {
+			if link.After[i] != saved.After[i] || link.Before[i] != saved.Before[i] && link.Before[i] != saved.After[i] {
+				return fail(invalidDecisionLink, "decision changed during recovery; preserve edits and compare %s to the backup", d.Path)
+			}
+		}
+	}
+	if journal.PendingLink == nil {
+		journal.PendingLink = &link
+		if err := journal.save(); err != nil {
+			return err
+		}
+	}
+	for _, d := range pair {
 		path := filepath.Join(root, d.Path)
 		data, err := os.ReadFile(path)
 		if err != nil || string(data) != d.Text {
-			return fmt.Errorf("decision changed: %s", d.Path)
+			return fail(invalidDecisionLink, "decision changed: %s; %w", d.Path, link.interrupted())
 		}
-		return replace(path, []byte(d.render(d.Text[header.FindStringIndex(d.Text)[1]:])), d.mode)
+		target := d.linkedText()
+		if target == d.Text {
+			continue
+		}
+		if err := replace(path, []byte(target), d.mode); err != nil {
+			return fail(invalidDecisionLink, "%s: %w; %w", d.Path, err, link.interrupted())
+		}
+		o.out.changed = true
 	}
-	if err := update(old); err != nil {
-		return err
-	}
-	if err := update(next); err != nil {
-		path := filepath.Join(root, old.Path)
-		written := old.render(old.Text[header.FindStringIndex(old.Text)[1]:])
-		current, readErr := os.ReadFile(path)
-		if readErr != nil || string(current) != written {
-			o.out.changed = true
-			return fail(invalidDecisionLink, "preserved concurrent changes; review %s and %s: %w", old.Path, next.Path, err)
-		}
-		if restore := replace(path, []byte(old.Text), old.mode); restore != nil {
-			o.out.changed = true
-			return fmt.Errorf("restore %s from backup: %w", old.Path, restore)
-		}
-		return err
+	journal.PendingLink = nil
+	if err := journal.save(); err != nil {
+		return fail(invalidDecisionLink, "%w; %w", err, link.interrupted())
 	}
 	o.data(old.ID + " superseded by " + next.ID)
 	return nil

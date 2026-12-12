@@ -470,6 +470,9 @@ func (opt options) execute(root string, item registration) (int, error) {
 			opt.emit(map[string]string{"path": m.Config.Layout["decisions"], "status": "conflict"}, "conflict "+m.Config.Layout["decisions"])
 			return 1, nil
 		}
+		if _, err := loadState(root); err != nil {
+			return 0, err
+		}
 		records, err := m.Config.decisions(root)
 		if err != nil {
 			return 0, err
@@ -482,11 +485,16 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if m.Config == nil {
 			return 0, errors.New("decisions require version 1")
 		}
+		var journal *state
 		if opt.command == "decision create" || opt.command == "decision supersede" {
-			s, e := loadState(root)
+			s, e := loadJournal(root)
 			if e != nil {
 				return 0, e
 			}
+			if s.PendingLink != nil && opt.command != "decision supersede" {
+				return 0, s.PendingLink.interrupted()
+			}
+			journal = s
 			pending, e := s.pendingVersions(root, m)
 			if e != nil {
 				return 0, e
@@ -495,7 +503,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 				return 0, errors.New("pending migration")
 			}
 		}
-		return 0, opt.decision(root, m.Config)
+		return 0, opt.decision(root, m.Config, journal)
 	}
 	return opt.apply(root, m)
 }
