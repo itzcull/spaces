@@ -126,6 +126,39 @@ func (p *checkout) status(root string) string {
 	return "diverged"
 }
 
+func spaceMarker(dir, target string) (string, error) {
+	names, err := git(dir, "ls-tree", "-z", "--name-only", target)
+	if err != nil {
+		return "", err
+	}
+	for name := range strings.SplitSeq(names, "\x00") {
+		if strings.EqualFold(name, "space.json") {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
+func (p *checkout) updateConflict(dir, target string) error {
+	marker, err := spaceMarker(dir, target)
+	if err != nil {
+		return err
+	}
+	if marker != "" {
+		p.ConflictPath = marker
+		return fail(childConflict, "%s contains %s at the target revision; manage it as a separate space", p.Path, marker)
+	}
+	conflict, err := ignoredConflict(dir, target)
+	if err != nil {
+		return err
+	}
+	if conflict != "" {
+		p.ConflictPath = conflict
+		return &ignoredFileConflict{p.Path, conflict}
+	}
+	return nil
+}
+
 // Git status omits ignored files. Keep merge --no-overwrite-ignore as the final guard.
 func ignoredConflict(dir, target string) (string, error) {
 	ignored, err := git(dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard")
@@ -184,7 +217,9 @@ func (p *checkout) sync(root string) (string, error) {
 		if b, err := git(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
 			return "", fmt.Errorf("not a branch: %s", p.Branch)
 		}
-		if _, err := os.Lstat(filepath.Join(stage, "space.json")); !os.IsNotExist(err) {
+		if marker, err := spaceMarker(stage, "HEAD"); err != nil {
+			return "", err
+		} else if marker != "" {
 			return "", fail(repoClone, "checkout contains a space declaration; register it as a separate space")
 		}
 		return "cloned", moveExclusive(stage, dest)
@@ -203,13 +238,8 @@ func (p *checkout) sync(root string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			conflict, err := ignoredConflict(dest, after)
-			if err != nil {
+			if err := p.updateConflict(dest, after); err != nil {
 				return "", err
-			}
-			if conflict != "" {
-				p.ConflictPath = conflict
-				return "", &ignoredFileConflict{p.Path, conflict}
 			}
 			if _, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
 				return "", err
@@ -240,17 +270,12 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 		}
 		p.Status = p.status(root)
 		if p.Status == "behind" {
-			conflict, err := ignoredConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch)
-			if err != nil {
-				return true, err
-			}
-			if conflict != "" {
-				if apply || o.preflight {
+			if err := p.updateConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch); err != nil {
+				if p.ConflictPath == "" || apply || o.preflight {
 					o.out.Phase = "preflight"
-					return true, &ignoredFileConflict{p.Path, conflict}
+					return true, err
 				}
 				p.Status = "blocked"
-				p.ConflictPath = conflict
 			}
 		}
 		switch p.Status {
@@ -308,6 +333,8 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 				if p.Skipped {
 					line += " (skipped)"
 				}
+			case strings.EqualFold(p.ConflictPath, "space.json"):
+				line += " (incoming space declaration; manage separately)"
 			case p.ConflictPath != "":
 				line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
 			case p.MayFastForward:

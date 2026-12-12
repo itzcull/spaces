@@ -94,3 +94,17 @@ grep mine repos/project/local
 "$bin" repo list --json | jq -e '.items==[]'
 if "$bin" repo add https://token@example.org/team/code.git --branch main --json >result; then exit 1; fi
 ! grep token result
+
+# A remote that becomes a space needs its own declaration and ownership.
+"$bin" init "$tmp/follower"
+cd "$tmp/follower"
+"$bin" repo add "file://$remote" --branch main
+"$bin" repo sync
+before=$(git -C repos/project rev-parse HEAD)
+echo '{}' > "$remote/space.json"
+commit
+if "$bin" repo sync; then exit 1; fi
+[[ $(git -C repos/project rev-parse HEAD) == "$before" && ! -e repos/project/space.json ]]
+"$bin" plan --json | jq -e 'any(.items[]; .path=="repos/project" and .status=="blocked" and .conflictPath=="space.json")'
+if "$bin" sync; then exit 1; fi
+[[ ! -e repos/project/space.json ]]
