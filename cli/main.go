@@ -259,6 +259,9 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, err
 	}
 	opt.out.Source = m.Source
+	if m.Source == "" {
+		opt.out.Source = "host registry"
+	}
 	switch opt.command {
 	case "config show":
 		if m.Config != nil {
@@ -269,7 +272,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, nil
 	case "config validate":
 		if m.Config != nil {
-			if _, err := m.Config.decisionTemplate(root); err != nil {
+			if err := m.Config.validateSources(root); err != nil {
 				return 0, err
 			}
 		}

@@ -142,6 +142,11 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if err != nil {
 			return m, err
 		}
+		if m.Config != nil {
+			if err := m.Config.validateSources(root); err != nil {
+				return m, err
+			}
+		}
 		if opt.command == "init" {
 			if err = os.MkdirAll(filepath.Dir(root), os.ModePerm); err != nil {
 				return m, err

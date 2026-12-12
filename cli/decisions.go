@@ -28,6 +28,7 @@ type decision struct {
 }
 
 var header = regexp.MustCompile(`^---\nDecision: ([0-9]+)\nTitle: ([^\n]+)\nDate: ([0-9-]+)\nStatus: (Proposed|Accepted|Superseded)\nSupersedes: ([0-9]*)\nSuperseded by: ([0-9]*)\n---\n`)
+var numberedMarkdown = regexp.MustCompile(`^([0-9]{3,})-.+\.md$`)
 var separator = regexp.MustCompile(`[^\pL\pN]+`)
 
 func slug(title string) string {
@@ -87,6 +88,21 @@ func decisions(root, dir string) (map[int]decision, error) {
 		}
 		text := string(data)
 		if !strings.HasPrefix(text, "---\nDecision:") {
+			match := numberedMarkdown.FindStringSubmatch(item.Name())
+			if match == nil {
+				continue
+			}
+			n, err := strconv.Atoi(match[1])
+			if err != nil {
+				return nil, fmt.Errorf("invalid decision number: %s", p)
+			}
+			if n == 0 {
+				continue
+			}
+			if other, ok := records[n]; ok {
+				return nil, fmt.Errorf("duplicate decision %d: %s and %s", n, p, other.Path)
+			}
+			records[n] = decision{ID: match[1], Path: p, Title: item.Name(), Status: "Legacy", Text: text}
 			continue
 		}
 		fields := header.FindStringSubmatch(text)
@@ -169,6 +185,9 @@ func (o options) decision(root string, c *config) error {
 	next, ok := records[num]
 	if !ok || num == n {
 		return fmt.Errorf("specify a distinct existing decision with --with")
+	}
+	if old.Status == "Legacy" || next.Status == "Legacy" {
+		return fmt.Errorf("preserve legacy decisions; review and add metadata before linking")
 	}
 	if old.Replacement == next.ID && next.Supersedes == old.ID {
 		return nil

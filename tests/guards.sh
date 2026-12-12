@@ -36,3 +36,18 @@ refuse rollback "$tmp/fresh"
 jq '.name="MOVED"' "$file" > next && mv next "$file"
 refuse rollback
 [[ -f choices/one ]]
+mkdir "$tmp/invalid"
+cd "$tmp/invalid"
+echo '{"version":1,"name":"invalid","skills":{"review":{"source":"./absent"}}}' > space.json
+refuse config validate
+refuse init "$tmp/invalid-init" --config space.json
+[[ ! -e "$tmp/invalid-init" ]]
+echo '{"version":1,"name":"invalid","layout":{"meetings":"meetings"}}' > space.json
+refuse sync --recursive --directories-only
+mkdir -p "$tmp/another/decisions"
+echo user > "$tmp/another/decisions/001-existing.md"
+cd "$tmp/another"
+"$bin" adopt
+"$bin" decision create Another
+[[ -f decisions/002-another.md ]]
+grep user decisions/001-existing.md

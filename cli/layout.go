@@ -38,6 +38,26 @@ type repository struct {
 	Purpose     string `json:"purpose,omitempty"`
 }
 
+func (c *config) validateSources(root string) error {
+	if _, err := c.decisionTemplate(root); err != nil {
+		return err
+	}
+	sources, err := c.sources()
+	if err != nil {
+		return err
+	}
+	for _, name := range sortedKeys(sources) {
+		source := sources[name]
+		if source.Ref != "" {
+			continue
+		}
+		if _, err := source.local(root); err != nil {
+			return fmt.Errorf("skill %s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func resolveConfig(data []byte) (manifest, error) {
 	c := config{Layout: map[string]string{"decisions": "decisions", "meetings": "meetings", "scratch": "scratch", "spaces": "spaces", "repos": "repos"}}
 	d := &c.Conventions.Decisions
