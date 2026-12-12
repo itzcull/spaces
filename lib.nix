@@ -6,7 +6,9 @@ let
     lib.all (part: !(builtins.elem (lib.toLower part) [ "" "." ".." ".git" "space.json" ])
       && builtins.match "[^[:cntrl:]]+" part != null) (lib.splitString "/" path);
   relative = types.addCheck types.str safe;
+  templates = import ./templates.nix;
   options = {
+    templates = mkOption { type = types.listOf name; default = []; };
     directories = mkOption { type = types.listOf relative; default = []; };
     files = mkOption { type = types.attrsOf types.str; default = {}; };
     skills = mkOption { type = types.attrsOf types.str; default = {}; };
@@ -23,5 +25,11 @@ let
       else if !(lib.all safe files) || lib.any blocks files
       then throw "Unsafe or conflicting space paths" else cfg;
   resolve = declaration:
-    validate (lib.evalModules { modules = [ { inherit options; } { config = declaration; } ]; }).config;
+    let
+      selected = declaration.templates or [];
+      template = key: { config = templates.${key} or (throw "Unknown template: ${key}"); };
+      cfg = (lib.evalModules {
+        modules = [ { inherit options; } { config = declaration; } ] ++ map template selected;
+      }).config;
+    in validate cfg;
 in { inherit resolve; }

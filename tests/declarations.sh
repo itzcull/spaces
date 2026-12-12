@@ -17,3 +17,5 @@ reject '{"directories":[".git/objects"]}'
 reject '{"skills":{"Bad Name":"x"}}'
 reject '{"files":{"notes":"x"},"directories":["notes/sub"]}'
 reject '{"files":{"notes":"x","notes/sub":"y"}}'
+resolve '{"templates":["domain"]}' | jq -e '.directories | index("meetings")' >/dev/null
+reject '{"templates":["missing"]}'
