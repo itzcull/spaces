@@ -62,3 +62,10 @@ echo '{"files":{"guide":"b","local":"bad"}}' > "$root/space.json"
 echo keep > "$root/local"
 expect 2 sync study
 [[ $(<"$root/local") == keep ]]
+mkdir "$tmp/existing"
+echo original > "$tmp/existing/AGENTS.md"
+expect 0 adopt "$tmp/existing" --template maintenance
+[[ ! -d $tmp/existing/.agents && $(<"$tmp/existing/AGENTS.md") == original ]]
+expect 2 adopt "$tmp/existing"
+expect 0 sync "$tmp/existing"
+expect 0 check "$tmp/existing"
