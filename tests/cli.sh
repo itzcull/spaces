@@ -28,3 +28,7 @@ spaces inspect study | grep -q 'missing repos'
 ln -s "$tmp" "$root/scratch"
 spaces inspect "$root" | grep -q 'conflict scratch'
 unlink "$root/scratch"
+expect 1 check study
+mkdir "$root/repos" "$root/scratch"
+expect 0 check study
+rmdir "$root/scratch"
