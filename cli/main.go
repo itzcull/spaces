@@ -22,6 +22,7 @@ var commands = map[string]string{
 	"migration plan":     "Check pending moves and references without writing",
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
+	"meeting filename":   "YYYY-MM-DD TITLE Print the configured filename without creating a note",
 	"decision create":    "TITLE Create a numbered proposal",
 	"decision list":      "List decisions in numeric order",
 	"decision show":      "ID Read a record with history links",
@@ -247,6 +248,12 @@ func (o *options) run(args []string) (int, error) {
 		o.command = "rollback"
 	}
 	switch o.command {
+	case "meeting filename":
+		if len(rest) != 2 {
+			return 0, fmt.Errorf("expected meeting filename YYYY-MM-DD TITLE")
+		}
+		o.args = rest
+		rest = nil
 	case "migration create", "migration generate", "migration show", "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
 		if len(rest) != 1 {
 			return 0, fmt.Errorf("expected one argument for %s", o.command)
@@ -352,6 +359,16 @@ func (opt options) execute(root string, item registration) (int, error) {
 		} else {
 			opt.data("Adopted " + root + "; review with spaces plan")
 		}
+		return 0, nil
+	case "meeting filename":
+		if m.Config == nil {
+			return 0, errors.New("meeting filenames require version 1")
+		}
+		name, err := m.Config.meetingFilename(opt.args[0], opt.args[1])
+		if err != nil {
+			return 0, err
+		}
+		opt.data(name)
 		return 0, nil
 	case "config show":
 		if m.Config != nil {

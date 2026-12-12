@@ -39,6 +39,7 @@ to agents. Host declarations must be edited at their source.
 | Group | Operations |
 | --- | --- |
 | config | `show` prints effective settings. `validate` checks local inputs. `diff` compares intent with the [snapshot](lifecycle.md). |
+| meeting | `filename YYYY-MM-DD TITLE` prints the configured name without writing a note. |
 | skill | `add ./skills/research` or `add URL --ref REV [--path DIR]` registers a source. Use `--path bundles/coach` to select the `coach` skill inside a Git repository. Git revisions resolve to commits. `list` inspects installed files offline. `sync` installs only skills. `remove NAME` stops management. |
 | repo | `add URL [--branch NAME]` uses the remote default unless specified. `list` reads intent. `status` compares against locally known Git refs. `sync` clones or fetches and fast-forwards eligible checkouts. `remove NAME` preserves local work. |
 | decision | `create "Title"`, `list`, `show ID` and `supersede OLD --with NEW` operate on [decision records](declaration.md#decisions). |

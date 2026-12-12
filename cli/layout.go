@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 type config struct {
@@ -36,6 +37,21 @@ type repository struct {
 	Branch      string `json:"branch"`
 	Description string `json:"description,omitempty"`
 	Purpose     string `json:"purpose,omitempty"`
+}
+
+func (c *config) meetingFilename(date, title string) (string, error) {
+	if _, err := time.Parse(time.DateOnly, date); err != nil {
+		return "", fmt.Errorf("expected a calendar date in YYYY-MM-DD format")
+	}
+	label := slug(title)
+	if label == "" {
+		return "", fmt.Errorf("provide a meeting title")
+	}
+	name := strings.NewReplacer("{date}", date, "{slug}", label).Replace(c.Conventions.Meetings.Filename)
+	if !safePath(name) {
+		return "", fmt.Errorf("unsafe meeting filename")
+	}
+	return name, nil
 }
 
 func (c *config) validateSources(root string) error {

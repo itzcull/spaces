@@ -67,6 +67,8 @@ The CLI allocates the next number above the highest known ID. It starts at
 local calendar date and `{slug}` for the lowercase title with separators
 converted to hyphens. Both decision and meeting patterns must end in .md.
 The default meeting pattern is `{date}-{slug}.md`.
+For example, `spaces meeting filename 2028-02-29 "Road Map"` prints
+`2028-02-29-road-map.md`. This command does not create a file.
 
 A local Markdown template must include `{number}` and `{title}`. The CLI
 adds the record header. Edit the body to record the actual choice.
@@ -82,7 +84,7 @@ and hashes of the original and intended records, not the decision bodies.
 If either record changed, preserve the edits separately and restore the
 reviewed pair from backup before retrying. Do not delete the journal.
 
- Keep the header fields in their
+Keep the header fields in their
 original order. The CLI accepts both Unix and Windows line endings.
 
 Legacy Markdown files that match the configured filename or the original
