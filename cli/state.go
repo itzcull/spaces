@@ -15,6 +15,7 @@ import (
 
 type state struct {
 	identityHint string
+	BirthTime    string            `json:"birthTime,omitempty"`
 	Pins         map[string]string `json:"pins,omitempty"`
 	path         string
 	Files        map[string]string `json:"files,omitempty"`
@@ -77,7 +78,9 @@ func loadState(root string) (*state, error) {
 		base = filepath.Join(home, ".local", "state")
 	}
 	stat := info.Sys().(*syscall.Stat_t)
-	// The previous Darwin and Linux packages recorded no nanosecond birth time.
+	// Keep the previous journal key. Birth time can veto reused inodes, not grant ownership.
+	born := checkoutBirth(root)
+	s.BirthTime = born
 	identity := fmt.Sprintf("[%s, %d, %d, null]", quoted(root), stat.Dev, stat.Ino)
 	path := filepath.Join(base, "spaces", digest([]byte(identity))+".json")
 	s.path = path
@@ -101,6 +104,10 @@ func loadState(root string) (*state, error) {
 	if err = json.Unmarshal(data, &s); err != nil || s == nil {
 		return nil, fmt.Errorf("invalid state: %s", path)
 	}
+	if s.BirthTime != "" && s.BirthTime != born {
+		return nil, fmt.Errorf("checkout identity changed for %s; inspect the original journal before continuing", root)
+	}
+	s.BirthTime = born
 	return s, nil
 }
 
