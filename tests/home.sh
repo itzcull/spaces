@@ -4,10 +4,9 @@ cd "$(dirname "$0")/.."
 nix eval --offline --impure --json --expr '
   let
     flake = builtins.getFlake (toString ./.);
-    pkgs = flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem};
-    check = instances:
+    check = system: instances:
       let result = flake.inputs.home-manager.lib.homeManagerConfiguration {
-        inherit pkgs;
+        pkgs = flake.inputs.nixpkgs.legacyPackages.${system};
         modules = [
           flake.homeModules.default
           {
@@ -18,10 +17,11 @@ nix eval --offline --impure --json --expr '
       };
       in (builtins.tryEval result.activationPackage.drvPath).success;
     valid = { root = "dev/example"; declaration.directories = [ "reports" ]; };
+  local = check builtins.currentSystem;
   in [
-    (check { sample = valid; })
-    (!(check { sample = valid; copy = valid; }))
-    (!(check { sample = valid; nested.root = "dev/example/child"; }))
-    (!(check { sample.root = "../example"; }))
+    (builtins.all (system: check system { sample = valid; }) (builtins.attrNames flake.packages))
+    (!(local { sample = valid; copy = valid; }))
+    (!(local { sample = valid; nested.root = "dev/example/child"; }))
+    (!(local { sample.root = "../example"; }))
   ]
 ' | jq -e 'all' >/dev/null
