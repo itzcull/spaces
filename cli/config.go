@@ -32,7 +32,7 @@ type legacy struct {
 	Migrations  [][]move          `json:"migrations"`
 }
 
-func sortedKeys[T any](m map[string]T) []string { return slices.Sorted(maps.Keys(m)) }
+func sortedKeys[K ~int | ~string, T any](m map[K]T) []K { return slices.Sorted(maps.Keys(m)) }
 
 // encoding/json accepts duplicate keys and silently converts null into zero values.
 func scanValue(d *json.Decoder, field string) error {

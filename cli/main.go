@@ -13,27 +13,31 @@ import (
 )
 
 var commands = map[string]string{
-	"repo add":        "URL [--branch NAME] Register a project without cloning",
-	"repo remove":     "NAME Stop managing a project; keep local work",
-	"repo list":       "List declared projects offline",
-	"repo status":     "Inspect checkout state without fetching",
-	"repo sync":       "Clone missing or fast-forward clean default branches",
-	"skill add":       "SOURCE [--ref REV] Register a local or pinned Git skill",
-	"skill remove":    "NAME Stop managing a custom skill; keep its files",
-	"skill list":      "Show selected sources and local installation state",
-	"skill sync":      "Install declared skills only",
-	"list":            "List registered spaces",
-	"inspect":         "Show observed differences without changes",
-	"check":           "Report drift without writing (exit 1 for drift)",
-	"plan":            "Preview changes; --diff includes managed text",
-	"init":            "Create a new space at PATH",
-	"adopt":           "Record a baseline without moving existing content",
-	"sync":            "Provision declared resources without moving knowledge",
-	"migrate":         "Apply pending moves explicitly",
-	"rollback":        "Undo the latest eligible local migration",
-	"config show":     "Print effective configuration",
-	"config validate": "Validate configuration without writing",
-	"config diff":     "Compare desired intent with the saved snapshot",
+	"decision create":    "TITLE Create a numbered proposal",
+	"decision list":      "List decisions in numeric order",
+	"decision show":      "ID Read a record with history links",
+	"decision supersede": "OLD --with NEW Link two records without removing text",
+	"repo add":           "URL [--branch NAME] Register a project without cloning",
+	"repo remove":        "NAME Stop managing a project; keep local work",
+	"repo list":          "List declared projects offline",
+	"repo status":        "Inspect checkout state without fetching",
+	"repo sync":          "Clone missing or fast-forward clean default branches",
+	"skill add":          "SOURCE [--ref REV] Register a local or pinned Git skill",
+	"skill remove":       "NAME Stop managing a custom skill; keep its files",
+	"skill list":         "Show selected sources and local installation state",
+	"skill sync":         "Install declared skills only",
+	"list":               "List registered spaces",
+	"inspect":            "Show observed differences without changes",
+	"check":              "Report drift without writing (exit 1 for drift)",
+	"plan":               "Preview changes; --diff includes managed text",
+	"init":               "Create a new space at PATH",
+	"adopt":              "Record a baseline without moving existing content",
+	"sync":               "Provision declared resources without moving knowledge",
+	"migrate":            "Apply pending moves explicitly",
+	"rollback":           "Undo the latest eligible local migration",
+	"config show":        "Print effective configuration",
+	"config validate":    "Validate configuration without writing",
+	"config diff":        "Compare desired intent with the saved snapshot",
 }
 
 type result struct {
@@ -45,6 +49,7 @@ type result struct {
 	Items  []any  `json:"items"`
 }
 type options struct {
+	with                        string
 	branch                      string
 	command, target, configPath string
 	ref                         string
@@ -99,6 +104,7 @@ func (o *options) run(args []string) (int, error) {
 	flags.SetOutput(os.Stderr)
 	flags.StringVar(&o.ref, "ref", "", "Git revision for skill add")
 	flags.StringVar(&o.branch, "branch", "", "Default branch for repo add")
+	flags.StringVar(&o.with, "with", "", "Replacement ID for decision supersede")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -142,6 +148,9 @@ func (o *options) run(args []string) (int, error) {
 	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
 		return 0, errors.New("invalid option for " + o.command)
 	}
+	if o.with != "" && o.command != "decision supersede" {
+		return 0, errors.New("--with requires decision supersede")
+	}
 	if o.branch != "" && o.command != "repo add" {
 		return 0, errors.New("--branch requires repo add")
 	}
@@ -149,7 +158,7 @@ func (o *options) run(args []string) (int, error) {
 		return 0, errors.New("--ref requires skill add")
 	}
 	switch o.command {
-	case "skill add", "skill remove", "repo add", "repo remove":
+	case "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
 		if len(rest) != 1 {
 			return 0, fmt.Errorf("expected one argument for %s", o.command)
 		}
@@ -212,11 +221,16 @@ func (opt options) execute(root string, item registration) (int, error) {
 		}
 		return 0, nil
 	case "config validate":
+		if m.Config != nil {
+			if _, err := m.Config.decisionTemplate(root); err != nil {
+				return 0, err
+			}
+		}
 		opt.data("valid")
 		return 0, nil
 	}
 	switch opt.command {
-	case "init", "sync", "migrate", "rollback", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
+	case "init", "sync", "migrate", "rollback", "decision create", "decision supersede", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
 		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return 0, err
@@ -251,7 +265,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		}
 		if moves {
 			switch opt.command {
-			case "sync", "migrate", "repo sync":
+			case "sync", "migrate", "repo sync", "decision create", "decision supersede":
 				return 0, errors.New("layout changed; generate and review a migration first")
 			case "check":
 				return 1, nil
@@ -259,6 +273,12 @@ func (opt options) execute(root string, item registration) (int, error) {
 		}
 	} else if opt.command == "config diff" {
 		return 0, errors.New("config diff requires version 1")
+	}
+	if strings.HasPrefix(opt.command, "decision ") {
+		if m.Config == nil {
+			return 0, errors.New("decisions require version 1")
+		}
+		return 0, opt.decision(root, m.Config)
 	}
 	return opt.apply(root, m)
 }
