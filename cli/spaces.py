@@ -7,6 +7,7 @@ import sys
 
 from resources import inspect_tree, synchronize
 from state import State
+from migrations import pending_versions
 
 
 def resolve(declaration):
@@ -72,6 +73,12 @@ def main():
     else:
         manifest = load(root, item)
     state = State(root)
+    pending = pending_versions(root, manifest, state)
+    for number, moves in pending:
+        for move in moves:
+            print(f"move v{number} {move['from']} -> {move['to']}")
+    if pending and args.command == "sync":
+        raise ValueError("Pending moves require explicit migration")
     changes = inspect_tree(root, manifest, state)
     if args.command in ("init", "sync"):
         synchronize(root, manifest, state, changes)
@@ -80,7 +87,7 @@ def main():
             status = "mkdir"
         print(status, path)
     if args.command == "check":
-        return int(bool(changes))
+        return int(bool(changes or pending))
 
 
 if __name__ == "__main__":
