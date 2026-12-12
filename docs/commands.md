@@ -8,6 +8,7 @@ default is the current directory. Use ./ to disambiguate paths from names.
 | list | Print registered names and roots. |
 | init | Create a new root and synchronize its resources. |
 | adopt | Declare an existing directory without moving content. |
+| inspect | Show observed differences at declared paths. |
 | plan | Print changes and conflicts without writing. |
 | check | Report drift without writing. |
 | sync | Apply safe resource changes only. |
