@@ -14,10 +14,11 @@ import (
 )
 
 type state struct {
-	Pins    map[string]string `json:"pins,omitempty"`
-	path    string
-	Files   map[string]string `json:"files,omitempty"`
-	History []entry           `json:"history"`
+	identityHint string
+	Pins         map[string]string `json:"pins,omitempty"`
+	path         string
+	Files        map[string]string `json:"files,omitempty"`
+	History      []entry           `json:"history"`
 }
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
@@ -80,7 +81,17 @@ func loadState(root string) (*state, error) {
 	identity := fmt.Sprintf("[%s, %d, %d, null]", quoted(root), stat.Dev, stat.Ino)
 	path := filepath.Join(base, "spaces", digest([]byte(identity))+".json")
 	s.path = path
+	// A remount can change the device number. This hint can veto access but never grant ownership.
+	stable := fmt.Sprintf("[%s, %d]", quoted(root), stat.Ino)
+	s.identityHint = filepath.Join(base, "spaces", "identities", digest([]byte(stable)))
+	hint, err := os.ReadFile(s.identityHint)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
 	data, err := os.ReadFile(path)
+	if hint != nil && (string(hint) != filepath.Base(path) || os.IsNotExist(err)) {
+		return nil, fmt.Errorf("checkout identity or journal changed for %s; restore the original mount and state before continuing", root)
+	}
 	if os.IsNotExist(err) {
 		return s, nil
 	}
@@ -107,13 +118,19 @@ func (s *state) save() error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if bytes.Equal(previous, data) {
-		return nil
-	}
-	if err = os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
+	if err = os.MkdirAll(filepath.Dir(s.identityHint), 0700); err != nil {
 		return err
 	}
-	return replace(s.path, data, 0600)
+	if !bytes.Equal(previous, data) {
+		if err := replace(s.path, data, 0600); err != nil {
+			return err
+		}
+	}
+	if _, err := os.Lstat(s.identityHint); os.IsNotExist(err) {
+		return replace(s.identityHint, []byte(filepath.Base(s.path)), 0600)
+	} else {
+		return err
+	}
 }
 
 func createFile(path string, data []byte) error {

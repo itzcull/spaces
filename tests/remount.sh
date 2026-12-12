@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
+unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
+bin="$tmp/spaces"
+(cd cli && go build -o "$bin" .)
+mkdir "$tmp/study"
+cd "$tmp/study"
+"$bin" adopt
+"$bin" sync
+records=("$XDG_STATE_HOME"/spaces/*.json)
+mv "${records[0]}" "$tmp/prior-device.json"
+if "$bin" sync 2>err; then exit 1; fi
+grep 'checkout identity' err
+mv "$tmp/prior-device.json" "${records[0]}"
+"$bin" check
+mkdir "$tmp/replacement"
+cp -R . "$tmp/replacement/"
+"$bin" check "$tmp/replacement"
