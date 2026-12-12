@@ -34,11 +34,19 @@ spaces migration show 001
 spaces migration plan
 ```
 
+Generation checks both endpoints before recording a move. It refuses
+occupied destinations and paths inside other spaces. If an older CLI
+recorded an invalid proposal, first verify that it was never applied.
+Restore the declaration, snapshot and migration files together from the
+same pre-proposal backup. Do not change applied history.
+
 Substitute the actual version. Review the generated snapshot and
 .spaces/migrations/001-organize-meetings.json. Review relative Markdown
 links manually. Both plan commands report the file, line and column of
-affected inline links, including angle-bracket and percent-encoded paths.
-The scan does not cover every markup syntax. It does not rewrite links.
+affected inline links and single-line reference definitions. The scan
+recognizes angle-bracket and percent-encoded paths. It skips fenced code
+and same-line code spans. It does not cover every Markdown syntax.
+Neither command rewrites links. A clean check does not prove that links resolve.
 If a source contains a child space, keep the original mapping. Manage
 the child separately.
 If the plan is correct and you approve it, run:

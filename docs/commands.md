@@ -3,7 +3,7 @@
 Use `spaces COMMAND [TARGET]`. The target is a registered name or a path.
 The default is the current directory. Use `./` to force a path. For commands
 with a required argument, use `--space NAME` or `--config PATH` to select
-the space. Do not combine selectors. An explicit configuration selects its
+the space. Do not combine or repeat selectors. An explicit configuration selects its
 parent directory, even if the directory name matches a registered name.
 A missing configuration file or an empty selector is an error.
 For init and adopt, specify a target and use `--config` to copy a reviewed input into the root. Repeat
@@ -47,7 +47,9 @@ to agents. Host declarations must be edited at their source.
 Use a credential-free HTTPS, SSH or local file URL. Keep authentication
 in Git. A status of clean describes local knowledge only. In an offline plan,
 `fetch` means sync may find new commits and advance the checkout.
-`fast-forward` means local Git records already show new commits. Sync never
+`fast-forward` means local Git records already show new commits. If an
+ignored file blocks an update, the plan reports `blocked` and `conflictPath`.
+Preserve that file outside the checkout before you retry. Sync never
 switches a feature branch, rebases, stashes or resets a checkout. Inspect
 skips and resolve wrong remotes manually. Review Git skill pins before
 sync. An offline plan cannot preview bytes it has not fetched.
@@ -59,9 +61,26 @@ present, `data`, `root`, `source` and `error`. A plan can succeed and
 report conflicts. Check each item's status before authorizing a write.
 Exit 0 means the command succeeded. It does not mean every resource is current.
 
-- For sync, look for `created` and `updated`. Directory-only sync marks pending file work as `deferred`.
+- For sync, look for `created` and `updated`. Directory-only sync marks pending file work and all unchecked repositories as `deferred`.
 - For repositories, check `skipped` and the reason in `status`. An `advanced` result includes the commit IDs `before` and `after`.
-- If a writer holds the lock, the failed operation reports `errorCode: "lock_busy"` and `retryable: true`. Check for completed work before retrying.
+- If recursive sync stops during execution, inspect each root in `items`. The optional `notProcessed` array lists later roots that did not run.
+- For rollback, `data.version` identifies the version. `data.restored` lists paths already restored. Always check the exit code before treating a partial result as success.
 
 Exit 1 reports drift on check or a warning that needs attention on doctor.
 Exit 2 reports invalid input or a failed operation. Use `--version` for the build.
+
+### Failure codes
+
+Use `errorCode` when present. Do not parse `error` to decide whether to retry.
+If a code is absent or unknown, stop and inspect the failure. Only
+`lock_busy` sets `retryable: true`. Check for completed work before retrying.
+
+| Code | Action |
+| --- | --- |
+| `invalid_selector` | Supply a single nonempty selector. |
+| `invalid_decision`, `invalid_decision_link` | Review [decision IDs and links](declaration.md#decisions). |
+| `migration_endpoint`, `migration_history`, `rollback_blocked` | Preserve edits and [review the migration](lifecycle.md#restore-or-roll-back). |
+| `resource_conflict` | Review ownership and local edits at the reported path. |
+| `repo_clone`, `skill_fetch` | Verify the remote and branch or pinned commit. |
+| `repo_ignored_conflict` | Preserve the ignored file before updating Git. |
+| `lock_busy` | Wait for the current writer to finish. |

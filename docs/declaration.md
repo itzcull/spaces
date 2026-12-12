@@ -46,7 +46,13 @@ New v1 spaces install [spaces-cli](../cli/skills/spaces-cli/SKILL.md),
 `.agents/skills/NAME/`. Additional local sources start with `./`
 and must contain SKILL.md. Use `conventions.decisions.skill` to select
 a local writing procedure. Remove this setting to restore the default
-on the next reviewed sync. Distribution copies assets without running them.
+on the next reviewed sync. If the replacement omits an installed asset,
+sync reports it as `retained` and leaves it on disk. Review these files
+before using the skill. Distribution copies assets without running them.
+
+Sync can reuse a pinned Git skill offline when the pin and all recorded
+file hashes match. If the installation is missing, changed or unverified,
+sync needs the remote. It still checks for conflicts before replacing files.
 
 ## Decisions
 
@@ -63,7 +69,16 @@ For example, record the choice of a support rotation or a storage engine.
 To replace an earlier choice, use `spaces decision supersede 001 --with 003`.
 The old record becomes Superseded. The CLI preserves both bodies and links
 both records. Use show to verify the links. Keep the header fields in their
-original order. Numbered legacy Markdown remains readable without conversion.
+original order. The CLI accepts both Unix and Windows line endings.
+
+Legacy Markdown files that match the configured filename or the original
+`001-title.md` format reserve their numbers. Keep dated notes outside the
+decision directory. If a date could also be a legacy number, confirm the
+record with a decision header or move the note before allocating another ID.
+
+Check and doctor validate IDs and links in both directions. If a replacement
+link is inconsistent, inspect both records with `decision show` and repair
+the links before creating or superseding decisions.
 
 ## Unversioned declarations
 
