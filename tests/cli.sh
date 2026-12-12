@@ -39,3 +39,11 @@ expect 0 init "$tmp/new" --template domain
 expect 2 init "$tmp/new"
 expect 2 init "$tmp/bad" --template nonexistent
 [[ ! -e $tmp/bad ]]
+ln -s "$tmp" "$root/repos/link"
+echo '{"directories":["first","repos/link/escape"]}' > "$root/space.json"
+expect 2 sync study
+[[ ! -e $root/first && ! -e $tmp/escape ]]
+echo '{}' > "$root/space.json"
+expect 0 sync study
+expect 0 sync study
+[[ -d $root/scratch && ! -s $tmp/out ]]

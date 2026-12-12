@@ -38,7 +38,7 @@ def load(root, item):
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
-    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init"])
+    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "sync"])
     parser.add_argument("target", nargs="?", default=".")
     parser.add_argument("--template", action="append")
     args = parser.parse_args()
@@ -63,12 +63,14 @@ def main():
         root.mkdir(parents=True)
         with (root / "space.json").open("x") as file:
             file.write(json.dumps(declaration, indent=2) + "\n")
-        for relative in manifest["directories"]:
-            (root / relative).mkdir(exist_ok=True, parents=True)
-        return 0
-
-    manifest = load(root, item)
+    else:
+        manifest = load(root, item)
     changes = inspect_tree(root, manifest)
+    if args.command in ("init", "sync"):
+        if any(status == "conflict" for status, _ in changes):
+            raise ValueError(f"Conflicting resources: {changes}")
+        for _, relative in changes:
+            (root / relative).mkdir(exist_ok=True, parents=True)
     for status, path in changes:
         if args.command == "plan" and status == "missing":
             status = "mkdir"
