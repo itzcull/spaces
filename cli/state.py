@@ -33,7 +33,14 @@ def replace(path, data):
 class State:
     def __init__(self, root):
         base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
-        self.path = base / "spaces" / (digest(os.fsencode(root)) + ".json")
+        # A new checkout can reuse an old path. Never reuse its journal.
+        if not root.exists():
+            self.data = {}
+            return
+        info = root.stat()
+        identity = [str(root), info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None)]
+        key = digest(json.dumps(identity).encode())
+        self.path = base / "spaces" / (key + ".json")
         self.data = read_object(self.path) if self.path.exists() else {}
 
     def save(self):
