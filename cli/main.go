@@ -356,14 +356,12 @@ func (opt options) execute(root string, item registration) (int, error) {
 			if err := m.Config.validateSources(root); err != nil {
 				return 0, err
 			}
-		}
-		if m.Config != nil {
-			if prior, err := baseline(root); err != nil {
+			prior, err := baseline(root)
+			if err != nil {
 				return 0, err
-			} else if prior != nil && prior.Conventions.Decisions != m.Config.Conventions.Decisions {
-				if _, err := m.Config.decisions(root); err != nil {
-					return 0, err
-				}
+			}
+			if err := m.Config.validateDecisionChange(root, prior); err != nil {
+				return 0, err
 			}
 		}
 		opt.data("valid")

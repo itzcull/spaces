@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 //go:embed templates/decision.md
@@ -30,10 +32,10 @@ type decision struct {
 var header = regexp.MustCompile(`^---\r?\nDecision: ([0-9]+)\r?\nTitle: ([^\r\n]+)\r?\nDate: ([0-9-]+)\r?\nStatus: (Proposed|Accepted|Superseded)\r?\nSupersedes: ([0-9]*)\r?\nSuperseded by: ([0-9]*)\r?\n---\r?\n`)
 var datedNote = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-.+\.md$`)
 var numberedMarkdown = regexp.MustCompile(`^([0-9]{3,})-.+\.md$`)
-var separator = regexp.MustCompile(`[^\pL\pN]+`)
+var separator = regexp.MustCompile(`[^\pL\pN\pM]+`)
 
 func slug(title string) string {
-	return strings.Trim(separator.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	return strings.Trim(separator.ReplaceAllString(strings.ToLower(norm.NFC.String(title)), "-"), "-")
 }
 
 func (c *config) decisionTemplate(root string) (string, error) {
@@ -62,7 +64,7 @@ func (c *config) decisionTemplate(root string) (string, error) {
 
 func (d decision) render(body string) string {
 	metadata := fmt.Sprintf("---\nDecision: %s\nTitle: %s\nDate: %s\nStatus: %s\nSupersedes: %s\nSuperseded by: %s\n---\n", d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement)
-	if strings.HasPrefix(d.Text, "---\r\n") {
+	if strings.HasPrefix(d.Text, "---\r\n") || d.Text == "" && strings.Contains(body, "\r\n") {
 		metadata = strings.ReplaceAll(metadata, "\n", "\r\n")
 	}
 	return metadata + body
@@ -82,15 +84,42 @@ func decisionPattern(pattern string) (*regexp.Regexp, error) {
 }
 
 func (c *config) decisions(root string) (map[int]decision, error) {
-	dir := c.Layout["decisions"]
+	prior, err := baseline(root)
+	if err != nil {
+		return nil, err
+	}
+	return c.readDecisions(root, c.Layout["decisions"], prior)
+}
+
+// A snapshot replacement discards the previous filename pattern. Check both
+// interpretations while the records still live at the old location.
+func (c *config) validateDecisionChange(root string, prior *config) error {
+	if prior == nil || prior.Conventions.Decisions == c.Conventions.Decisions {
+		return nil
+	}
+	dir := prior.Layout["decisions"]
+	before, err := prior.readDecisions(root, dir, nil)
+	if err != nil {
+		return err
+	}
+	after, err := c.readDecisions(root, dir, nil)
+	if err != nil {
+		return fail(invalidDecision, "new filename rules cannot identify existing records; preserve the old rules or review filenames: %w", err)
+	}
+	for _, id := range sortedKeys(before) {
+		if after[id].Path != before[id].Path {
+			return fail(invalidDecision, "new rules would hide or renumber %s; preserve the old rules or add a verified header", before[id].Path)
+		}
+	}
+	_, err = c.readDecisions(root, dir, prior)
+	return err
+}
+
+func (c *config) readDecisions(root, dir string, prior *config) (map[int]decision, error) {
 	filename := c.Conventions.Decisions.Filename
 	pattern, err := decisionPattern(filename)
 	if err != nil {
 		return nil, fail(invalidDecision, "invalid decision filename: %w", err)
-	}
-	prior, err := baseline(root)
-	if err != nil {
-		return nil, err
 	}
 	previous := filename
 	if prior != nil {

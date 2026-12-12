@@ -20,6 +20,16 @@ cd "$tmp/header"
 "$bin" decision create "Sew trim 007"
 jq '.conventions.decisions.filename="{slug}-{number}.md"' space.json > next && mv next space.json
 "$bin" decision show 001 --json | jq -e '.data.id=="001"'
+jq '.layout.meetings="minutes"' space.json > next && mv next space.json
+cp .spaces/snapshot.json original
+if "$bin" migration generate "Forget old naming"; then exit 1; fi
+cmp original .spaces/snapshot.json
+cd "$tmp/legacy"
+touch decisions/rack-042-coat-007.md
+jq '.layout.decisions="moved"' space.json > next && mv next space.json
+if "$bin" config validate; then exit 1; fi
+if "$bin" migration generate "Change both"; then exit 1; fi
+[[ ! -e .spaces/migrations ]]
 mkdir "$tmp/study"
 cd "$tmp/study"
 "$bin" adopt

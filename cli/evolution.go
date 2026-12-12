@@ -153,11 +153,6 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if prior == nil {
 		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
 	}
-	if prior.Conventions.Decisions != m.Config.Conventions.Decisions {
-		if _, err := m.Config.decisions(root); err != nil {
-			return err
-		}
-	}
 	t := transition{Version: len(m.Versions) + 1, Name: o.args[0], Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.command == "migration create"}
 	if slug(t.Name) == "" {
 		return fmt.Errorf("provide a migration name")
@@ -184,6 +179,9 @@ func (o options) generate(root string, m manifest, s *state) error {
 		if len(t.Operations) == 0 {
 			return nil
 		}
+	}
+	if err := m.Config.validateDecisionChange(root, prior); err != nil {
+		return err
 	}
 	if err := t.validate(previous); err != nil {
 		return err
