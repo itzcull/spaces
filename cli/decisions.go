@@ -27,7 +27,8 @@ type decision struct {
 	mode        os.FileMode
 }
 
-var header = regexp.MustCompile(`^---\nDecision: ([0-9]+)\nTitle: ([^\n]+)\nDate: ([0-9-]+)\nStatus: (Proposed|Accepted|Superseded)\nSupersedes: ([0-9]*)\nSuperseded by: ([0-9]*)\n---\n`)
+var header = regexp.MustCompile(`^---\r?\nDecision: ([0-9]+)\r?\nTitle: ([^\r\n]+)\r?\nDate: ([0-9-]+)\r?\nStatus: (Proposed|Accepted|Superseded)\r?\nSupersedes: ([0-9]*)\r?\nSuperseded by: ([0-9]*)\r?\n---\r?\n`)
+var datedNote = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])-.+\.md$`)
 var numberedMarkdown = regexp.MustCompile(`^([0-9]{3,})-.+\.md$`)
 var separator = regexp.MustCompile(`[^\pL\pN]+`)
 
@@ -60,10 +61,33 @@ func (c *config) decisionTemplate(root string) (string, error) {
 }
 
 func (d decision) render(body string) string {
-	return fmt.Sprintf("---\nDecision: %s\nTitle: %s\nDate: %s\nStatus: %s\nSupersedes: %s\nSuperseded by: %s\n---\n%s", d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement, body)
+	metadata := fmt.Sprintf("---\nDecision: %s\nTitle: %s\nDate: %s\nStatus: %s\nSupersedes: %s\nSuperseded by: %s\n---\n", d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement)
+	if strings.HasPrefix(d.Text, "---\r\n") {
+		metadata = strings.ReplaceAll(metadata, "\n", "\r\n")
+	}
+	return metadata + body
 }
 
-func decisions(root, dir string) (map[int]decision, error) {
+func (d decision) substitutions() *strings.Replacer {
+	return strings.NewReplacer("{title}", d.Title, "{number}", d.ID, "{date}", d.Date, "{slug}", slug(d.Title))
+}
+
+func decisionPattern(pattern string) (*regexp.Regexp, error) {
+	tokens := strings.NewReplacer(
+		regexp.QuoteMeta("{number}"), "([0-9]{3,})",
+		regexp.QuoteMeta("{slug}"), ".+",
+		regexp.QuoteMeta("{date}"), "[0-9]{4}-[0-9]{2}-[0-9]{2}",
+	)
+	return regexp.Compile("^" + tokens.Replace(regexp.QuoteMeta(pattern)) + "$")
+}
+
+func (c *config) decisions(root string) (map[int]decision, error) {
+	dir := c.Layout["decisions"]
+	filename := c.Conventions.Decisions.Filename
+	pattern, err := decisionPattern(filename)
+	if err != nil {
+		return nil, fail(invalidDecision, "invalid decision filename: %w", err)
+	}
 	records := map[int]decision{}
 	info, err := checked(root, dir)
 	if err != nil || info == nil {
@@ -87,45 +111,78 @@ func decisions(root, dir string) (map[int]decision, error) {
 			return nil, err
 		}
 		text := string(data)
-		if !strings.HasPrefix(text, "---\nDecision:") {
-			match := numberedMarkdown.FindStringSubmatch(item.Name())
+		match := pattern.FindStringSubmatch(item.Name())
+		if match == nil {
+			match = numberedMarkdown.FindStringSubmatch(item.Name())
+		}
+		fields := header.FindStringSubmatch(text)
+		d := decision{Path: p, Text: text, mode: info.Mode().Perm()}
+		if fields != nil {
+			d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement = fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]
+			if match != nil && match[1] != d.ID && d.substitutions().Replace(filename) != item.Name() {
+				return nil, fail(invalidDecision, "decision %s disagrees with filename: %s", d.ID, p)
+			}
+		} else {
+			if strings.HasPrefix(text, "---\nDecision:") || strings.HasPrefix(text, "---\r\nDecision:") {
+				return nil, fail(invalidDecision, "invalid decision metadata: %s", p)
+			}
 			if match == nil {
 				continue
 			}
-			n, err := strconv.Atoi(match[1])
-			if err != nil {
-				return nil, fmt.Errorf("invalid decision number: %s", p)
+			if datedNote.MatchString(item.Name()) && match[1] == item.Name()[:4] {
+				return nil, fail(invalidDecision, "ambiguous dated note: %s; move it outside decisions or confirm its ID with a decision header", p)
 			}
-			if n == 0 {
-				continue
-			}
-			if other, ok := records[n]; ok {
-				return nil, fmt.Errorf("duplicate decision %d: %s and %s", n, p, other.Path)
-			}
-			records[n] = decision{ID: match[1], Path: p, Title: item.Name(), Status: "Legacy", Text: text}
+			d.ID, d.Title, d.Status = match[1], item.Name(), "Legacy"
+		}
+		n, err := strconv.Atoi(d.ID)
+		if err != nil || fields != nil && (n == 0 || d.ID != fmt.Sprintf("%03d", n)) {
+			return nil, fail(invalidDecision, "invalid decision ID: %s", p)
+		}
+		if n == 0 {
 			continue
 		}
-		fields := header.FindStringSubmatch(text)
-		if fields == nil {
-			return nil, fmt.Errorf("invalid decision metadata: %s", p)
-		}
-		n, err := strconv.Atoi(fields[1])
-		if err != nil || n <= 0 || fields[1] != fmt.Sprintf("%03d", n) {
-			return nil, fmt.Errorf("invalid decision ID: %s", p)
-		}
 		if other, ok := records[n]; ok {
-			return nil, fmt.Errorf("duplicate decision %d: %s and %s", n, p, other.Path)
+			return nil, fail(invalidDecision, "duplicate decision %d: %s and %s", n, p, other.Path)
 		}
-		records[n] = decision{ID: fields[1], Path: p, Title: fields[2], Date: fields[3], Status: fields[4], Supersedes: fields[5], Replacement: fields[6], Text: text, mode: info.Mode().Perm()}
+		records[n] = d
 	}
 	return records, nil
 }
 
+func verifyDecisionLinks(records map[int]decision) error {
+	for _, n := range sortedKeys(records) {
+		d := records[n]
+		if (d.Status == "Superseded") != (d.Replacement != "") {
+			return fail(invalidDecisionLink, "status and replacement disagree: %s", d.Path)
+		}
+		if d.Supersedes != "" {
+			id, _ := strconv.Atoi(d.Supersedes)
+			prev := records[id]
+			if id == n || prev.ID != d.Supersedes || prev.Replacement != d.ID {
+				return fail(invalidDecisionLink, "%s: inconsistent link to earlier decision %s", d.Path, d.Supersedes)
+			}
+		}
+		if d.Replacement != "" {
+			id, _ := strconv.Atoi(d.Replacement)
+			next := records[id]
+			if id == n || next.ID != d.Replacement || next.Supersedes != d.ID {
+				return fail(invalidDecisionLink, "%s: inconsistent link to replacement %s", d.Path, d.Replacement)
+			}
+		}
+	}
+	return nil
+}
+
 func (o options) decision(root string, c *config) error {
 	dir := c.Layout["decisions"]
-	records, err := decisions(root, dir)
+	records, err := c.decisions(root)
 	if err != nil {
 		return err
+	}
+	if o.command == "decision create" || o.command == "decision supersede" {
+		if err := verifyDecisionLinks(records); err != nil {
+			return err
+		}
 	}
 	ids := sortedKeys(records)
 	switch o.command {
@@ -156,7 +213,7 @@ func (o options) decision(root string, c *config) error {
 			return err
 		}
 		d := decision{ID: fmt.Sprintf("%03d", next), Title: title, Date: time.Now().Format(time.DateOnly), Status: "Proposed"}
-		render := strings.NewReplacer("{title}", title, "{number}", d.ID, "{date}", d.Date, "{slug}", slug(title))
+		render := d.substitutions()
 		d.Path = filepath.Join(dir, render.Replace(c.Conventions.Decisions.Filename))
 		if _, err := checked(root, d.Path); err != nil {
 			return err

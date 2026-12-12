@@ -42,3 +42,28 @@ done
 grep First context/choices/d-001.md
 cp context/choices/d-001.md context/choices/copy.md
 if "$bin" decision create Another; then exit 1; fi
+"$bin" init "$tmp/ledger"
+cd "$tmp/ledger"
+jq '.conventions.decisions.filename="motion-{number}-{slug}.md"' space.json > next && mv next space.json
+echo original > decisions/motion-014-fund.md
+"$bin" decision create Vote --json | jq -e '.data.id=="015"'
+printf '\nKeep the vote.\n' >> decisions/motion-015-vote.md
+awk '{printf "%s\r\n", $0}' decisions/motion-015-vote.md > windows && mv windows decisions/motion-015-vote.md
+"$bin" decision show 15 --json | jq -e '.data.status=="Proposed"'
+"$bin" decision create Budget --json | jq -e '.data.id=="016"'
+"$bin" decision supersede 015 --with 016
+grep -q $'^Keep the vote.\r$' decisions/motion-015-vote.md
+"$bin" check
+mv decisions/motion-016-budget.md decisions/motion-017-budget.md
+if "$bin" decision create Confused --json > result; then exit 1; fi
+jq -e '.errorCode=="invalid_decision"' result
+mv decisions/motion-017-budget.md decisions/motion-016-budget.md
+awk '/^Supersedes:/ {$0="Supersedes: 014"} {print}' decisions/motion-016-budget.md > next && mv next decisions/motion-016-budget.md
+if "$bin" check --json > result; then exit 1; fi
+jq -e '.errorCode=="invalid_decision_link"' result
+if "$bin" decision create Broken; then exit 1; fi
+"$bin" init "$tmp/notes"
+cd "$tmp/notes"
+echo minutes > decisions/2026-04-notes.md
+if "$bin" decision create Ambiguous --json > result; then exit 1; fi
+jq -e '.errorCode=="invalid_decision" and (.error|contains("2026-04-notes.md"))' result

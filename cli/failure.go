@@ -8,8 +8,10 @@ import (
 type failureCode string
 
 const (
-	invalidSelector failureCode = "invalid_selector"
-	lockBusy        failureCode = "lock_busy"
+	invalidDecision     failureCode = "invalid_decision"
+	invalidDecisionLink failureCode = "invalid_decision_link"
+	invalidSelector     failureCode = "invalid_selector"
+	lockBusy            failureCode = "lock_busy"
 )
 
 type failure struct {

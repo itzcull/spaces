@@ -422,6 +422,15 @@ func (opt options) execute(root string, item registration) (int, error) {
 	} else if opt.command == "config diff" {
 		return 0, errors.New("config diff requires version 1")
 	}
+	if m.Config != nil && (opt.command == "check" || opt.command == "doctor") {
+		records, err := m.Config.decisions(root)
+		if err != nil {
+			return 0, err
+		}
+		if err := verifyDecisionLinks(records); err != nil {
+			return 0, err
+		}
+	}
 	if strings.HasPrefix(opt.command, "decision ") {
 		if m.Config == nil {
 			return 0, errors.New("decisions require version 1")
