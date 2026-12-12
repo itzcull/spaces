@@ -5,19 +5,34 @@ The framework does not manage accounts or credentials.
 
 ## Start a space
 
-Run `nix run . -- --help` from a checkout. Nix builds the Go CLI and
-supplies the declaration resolver. To use `spaces` in the current shell,
-run `nix build`, then `export PATH="$PWD/result/bin:$PATH"`.
-For an existing directory, replace init with adopt. Adopt writes only
-`space.json`. Run from a trusted directory. Review skills before loading them.
+From a trusted checkout, use Go 1.26 or later to build one executable:
 
 ```sh
-spaces init ./example --template base --template domain --template maintenance
-cd example
-spaces plan
-spaces sync
-spaces check
+(cd cli && go build -o ../spaces .)
+export PATH="$PWD:$PATH"
+spaces --help
 ```
+
+Use a new path for this example:
+
+```sh
+spaces init ./example
+cd example
+spaces config show
+spaces plan
+spaces check
+spaces decision create "Use Go"
+spaces decision show 001
+```
+
+For an existing directory **without** a declaration, use `spaces adopt PATH`.
+Review the mappings, declaration and snapshot. Run `spaces plan PATH --diff`.
+If you approve the changes, run `spaces sync PATH` and `spaces check PATH`.
+For an existing space.json, skip adoption. Review any code or skills before
+trusting a space. Use Git for Git sources. Local operations need no agent,
+Nix installation or cloud account.
+
+For optional Nix packaging, run `nix run . -- --help` or `nix build`.
 
 See [commands](docs/commands.md), [model](docs/model.md),
 [templates](docs/templates.md), [declaration](docs/declaration.md),
@@ -74,21 +89,8 @@ manually in a separate checkout.
 
 ## Upgrade a layout
 
-Back up the checkout. For a host-defined space, change the Nix declaration
-and use the CLI built from that candidate configuration. Do not add a local
-declaration. For a checkout, append a version in space.json, for example:
-
-```json
-{"templates":["base"],"migrations":[[{"from":"notes","to":"context/notes"}]]}
-```
-
-Use independent paths. Do not move a managed resource or a directory
-containing Git metadata or links. Run `spaces plan`, then `spaces migrate`.
-Review the changes and update links. Run `spaces sync` and `spaces check`.
-Use `spaces rollback` before editing the moved files if the result is wrong.
-Keep the declaration until rollback finishes. Check Git status before
-committing. Local recovery records live under `$XDG_STATE_HOME/spaces`
-(default `~/.local/state/spaces`). Do not delete these during a migration.
+Follow [the lifecycle and recovery guide](docs/lifecycle.md). Do not
+rename folders to match a changed declaration before planning the move.
 
 ## Contributing
 
@@ -96,8 +98,13 @@ The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
 To check upgrade and rollback with a previous build, run
 `bash tests/upgrade.sh /path/to/previous/bin/spaces`.
 
-Run `bash tests/declarations.sh`, `bash tests/cli.sh`, `bash tests/ownership.sh`,
-`bash tests/migrations.sh`,
-`bash tests/home.sh` and `bash tests/activation.sh`.
+Use `bash tests/standalone.sh` for the offline CLI. The layouts, skills,
+repositories, decisions, evolution, guards, remount and tree scripts in
+[tests](tests/) cover v1 behavior. They use Bash, Go, jq and local Git.
+Run the cli, migrations, ownership, declarations, home and activation
+scripts with Nix available. Run `bash tests/compatibility.sh CANDIDATE PREVIOUS`
+with absolute executable paths. Use `bash tests/linux.sh` with a local
+Alpine Docker image to exercise Linux moves without mounting user files.
+
 Keep one behaviour and its tests in each commit. Use fictional examples.
 Do not include real workspace contents in fixtures, logs or the Nix store.

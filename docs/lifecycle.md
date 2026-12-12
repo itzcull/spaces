@@ -1,24 +1,96 @@
-# Lifecycle
+# Provision, upgrade and recover a space
 
-Create a new root with init. For an existing root use adopt: it writes only
-space.json. Review plan before sync. Check for differences after sync.
-A second sync must leave the tree unchanged.
+## Establish a baseline
 
-Each appended migration is one version. Version zero has no moves. Apply
-pending versions explicitly, in order. Never infer moves from removed paths.
-Use separate paths for each move. Back up the tree and stop other writers.
-Update references in the same reviewed change as the move.
+For a new space, run init. For an existing directory without space.json,
+run adopt. It looks for conventional folders at the root and under context
+and knowledge. If more than one location matches, supply an explicit
+[configuration](declaration.md) using `spaces adopt PATH --config INPUT`.
+Adoption records intent. It does not move knowledge or install skills.
 
-Record intent before moving files. If interrupted, roll back the unfinished
-version before continuing. Rollback reverses one version, not later edits or
-resource synchronization. Reject changed destinations. Never migrate during
-Home Manager activation.
+For v1, commit space.json and .spaces/snapshot.json. The snapshot contains
+resolved defaults. Keep credentials, local machine paths and private
+execution state out of committed configuration. For an existing hand-written
+v1 file without a snapshot, restore the reviewed snapshot from Git. If none
+ever existed, review `spaces config show` **before editing the layout**.
+Save that output as .spaces/snapshot.json in a new, trusted directory.
+Do not replace an existing baseline to bypass a conflict.
 
-A version already applied elsewhere is not a local undo point. If a newer
-version exists, do not undo an earlier one. If the tree no longer matches
-the recorded moves, stop and compare it with the backup.
+## Change a v1 layout
 
-Before upgrading from path-only journals, finish or undo any interrupted
-migration using the original CLI and original checkout. The new CLI leaves
-old records intact but cannot trust them for automatic rollback. Keep the
-backup until the new checkout passes check.
+Back up the checkout and stop concurrent writers. For example, change
+layout.meetings from meetings to context/meetings. Keep the key stable.
+Do not move the folder yourself.
+
+```sh
+spaces config diff
+spaces migration generate "Organize meetings"
+spaces migration list
+spaces migration show 001
+spaces migration plan
+```
+
+Substitute the actual version. Review the generated snapshot and
+.spaces/migrations/001-organize-meetings.json. Review relative Markdown
+links manually. The scan covers inline links, not every markup syntax.
+If the plan is correct and you approve it, run:
+
+```sh
+spaces migration apply
+spaces plan
+spaces sync
+spaces check
+```
+
+Check the result before editing moved files. Fix affected links and commit
+the declaration, snapshot, version and moved knowledge together. Never edit
+an applied version. A normal sync cannot apply moves.
+
+For a manual transition, run `spaces migration create "Name"`. Review the
+draft. The before and after maps must identify the same resource for each
+move. Each operation needs type `move`, resource, from and to. Do not use
+this to guess splits or merges. Resolve them manually in a separate backup
+and retain stable keys. To finish the draft, set draft to false and update
+the snapshot to the reviewed effective configuration. Run migration plan.
+A missing, inconsistent or unfinished version blocks execution.
+
+## Restore or roll back
+
+Use `spaces doctor` and `spaces migration list`. If an operation was
+interrupted, preserve the declaration, versions and private journal.
+After reviewing the local changes, use `spaces migration rollback` to
+reverse completed steps in one local version. If a destination changed,
+stop. Compare it to the backup. Do not overwrite later work or delete state.
+After rollback, restore the corresponding declaration and snapshot from
+the backup or review the pending move again before applying.
+
+A version satisfied by another checkout is not a local undo point.
+If a **new** checkout has no migration endpoints because Git omitted empty
+directories, verify the history and use `spaces sync --fresh`. This provisions
+the latest layout without replaying obsolete moves. Do not use this option
+to repair missing content on an established checkout.
+
+The private journal lives under `$XDG_STATE_HOME/spaces`, normally
+`~/.local/state/spaces`. The checkout key uses the path, device and inode.
+If a remount detaches the journal, restore the original mount and matching
+private state. Do not rename journals to grant authority. If recovery is
+uncertain, compare a separate checkout with the backup. See [ownership](ownership.md).
+
+## Upgrade an unversioned space
+
+Keep the original templates, inline files and moves. Do not simply add a
+version number. First finish or undo interrupted work with the original
+binary and checkout. Old path-only journals do not confer ownership.
+Run the replacement binary's plan and check before sync. Resolve any
+conflict with the local author. For a Nix host declaration use its candidate
+package. Never add a second declaration at the same root.
+
+Legacy moves remain ordered, independent source and destination pairs in
+space.json. Append a version rather than editing history. For example:
+
+```json
+{"templates":["base"],"migrations":[[{"from":"notes","to":"context/notes"}]]}
+```
+
+Use `spaces plan`, then `spaces migrate` after approval. The same recovery
+rules apply. Never move managed files, linked paths or nested Git content.

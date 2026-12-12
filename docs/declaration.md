@@ -38,6 +38,33 @@ Each child entry is an empty object. Its own declaration controls its contents.
 Do not use null, duplicate keys or unknown fields. For an unsupported version,
 install a compatible binary. The CLI does not downgrade or rewrite the input.
 
+## Skills
+
+New v1 spaces install [spaces-cli](../cli/skills/spaces-cli/SKILL.md),
+[spaces-decisions](../cli/skills/spaces-decisions/SKILL.md) and
+[spaces-migrations](../cli/skills/spaces-migrations/SKILL.md) under
+`.agents/skills/NAME/`. Additional local sources start with `./`
+and must contain SKILL.md. Use `conventions.decisions.skill` to select
+a local writing procedure. Remove this setting to restore the default
+on the next reviewed sync. Distribution copies assets without running them.
+
+## Decisions
+
+The CLI allocates the next number above the highest known ID. It starts at
+001. Use one `{number}` in the decision filename. Use `{date}` for the
+local calendar date and `{slug}` for the lowercase title with separators
+converted to hyphens. Both decision and meeting patterns must end in .md.
+The default meeting pattern is `{date}-{slug}.md`.
+
+A local Markdown template must include `{number}` and `{title}`. The CLI
+adds the record header. Edit the body to record the actual choice.
+Only change Status from Proposed to Accepted with the author's approval.
+For example, record the choice of a support rotation or a storage engine.
+To replace an earlier choice, use `spaces decision supersede 001 --with 003`.
+The old record becomes Superseded. The CLI preserves both bodies and links
+both records. Use show to verify the links. Keep the header fields in their
+original order. Numbered legacy Markdown remains readable without conversion.
+
 ## Unversioned declarations
 
 A legacy space.json is a JSON object. A legacy Nix declaration uses the same fields.

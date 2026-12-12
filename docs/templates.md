@@ -1,4 +1,7 @@
-# Layout
+# Legacy layout templates
+
+These templates apply to [unversioned declarations](declaration.md#unversioned-declarations).
+For the version 1 layout, see [the declaration reference](declaration.md).
 
 The base template provides repos/ for local checkouts and scratch/ for
 temporary work. Exclude both from Git. It creates no child repositories.
