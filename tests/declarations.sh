@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export NIX_PATH="nixpkgs=$(nix eval --impure --offline --raw --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.outPath')"
+resolve() {
+  nix-instantiate --eval --strict --json --argstr input "$1" resolve.nix
+}
+reject() {
+  if resolve "$1" >/dev/null 2>&1; then echo "Accepted $1" >&2; exit 1; fi
+}
+resolve '{"directories":["work"]}' | jq -e '.directories == ["work"]' >/dev/null
+reject '{"directories":"work"}'
+reject '{"unknown":true}'
