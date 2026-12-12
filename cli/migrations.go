@@ -250,32 +250,41 @@ func (h entry) reverseMoves(root string) ([]move, error) {
 	return reverse, nil
 }
 
-func (s *state) rollback(root string, m manifest) error {
+type rollbackResult struct {
+	Version  int      `json:"version"`
+	Restored []string `json:"restored"`
+}
+
+func (s *state) rollback(root string, m manifest) (rollbackResult, error) {
+	var result rollbackResult
 	if len(s.History) > 0 && !s.History[len(s.History)-1].Incomplete {
 		// A newer version may have arrived through Git.
 		if _, err := s.pendingVersions(root, m); err != nil {
-			return err
+			return result, err
 		}
 	} else if err := s.verifyHistory(m); err != nil {
-		return err
+		return result, err
 	}
 	last := len(s.History) - 1
 	if last < 0 || len(s.History[last].Before) == 0 {
-		return errors.New("no local migration to undo")
+		return result, fail(rollbackBlocked, "no local migration to undo")
 	}
 	reverse, err := s.History[last].reverseMoves(root)
 	if err != nil {
-		return err
+		return result, fail(rollbackBlocked, "%w", err)
 	}
 	s.History[last].Incomplete = true
 	if err := s.save(); err != nil {
-		return err
+		return result, err
 	}
+	result.Version = last + 1
+	result.Restored = []string{}
 	for _, move := range reverse {
 		if err := move.apply(root); err != nil {
-			return err
+			return result, err
 		}
+		result.Restored = append(result.Restored, move.To)
 	}
 	s.History = s.History[:last]
-	return s.save()
+	return result, s.save()
 }

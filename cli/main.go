@@ -475,7 +475,19 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		}
 	}
 	if opt.command == "rollback" {
-		return 0, state.rollback(root, m)
+		outcome, err := state.rollback(root, m)
+		if outcome.Version != 0 {
+			opt.out.Data = outcome
+			if !opt.json {
+				for _, path := range outcome.Restored {
+					fmt.Printf("restored %s\n", path)
+				}
+				if err == nil {
+					fmt.Printf("rolled back v%d\n", outcome.Version)
+				}
+			}
+		}
+		return 0, err
 	}
 	pending, err := state.pendingVersions(root, m)
 	if err != nil {

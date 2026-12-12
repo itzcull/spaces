@@ -8,6 +8,7 @@ import (
 type failureCode string
 
 const (
+	rollbackBlocked     failureCode = "rollback_blocked"
 	repoClone           failureCode = "repo_clone"
 	repoIgnoredConflict failureCode = "repo_ignored_conflict"
 	skillFetch          failureCode = "skill_fetch"

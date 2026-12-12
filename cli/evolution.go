@@ -353,7 +353,42 @@ func (o options) history(root string, m manifest, s *state) error {
 }
 func (m manifest) draft() bool { return len(m.Versions) > 0 && m.Versions[len(m.Versions)-1].Draft }
 
-var markdownLink = regexp.MustCompile(`\]\([ \t]*(<[^>\r\n]+>|[^<)\s]+)`)
+var markdownLink = regexp.MustCompile(`(?:\]\(|^ {0,3}\[[^\]\r\n]+\]:)[ \t]*(<[^>\r\n]+>|[^<)\s]+)`)
+
+var codeFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
+var backticks = regexp.MustCompile("`+")
+
+func outsideCode(line []byte, fence *[]byte) bool {
+	marker := codeFence.FindSubmatch(line)
+	if len(*fence) > 0 {
+		if marker != nil && bytes.HasPrefix(marker[1], *fence) && len(bytes.TrimSpace(line[len(marker[0]):])) == 0 {
+			*fence = nil
+		}
+		return false
+	}
+	if marker != nil {
+		*fence = marker[1]
+		return false
+	}
+	return true
+}
+
+func insideCode(ticks [][]int, offset int) bool {
+	for i := 0; i < len(ticks) && ticks[i][0] < offset; i++ {
+		start := ticks[i]
+		for j := i + 1; j < len(ticks); j++ {
+			end := ticks[j]
+			if end[1]-end[0] == start[1]-start[0] {
+				if offset < end[0] {
+					return true
+				}
+				i = j
+				break
+			}
+		}
+	}
+	return false
+}
 
 func localLink(destination string) string {
 	destination = strings.TrimSuffix(strings.TrimPrefix(destination, "<"), ">")
@@ -406,9 +441,17 @@ func (o options) references(root string, c *config, pending [][]move) error {
 			return err
 		}
 		lineNumber := 0
+		var fence []byte
 		for line := range bytes.SplitSeq(b, []byte("\n")) {
 			lineNumber++
+			if !outsideCode(line, &fence) {
+				continue
+			}
+			ticks := backticks.FindAllIndex(line, -1)
 			for _, match := range markdownLink.FindAllSubmatchIndex(line, -1) {
+				if insideCode(ticks, match[0]) {
+					continue
+				}
 				link := localLink(string(line[match[2]:match[3]]))
 				if link == "" {
 					continue

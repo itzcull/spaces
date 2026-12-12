@@ -20,7 +20,12 @@ mapto context/meetings
 "$bin" migration generate 'Move notes'
 [[ -f .spaces/migrations/001-move-notes.json && ! -e context && ! -f .spaces/migrations/002-move-notes.json ]]
 printf '%s\n' '[Angle](<meetings/a file.md>) [Encoded](%6Deetings/a%20file.md#intro)' '[Outside](https://example.org/meetings/a.md)' >> README.md
+printf '%s\n' '[minutes][report]' '[report]: <meetings/a file.md> "Report"' '[note]: meetings/a.md#top' \
+  '`[sample](meetings/a.md)` [actual](meetings/a.md)' '```markdown' '[example](meetings/a.md)' '```' \
+  '~~~' '[example]: meetings/a.md' '~~~' > links.md
 "$bin" migration plan --json > preview
+jq -e '[.items[]|select(.referrer=="links.md")|[.line,.target]] ==
+  [[2,"meetings/a file.md"],[3,"meetings/a.md"],[4,"meetings/a.md"]]' preview
 jq -e '[.items[] | select(.referrer=="README.md")] |
   length==3 and .[0].line==1 and .[1].line==2 and .[2].column>.[1].column and
   .[1].target=="meetings/a file.md" and .[2].target==.[1].target' preview
@@ -36,7 +41,7 @@ mapto notes
 "$bin" migration apply
 "$bin" check
 cp -R "$PWD" "$tmp/copy"
-"$bin" migration rollback
+"$bin" migration rollback --json | jq -e '.data.version==2 and .data.restored==["context/meetings"]'
 [[ -s context/meetings/a.md ]]
 "$bin" migration rollback
 [[ -s meetings/a.md ]]
@@ -51,7 +56,8 @@ echo edit > notes/a.md
 if "$bin" doctor --json > report; then exit 1; else [[ $? == 1 ]]; fi
 jq -e 'any(.items[]; .severity=="warning" and (.reason|contains("rollback blocked")))' report
 "$bin" check
-if "$bin" rollback; then exit 1; fi
+if "$bin" rollback --json > failure; then exit 1; fi
+jq -e '.errorCode=="rollback_blocked"' failure
 grep edit notes/a.md
 "$bin" migration create 'Review'
 if "$bin" migration apply; then exit 1; fi
