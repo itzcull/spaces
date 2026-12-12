@@ -52,3 +52,15 @@ expect 0 adopt "$tmp/existing" --template maintenance
 expect 2 adopt "$tmp/existing"
 expect 0 sync "$tmp/existing"
 expect 0 check "$tmp/existing"
+mkdir "$tmp/outside"
+ln -s "$tmp/outside" "$tmp/link"
+printf '{"external":{"root":"%s/link/space","home":"%s","manifest":{"directories":[],"files":{},"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+expect 2 sync external
+[[ ! -d $tmp/outside/space ]]
+python3 - "$tmp/existing" <<'PY'
+import fcntl, os, subprocess, sys
+directory = os.open(sys.argv[1], os.O_RDONLY)
+fcntl.flock(directory, fcntl.LOCK_EX)
+result = subprocess.run([sys.executable, "-B", "cli/spaces.py", "sync", sys.argv[1]], timeout=5)
+assert result.returncode == 2
+PY

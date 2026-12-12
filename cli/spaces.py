@@ -1,4 +1,5 @@
 import argparse
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -54,6 +55,11 @@ def main():
 
     item = registry.get(args.target, {})
     root = Path(item.get("root", args.target)).absolute()
+    if "home" in item:
+        home = Path(item["home"])
+        expected = home.resolve() / root.relative_to(home)
+        if root.resolve() != expected:
+            raise ValueError(f"Refusing linked host path: {root}")
     if root.is_symlink():
         raise ValueError("Refusing a linked space root")
     root = root.resolve()
@@ -74,29 +80,40 @@ def main():
         manifest = load(root, item)
     if args.command == "sync" and item.get("manifest") is not None and not root.exists():
         root.mkdir(parents=True)
+    if args.command in ("init", "sync", "migrate", "rollback"):
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return execute(args.command, root, manifest)
+        finally:
+            os.close(directory)
+    return execute(args.command, root, manifest)
+
+
+def execute(command, root, manifest):
     state = State(root)
-    if args.command == "rollback":
+    if command == "rollback":
         rollback(root, manifest, state)
         return 0
     pending = pending_versions(root, manifest, state)
     for number, moves in pending:
         for move in moves:
             print(f"move v{number} {move['from']} -> {move['to']}")
-    if pending and args.command == "sync":
+    if pending and command == "sync":
         raise ValueError("Pending moves require explicit migration")
     changes = inspect_tree(root, manifest, state)
-    if args.command == "migrate":
+    if command == "migrate":
         if any(status == "conflict" for status, _ in changes):
             raise ValueError("Resolve resource conflicts before migration")
         migrate(root, pending, state)
         return 0
-    if args.command in ("init", "sync"):
+    if command in ("init", "sync"):
         synchronize(root, manifest, state, changes)
     for status, path in changes:
-        if args.command == "plan" and status == "missing":
+        if command == "plan" and status == "missing":
             status = "mkdir"
         print(status, path)
-    if args.command == "check":
+    if command == "check":
         return int(bool(changes or pending))
 
 

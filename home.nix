@@ -14,6 +14,7 @@ let
     };
   };
   registry = lib.mapAttrs (_: item: {
+    home = config.home.homeDirectory;
     root = "${config.home.homeDirectory}/${item.root}";
     manifest = if item.declaration == null then null else spaces.resolve item.declaration;
   }) cfg.instances;
