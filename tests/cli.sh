@@ -19,3 +19,6 @@ expect() {
 }
 spaces --version | grep -q '^spaces '
 spaces --help >/dev/null
+root="$tmp/research"
+printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
+[[ $(spaces list) == "study $root" ]]
