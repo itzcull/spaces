@@ -49,4 +49,4 @@ let
     in if lib.any (key: conflict key derived.${key}) (builtins.attrNames derived)
        then throw "Multiple owners of a managed file"
        else removeAttrs (validate manifest) [ "skills" "policies" "templates" ];
-in { inherit resolve; }
+in { inherit resolve name safe; }
