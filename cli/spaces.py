@@ -38,9 +38,12 @@ def load(root, item):
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
-    parser.add_argument("command", choices=["list", "inspect", "check", "plan"])
+    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init"])
     parser.add_argument("target", nargs="?", default=".")
+    parser.add_argument("--template", action="append")
     args = parser.parse_args()
+    if args.template and args.command != "init":
+        parser.error("--template requires init")
     registry = json.loads(Path(os.environ["SPACES_REGISTRY"]).read_text())
     if args.command == "list":
         for name, item in registry.items():
@@ -52,6 +55,18 @@ def main():
     if root.is_symlink():
         raise ValueError("Refusing a linked space root")
     root = root.resolve()
+    if args.command == "init":
+        if item.get("manifest") is not None:
+            raise ValueError("Space already declared by host")
+        declaration = {"templates": args.template or ["base"]}
+        manifest = resolve(declaration)
+        root.mkdir(parents=True)
+        with (root / "space.json").open("x") as file:
+            file.write(json.dumps(declaration, indent=2) + "\n")
+        for relative in manifest["directories"]:
+            (root / relative).mkdir(exist_ok=True, parents=True)
+        return 0
+
     manifest = load(root, item)
     changes = inspect_tree(root, manifest)
     for status, path in changes:

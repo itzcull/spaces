@@ -34,3 +34,8 @@ expect 0 check study
 rmdir "$root/scratch"
 spaces plan study | grep -q '^mkdir scratch'
 [[ ! -e $root/scratch && ! -e $XDG_STATE_HOME ]]
+expect 0 init "$tmp/new" --template domain
+[[ -d $tmp/new/decisions && -f $tmp/new/space.json ]]
+expect 2 init "$tmp/new"
+expect 2 init "$tmp/bad" --template nonexistent
+[[ ! -e $tmp/bad ]]
