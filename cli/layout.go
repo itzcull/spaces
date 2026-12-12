@@ -80,6 +80,11 @@ func resolveConfig(data []byte) (manifest, error) {
 			return m, fmt.Errorf("invalid %s.filename: %s", kind, pattern)
 		}
 	}
+	for key, r := range c.Repos {
+		if !namePattern.MatchString(key) || !remoteOK(r.URL) || !validBranch(r.Branch) {
+			return m, fmt.Errorf("invalid repos.%s: expected safe name, credential-free URL and branch", key)
+		}
+	}
 	for key := range c.Spaces {
 		if !namePattern.MatchString(key) {
 			return m, fmt.Errorf("invalid child name %s", key)

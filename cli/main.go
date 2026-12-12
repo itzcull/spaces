@@ -13,6 +13,11 @@ import (
 )
 
 var commands = map[string]string{
+	"repo add":        "URL [--branch NAME] Register a project without cloning",
+	"repo remove":     "NAME Stop managing a project; keep local work",
+	"repo list":       "List declared projects offline",
+	"repo status":     "Inspect checkout state without fetching",
+	"repo sync":       "Clone missing or fast-forward clean default branches",
 	"skill add":       "SOURCE [--ref REV] Register a local or pinned Git skill",
 	"skill remove":    "NAME Stop managing a custom skill; keep its files",
 	"skill list":      "Show selected sources and local installation state",
@@ -40,6 +45,7 @@ type result struct {
 	Items  []any  `json:"items"`
 }
 type options struct {
+	branch                      string
 	command, target, configPath string
 	ref                         string
 	templates, args             []string
@@ -92,6 +98,7 @@ func (o *options) run(args []string) (int, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	flags.StringVar(&o.ref, "ref", "", "Git revision for skill add")
+	flags.StringVar(&o.branch, "branch", "", "Default branch for repo add")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -135,11 +142,14 @@ func (o *options) run(args []string) (int, error) {
 	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
 		return 0, errors.New("invalid option for " + o.command)
 	}
+	if o.branch != "" && o.command != "repo add" {
+		return 0, errors.New("--branch requires repo add")
+	}
 	if o.ref != "" && o.command != "skill add" {
 		return 0, errors.New("--ref requires skill add")
 	}
 	switch o.command {
-	case "skill add", "skill remove":
+	case "skill add", "skill remove", "repo add", "repo remove":
 		if len(rest) != 1 {
 			return 0, fmt.Errorf("expected one argument for %s", o.command)
 		}
@@ -206,7 +216,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, nil
 	}
 	switch opt.command {
-	case "init", "sync", "migrate", "rollback", "skill add", "skill remove", "skill sync":
+	case "init", "sync", "migrate", "rollback", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
 		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return 0, err
@@ -214,6 +224,18 @@ func (opt options) execute(root string, item registration) (int, error) {
 		defer unix.Close(fd)
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			return 0, fmt.Errorf("lock %s: %w", root, err)
+		}
+	}
+	if strings.HasPrefix(opt.command, "repo ") {
+		if m.Config == nil {
+			return 0, errors.New("repo commands require version 1")
+		}
+		if opt.command == "repo add" || opt.command == "repo remove" {
+			return 0, opt.repoEdit(root, m)
+		}
+		if opt.command != "repo sync" {
+			_, err := opt.repositories(root, m.Config, false)
+			return 0, err
 		}
 	}
 	if strings.HasPrefix(opt.command, "skill ") && m.Config == nil {
@@ -229,7 +251,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		}
 		if moves {
 			switch opt.command {
-			case "sync", "migrate":
+			case "sync", "migrate", "repo sync":
 				return 0, errors.New("layout changed; generate and review a migration first")
 			case "check":
 				return 1, nil
@@ -246,7 +268,8 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if m.Config != nil && opt.command != "rollback" && opt.command != "migrate" {
+	skillsOnly := opt.command == "skill sync"
+	if m.Config != nil && opt.command != "rollback" && opt.command != "migrate" && opt.command != "repo sync" {
 		if err := opt.prepareSkills(root, &m, state); err != nil {
 			return 0, err
 		}
@@ -270,9 +293,15 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			opt.emit(move, fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To))
 		}
 	}
-	if len(pending) > 0 && opt.command == "sync" {
+	if len(pending) > 0 && (opt.command == "sync" || opt.command == "repo sync") {
 		return 0, errors.New("pending moves require explicit migration")
 	}
+	if opt.command == "repo sync" {
+		_, err := opt.repositories(root, m.Config, true)
+		return 0, err
+	}
+	repoDrift := false
+	includeRepos := m.Config != nil && !skillsOnly && !opt.directoriesOnly && opt.command != "migrate"
 	changes, err := inspectTree(root, m, state)
 	changes = append(changes, m.PendingSkills...)
 	if err != nil {
@@ -287,6 +316,11 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		if opt.command == "migrate" {
 			return 0, state.migrate(root, pending)
 		}
+		if includeRepos {
+			if _, err := opt.repositories(root, m.Config, true); err != nil {
+				return 0, err
+			}
+		}
 		if err := synchronize(root, m, state, changes, opt.directoriesOnly); err != nil {
 			return 0, err
 		}
@@ -294,7 +328,13 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	for _, change := range changes {
 		change.report(root, m, opt)
 	}
-	if opt.command == "check" && (len(changes) > 0 || len(pending) > 0) {
+	if includeRepos && opt.command != "sync" && opt.command != "init" {
+		repoDrift, err = opt.repositories(root, m.Config, false)
+		if err != nil {
+			return 0, err
+		}
+	}
+	if opt.command == "check" && (repoDrift || len(changes) > 0 || len(pending) > 0) {
 		return 1, nil
 	}
 	return 0, nil

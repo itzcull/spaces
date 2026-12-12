@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
+unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
+bin="$tmp/spaces"
+(cd cli && go build -o "$bin" .)
+mkdir "$tmp/study"
+cd "$tmp/study"
+remote="$tmp/project"
+git init -q -b main "$remote"
+commit() {
+  git -C "$remote" add .
+  git -C "$remote" -c user.name=test -c user.email=test@example.com commit -qm update
+}
+echo first > "$remote/note"
+commit
+"$bin" adopt
+"$bin" repo add "file://$remote"
+"$bin" repo list --json | jq -e '.items[0].branch=="main"'
+"$bin" plan | grep 'clone repos/project'
+[[ ! -d repos ]]
+"$bin" sync
+grep first repos/project/note
+echo second > "$remote/note"
+commit
+"$bin" repo sync
+grep second repos/project/note
+git -C repos/project switch -qc feature
+echo third > "$remote/note"
+commit
+"$bin" repo sync
+grep second repos/project/note
+git -C repos/project switch -q main
+echo mine > repos/project/local
+"$bin" repo status | grep dirty
+"$bin" sync
+grep second repos/project/note
+"$bin" repo remove project
+grep mine repos/project/local
+"$bin" repo list --json | jq -e '.items==[]'
+if "$bin" repo add https://token@example.org/team/code.git --branch main --json >result; then exit 1; fi
+! grep token result

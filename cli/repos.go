@@ -1,0 +1,181 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func validBranch(b string) bool {
+	if b == "" || b == "HEAD" || strings.HasPrefix(b, "-") || strings.HasSuffix(b, ".") || strings.Contains(b, "..") || strings.Contains(b, "@{") || strings.ContainsAny(b, " ~^:?*[\\\x7f") {
+		return false
+	}
+	for _, part := range strings.Split(b, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return safePath(b)
+}
+
+func (o options) repoEdit(root string, m manifest) error {
+	arg := o.args[0]
+	if o.command == "repo remove" {
+		return o.editDeclaration(m, "repos", arg, nil)
+	}
+	if !remoteOK(arg) {
+		return fmt.Errorf("expected Git URL without credentials")
+	}
+	r := repository{URL: arg, Branch: o.branch}
+	if r.Branch == "" {
+		refs, err := git(root, "ls-remote", "--symref", arg, "HEAD")
+		if err != nil {
+			return err
+		}
+		ref, _, ok := strings.Cut(refs, "\tHEAD")
+		if !ok || !strings.HasPrefix(ref, "ref: refs/heads/") {
+			return fmt.Errorf("cannot resolve default branch; use --branch")
+		}
+		r.Branch = strings.TrimPrefix(ref, "ref: refs/heads/")
+	}
+	return o.editDeclaration(m, "repos", remoteName(arg), r)
+}
+
+type checkout struct {
+	repository
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Status string `json:"status,omitempty"`
+}
+
+func (p checkout) status(root string) string {
+	if _, err := checked(root, filepath.Dir(p.Path)); err != nil {
+		return "unsafe"
+	}
+	dir := filepath.Join(root, p.Path)
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return "missing"
+	}
+	if err != nil || !info.IsDir() {
+		return "occupied"
+	}
+	meta, err := os.Lstat(filepath.Join(dir, ".git"))
+	if err != nil || !meta.IsDir() {
+		return "occupied"
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "space.json")); !os.IsNotExist(err) {
+		return "occupied"
+	}
+	url, err := git(dir, "remote", "get-url", "origin")
+	if err != nil || url != p.URL {
+		return "wrong-remote"
+	}
+	branch, err := git(dir, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "detached"
+	}
+	if branch != p.Branch {
+		return "feature-branch"
+	}
+	dirty, err := git(dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all")
+	if err != nil {
+		return "inaccessible"
+	}
+	if dirty != "" {
+		return "dirty"
+	}
+	counts, err := git(dir, "rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/"+p.Branch)
+	if err != nil {
+		return "unknown"
+	}
+	if counts == "0\t0" {
+		return "clean"
+	}
+	if strings.HasPrefix(counts, "0\t") {
+		return "behind"
+	}
+	if strings.HasSuffix(counts, "\t0") {
+		return "ahead"
+	}
+	return "diverged"
+}
+
+func (p checkout) sync(root string) (string, error) {
+	current := p.status(root)
+	dest := filepath.Join(root, p.Path)
+	switch current {
+	case "missing":
+		parent := filepath.Dir(dest)
+		if err := os.MkdirAll(parent, os.ModePerm); err != nil {
+			return "", err
+		}
+		stage, err := os.MkdirTemp(parent, ".clone-*")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(stage)
+		if _, err = git(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
+			return "", err
+		}
+		if b, err := git(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
+			return "", fmt.Errorf("not a branch: %s", p.Branch)
+		}
+		return "cloned", moveExclusive(stage, dest)
+	case "clean", "behind", "unknown":
+		ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
+		if _, err := git(dest, "fetch", "--no-tags", "origin", ref); err != nil {
+			return "", err
+		}
+		current = p.status(root)
+		if current == "behind" {
+			_, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", "refs/remotes/origin/"+p.Branch)
+			return "advanced", err
+		}
+	}
+	return current, nil
+}
+
+func (o options) repositories(root string, c *config, apply bool) (bool, error) {
+	drift := false
+	var plan []checkout
+	for _, name := range sortedKeys(c.Repos) {
+		p := checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
+		if o.command == "repo list" {
+			o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
+			continue
+		}
+		p.Status = p.status(root)
+		switch p.Status {
+		case "missing", "behind":
+			drift = true
+		case "occupied", "unsafe", "wrong-remote", "inaccessible":
+			drift = true
+			if apply {
+				return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
+			}
+		}
+		plan = append(plan, p)
+	}
+	for _, p := range plan {
+		if apply {
+			result, err := p.sync(root)
+			if err != nil {
+				return true, fmt.Errorf("%s: %w", p.Path, err)
+			}
+			p.Status = result
+		} else if o.command == "plan" {
+			switch p.Status {
+			case "missing":
+				p.Status = "clone"
+			case "behind":
+				p.Status = "fast-forward"
+			}
+		}
+		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
+			o.emit(p, p.Status+" "+p.Path)
+		}
+	}
+	return drift, nil
+}
