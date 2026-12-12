@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 )
 
@@ -93,28 +92,6 @@ func resolveTarget(registry map[string]registration, target string) (string, reg
 	return root, item, nil
 }
 
-func resolve(argument, value string) (manifest, error) {
-	args := []string{"--eval", "--strict", "--json", "--argstr", argument, value}
-	if lib := os.Getenv("SPACES_LIB"); lib != "" {
-		args = append(args, "--argstr", "libPath", lib)
-	}
-	resolver := os.Getenv("SPACES_RESOLVER")
-	if resolver == "" {
-		return manifest{}, errors.New("SPACES_RESOLVER is not set; use the packaged CLI")
-	}
-	cmd := exec.Command("nix-instantiate", append(args, resolver)...)
-	cmd.Stderr = os.Stderr
-	data, err := cmd.Output()
-	if err != nil {
-		return manifest{}, fmt.Errorf("invalid declaration %s: %w", value, err)
-	}
-	var m manifest
-	if err = json.Unmarshal(data, &m); err != nil {
-		return m, fmt.Errorf("invalid Nix manifest: %w", err)
-	}
-	return m, m.validate()
-}
-
 func loadManifest(root string, item registration, opt options) (manifest, error) {
 	local := filepath.Join(root, "space.json")
 	info, err := os.Lstat(local)
@@ -135,7 +112,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if err != nil {
 			return manifest{}, err
 		}
-		m, err := resolve("input", string(data))
+		m, err := resolve(data)
 		if err != nil {
 			return m, err
 		}
@@ -165,5 +142,13 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 	if info == nil {
 		return manifest{}, fmt.Errorf("no declaration at %s; use init or adopt", local)
 	}
-	return resolve("inputFile", local)
+	data, err := os.ReadFile(local)
+	if err != nil {
+		return manifest{}, err
+	}
+	m, err := resolve(data)
+	if err != nil {
+		return m, fmt.Errorf("%s: %w", local, err)
+	}
+	return m, nil
 }

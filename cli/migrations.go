@@ -68,6 +68,9 @@ func (m manifest) validateMoves(resources map[string]bool) error {
 		}
 		for _, move := range moves {
 			for _, relative := range []string{move.From, move.To} {
+				if !safePath(relative) {
+					return fmt.Errorf("unsafe move: %s", relative)
+				}
 				key := pathKey(relative)
 				for _, other := range paths {
 					if containsPath(other, key) || containsPath(key, other) {

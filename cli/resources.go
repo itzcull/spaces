@@ -21,7 +21,7 @@ func (m manifest) validate() error {
 	paths := map[string]bool{}
 	for _, path := range append(slices.Sorted(maps.Keys(m.Files)), m.Directories...) {
 		key := pathKey(path)
-		if !filepath.IsLocal(key) || filepath.Clean(key) != key || key == "." {
+		if !safePath(path) {
 			return fmt.Errorf("unsafe resource: %s", path)
 		}
 		if _, ok := paths[key]; ok {
