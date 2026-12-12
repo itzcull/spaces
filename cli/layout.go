@@ -73,7 +73,7 @@ func resolveConfig(data []byte) (manifest, error) {
 		return m, fmt.Errorf("unsupported version %d; install a compatible CLI", c.Version)
 	}
 	if !namePattern.MatchString(c.Name) {
-		return m, fmt.Errorf("name: use a lowercase name starting with a letter")
+		return m, fmt.Errorf("invalid name %q: start with a lowercase letter and use only a-z, 0-9 and hyphens; use --config with an explicit name for other directory names", c.Name)
 	}
 	for _, key := range sortedKeys(c.Layout) {
 		p := c.Layout[key]

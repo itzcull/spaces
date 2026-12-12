@@ -10,6 +10,8 @@ bin="$tmp/spaces"
 mkdir "$tmp/study"
 cd "$tmp/study"
 "$bin" adopt
+if "$bin" decision create 'A/B' 2>problem; then exit 1; fi
+grep 'slash' problem
 "$bin" decision create 'Use Go' --json | jq -e '.data.id=="001" and .data.path=="decisions/001-use-go.md"'
 grep 'Status: Proposed' decisions/001-use-go.md
 printf '\nKeep this reason.\n' >> decisions/001-use-go.md

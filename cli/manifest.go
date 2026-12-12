@@ -138,6 +138,11 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if info != nil {
 			return manifest{}, fmt.Errorf("declaration already exists: %s", local)
 		}
+		if opt.command == "adopt" {
+			if _, err := os.Stat(root); err != nil {
+				return manifest{}, fmt.Errorf("adopt requires an existing directory: %w", err)
+			}
+		}
 		data, err := opt.initialDeclaration(root)
 		if err != nil {
 			return manifest{}, err
@@ -163,6 +168,16 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if m.Config != nil {
 			if info, err := checked(root, snapshotPath); err != nil || info != nil {
 				return m, fmt.Errorf("unsafe or existing %s", snapshotPath)
+			}
+		}
+		if opt.command == "adopt" {
+			if m.Config != nil {
+				if err := opt.adoptionLayout(data, m.Config); err != nil {
+					return m, err
+				}
+			}
+			if opt.dryRun {
+				return m, nil
 			}
 		}
 		if err = createFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {

@@ -49,11 +49,31 @@ func (o options) initialDeclaration(root string) ([]byte, error) {
 					return nil, fmt.Errorf("ambiguous %s: %s, %s; supply a reviewed --config", key, layout[key], path)
 				}
 				layout[key] = path
-				o.emit(map[string]string{"resource": key, "path": path}, key+" -> "+path)
 			}
 		}
 	}
 	return pretty(map[string]any{"version": 1, "name": filepath.Base(root), "layout": layout}), nil
+}
+
+func (o options) adoptionLayout(data []byte, c *config) error {
+	var input struct {
+		Layout map[string]string `json:"layout"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	for _, key := range sortedKeys(c.Layout) {
+		origin := "default"
+		if _, ok := input.Layout[key]; ok {
+			origin = "inferred"
+			if o.configPath != "" {
+				origin = "configured"
+			}
+		}
+		path := c.Layout[key]
+		o.emit(map[string]string{"resource": key, "path": path, "origin": origin}, fmt.Sprintf("%s -> %s (%s)", key, path, origin))
+	}
+	return nil
 }
 
 func saveBaseline(root string, c *config) error {

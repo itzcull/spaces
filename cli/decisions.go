@@ -138,7 +138,10 @@ func (o options) decision(root string, c *config) error {
 		return nil
 	case "decision create":
 		title := strings.TrimSpace(o.args[0])
-		if slug(title) == "" || strings.ContainsAny(title, "/\\") || strings.IndexFunc(title, unicode.IsControl) >= 0 {
+		if strings.ContainsAny(title, "/\\") {
+			return fmt.Errorf("decision title contains a slash; use a hyphen instead")
+		}
+		if slug(title) == "" || strings.IndexFunc(title, unicode.IsControl) >= 0 {
 			return fmt.Errorf("invalid decision title")
 		}
 		next := 1

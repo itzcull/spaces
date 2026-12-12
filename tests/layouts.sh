@@ -9,11 +9,23 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
+if "$bin" init "$tmp/design room" 2>problem; then exit 1; fi
+grep 'design room.*--config' problem
 "$bin" init "$tmp/new"
 [[ -d "$tmp/new/spaces" && -f "$tmp/new/.spaces/snapshot.json" ]]
 mkdir -p knowledge/meetings knowledge/decisions
 echo keep > knowledge/meetings/a
-"$bin" adopt
+"$bin" adopt --help > help
+grep 'adopt .*--config' help
+if grep -q -- '--diff' help; then exit 1; fi
+"$bin" adopt --dry-run --json > preview
+[[ ! -e space.json && ! -e .spaces ]]
+jq -e 'any(.items[]; .resource=="meetings" and .origin=="inferred") and any(.items[]; .resource=="repos" and .origin=="default")' preview
+"$bin" adopt --dry-run --config "$tmp/new/space.json" . --json | jq -e '.data.layout.meetings=="meetings"'
+[[ ! -e space.json && ! -e .spaces ]]
+"$bin" adopt > result
+grep 'Adopted .*study' result
+grep 'repos -> repos (default)' result
 jq -e '.layout.meetings=="knowledge/meetings"' space.json
 [[ ! -d scratch ]]
 "$bin" sync

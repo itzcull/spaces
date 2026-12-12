@@ -48,6 +48,31 @@ var commands = map[string]string{
 	"config diff":        "Compare desired intent with the saved snapshot",
 }
 
+var flagCommands = map[string][]string{
+	"diff":             {"plan"},
+	"template":         {"init", "adopt"},
+	"dry-run":          {"adopt"},
+	"recursive":        {"list", "check", "plan", "sync"},
+	"fresh":            {"sync"},
+	"directories-only": {"sync"},
+	"ref":              {"skill add"},
+	"branch":           {"repo add"},
+	"with":             {"decision supersede"},
+}
+
+func supportsFlag(command, name string) bool {
+	allowed := flagCommands[name]
+	if len(allowed) == 0 || command == "" {
+		return true
+	}
+	for _, candidate := range allowed {
+		if candidate == command || strings.HasPrefix(candidate, command+" ") {
+			return true
+		}
+	}
+	return false
+}
+
 type result struct {
 	ErrorCode string `json:"errorCode,omitempty"`
 	Retryable bool   `json:"retryable,omitempty"`
@@ -59,6 +84,7 @@ type result struct {
 	Items     []any  `json:"items"`
 }
 type options struct {
+	dryRun                      bool
 	recursive, preflight        bool
 	fresh                       bool
 	with                        string
@@ -121,6 +147,7 @@ func (o *options) run(args []string) (int, error) {
 	space := flags.String("space", "", "Registered name")
 	flags.StringArrayVar(&o.templates, "template", nil, "Legacy template for init or adopt (repeatable)")
 	flags.BoolVar(&o.directoriesOnly, "directories-only", false, "Create missing directories only")
+	flags.BoolVar(&o.dryRun, "dry-run", false, "Preview adoption without writing files")
 	flags.BoolVar(&o.diff, "diff", false, "Preview proposed managed text")
 	if err := flags.Parse(args); err != nil {
 		// Parsing stops at the first invalid flag, which can precede --json.
@@ -157,41 +184,36 @@ func (o *options) run(args []string) (int, error) {
 		if len(lines) == 1 {
 			return 0, fmt.Errorf("unknown command %q", o.command)
 		}
+		switch o.command {
+		case "init", "adopt":
+			lines = append(lines, "Example: spaces "+o.command+" ./study --config ./study.json",
+				"Use a positional target with --config. Do not combine --space with --config.")
+		case "sync":
+			lines = append(lines, "Use --recursive, --fresh or --directories-only separately.")
+		}
+		flags.VisitAll(func(flag *pflag.Flag) { flag.Hidden = !supportsFlag(o.command, flag.Name) })
 		o.data(strings.Join(lines, "\n") + "\n" + flags.FlagUsages())
 		return 0, nil
 	}
 	if _, ok := commands[o.command]; !ok {
 		return 0, fmt.Errorf("unknown command %q; run spaces --help", o.command)
 	}
-	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
-		return 0, errors.New("invalid option for " + o.command)
-	}
-	if o.recursive {
-		switch o.command {
-		case "plan", "check", "sync", "list":
-		default:
-			return 0, errors.New("unsupported recursive command")
+	var flagErr error
+	flags.Visit(func(flag *pflag.Flag) {
+		if !supportsFlag(o.command, flag.Name) {
+			flagErr = fmt.Errorf("--%s does not apply to %s; see spaces %s --help", flag.Name, o.command, o.command)
 		}
-		if o.directoriesOnly || o.fresh {
-			return 0, errors.New("recursive sync requires ordinary sync options")
-		}
+	})
+	if flagErr != nil {
+		return 0, flagErr
 	}
-	if o.fresh && (o.command != "sync" || o.directoriesOnly) {
-		return 0, errors.New("--fresh requires full sync")
+	if o.recursive && (o.directoriesOnly || o.fresh) || o.fresh && o.directoriesOnly {
+		return 0, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
 	if o.command == "migration apply" {
 		o.command = "migrate"
 	} else if o.command == "migration rollback" {
 		o.command = "rollback"
-	}
-	if o.with != "" && o.command != "decision supersede" {
-		return 0, errors.New("--with requires decision supersede")
-	}
-	if o.branch != "" && o.command != "repo add" {
-		return 0, errors.New("--branch requires repo add")
-	}
-	if o.ref != "" && o.command != "skill add" {
-		return 0, errors.New("--ref requires skill add")
 	}
 	switch o.command {
 	case "migration create", "migration generate", "migration show", "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
@@ -200,6 +222,9 @@ func (o *options) run(args []string) (int, error) {
 		}
 		o.args = rest
 		rest = nil
+	}
+	if o.configPath != "" && (o.command == "init" || o.command == "adopt") && (len(rest) == 0 || *space != "") {
+		return 0, fmt.Errorf("use spaces %s TARGET --config INPUT with a positional name or path, not --space", o.command)
 	}
 	o.target = "."
 	if len(rest) > 1 || (*space != "" && (len(rest) > 0 || o.configPath != "")) || o.configPath != "" && len(rest) > 0 && o.command != "init" && o.command != "adopt" {
@@ -267,7 +292,7 @@ func (o *options) run(args []string) (int, error) {
 func (opt options) execute(root string, item registration) (int, error) {
 	opt.out.Root = root
 	m, err := loadManifest(root, item, opt)
-	if err != nil || opt.command == "adopt" {
+	if err != nil {
 		return 0, err
 	}
 	opt.out.Source = m.Source
@@ -275,6 +300,21 @@ func (opt options) execute(root string, item registration) (int, error) {
 		opt.out.Source = "host registry"
 	}
 	switch opt.command {
+	case "adopt":
+		if opt.dryRun {
+			if opt.json {
+				if m.Config != nil {
+					opt.data(m.Config)
+				} else {
+					opt.data(m)
+				}
+			} else {
+				fmt.Println("Preview only:", root)
+			}
+		} else {
+			opt.data("Adopted " + root + "; review with spaces plan")
+		}
+		return 0, nil
 	case "config show":
 		if m.Config != nil {
 			opt.data(m.Config)
