@@ -57,13 +57,51 @@ ln -s "$tmp/outside" "$tmp/link"
 printf '{"external":{"root":"%s/link/space","home":"%s","manifest":{"directories":[],"files":{},"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 2 sync external
 [[ ! -d $tmp/outside/space ]]
-python3 - "$tmp/existing" <<'PY'
+python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
 import fcntl, os, subprocess, sys
 directory = os.open(sys.argv[1], os.O_RDONLY)
 fcntl.flock(directory, fcntl.LOCK_EX)
-result = subprocess.run([sys.executable, "-B", "cli/spaces.py", "sync", sys.argv[1]], timeout=5)
+result = subprocess.run([sys.argv[2], "sync", sys.argv[1]], timeout=5)
 assert result.returncode == 2
 PY
 echo 'not JSON' > "$tmp/existing/space.json"
 expect 2 check "$tmp/existing"
 grep -q 'space.json' "$tmp/err"
+
+mkdir "$tmp/managed"
+printf '{"host":{"root":"%s/managed","home":"%s","manifest":{"files":{},"directories":[],"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+expect 0 check host
+expect 0 check "$tmp/managed"
+(
+  cd "$tmp/managed"
+  spaces plan .
+  spaces sync
+  spaces check
+)
+expect 2 adopt "$tmp/managed"
+[[ ! -e $tmp/managed/space.json ]]
+expect 0 sync host
+
+mkdir "$tmp/large"
+python3 - "$tmp/large/space.json" <<'PY'
+import json, sys
+from pathlib import Path
+Path(sys.argv[1]).write_text(json.dumps({"files": {"guide": "x" * 1048576}}))
+PY
+expect 0 sync "$tmp/large"
+[[ $(wc -c < "$tmp/large/guide") -eq 1048576 ]]
+
+mkdir "$tmp/preview"
+echo '{"policies":{"review":"first"}}' > "$tmp/preview/space.json"
+expect 0 plan "$tmp/preview" --diff
+grep -q '^+first' "$tmp/out"
+[[ ! -d $tmp/preview/policies ]]
+expect 0 sync "$tmp/preview"
+echo '{"policies":{"review":"second"}}' > "$tmp/preview/space.json"
+expect 0 plan "$tmp/preview" --diff
+grep -q '^-first' "$tmp/out"
+grep -q '^+second' "$tmp/out"
+[[ $(<"$tmp/preview/policies/review.md") == first ]]
+expect 0 plan "$tmp/preview"
+! grep -q 'second' "$tmp/out"
+expect 2 sync "$tmp/preview" --diff

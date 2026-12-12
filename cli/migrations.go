@@ -1,0 +1,253 @@
+package main
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+type entry struct {
+	Moves      []move   `json:"moves"`
+	Before     []string `json:"before,omitempty"`
+	Incomplete bool     `json:"incomplete"`
+}
+
+func fingerprint(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
+		return "", fmt.Errorf("refusing Git content or invalid name: %q", path)
+	}
+	if info.Mode().IsRegular() {
+		file, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer file.Close()
+		hash := sha256.New()
+		if _, err = io.Copy(hash, file); err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("v2:file:%x", hash.Sum(nil)), nil
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("not a regular file or directory: %s", path)
+	}
+	children, err := os.ReadDir(path)
+	if err != nil {
+		return "", err
+	}
+	parts := make([]string, 0, len(children))
+	for _, child := range children {
+		hash, err := fingerprint(filepath.Join(path, child.Name()))
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, "["+quoted(child.Name())+", "+quoted(hash)+"]")
+	}
+	return "v2:directory:" + digest([]byte("["+strings.Join(parts, ", ")+"]")), nil
+}
+
+func containsPath(parent, child string) bool {
+	return parent == child || strings.HasPrefix(child, parent+"/")
+}
+
+func (m manifest) validateMoves(resources map[string]bool) error {
+	var paths []string
+	for _, moves := range m.Migrations {
+		if len(moves) == 0 {
+			return errors.New("empty migration")
+		}
+		for _, move := range moves {
+			for _, relative := range []string{move.From, move.To} {
+				key := pathKey(relative)
+				for _, other := range paths {
+					if containsPath(other, key) || containsPath(key, other) {
+						return fmt.Errorf("overlapping move at %s", relative)
+					}
+				}
+				for path, file := range resources {
+					if containsPath(key, path) || (file && containsPath(path, key)) {
+						return fmt.Errorf("move overlaps managed resource: %s", path)
+					}
+				}
+				paths = append(paths, key)
+			}
+		}
+	}
+	return nil
+}
+
+func (m move) applied(root string) (bool, error) {
+	source, err := checked(root, m.From)
+	if err != nil {
+		return false, err
+	}
+	target, err := checked(root, m.To)
+	if err != nil {
+		return false, err
+	}
+	if (source == nil) == (target == nil) {
+		return false, fmt.Errorf("expected exactly one of %s and %s", m.From, m.To)
+	}
+	return target != nil, nil
+}
+
+func (m move) apply(root string) error {
+	if _, err := checked(root, m.From); err != nil {
+		return err
+	}
+	if _, err := checked(root, m.To); err != nil {
+		return err
+	}
+	target := filepath.Join(root, m.To)
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		return err
+	}
+	if err := moveExclusive(filepath.Join(root, m.From), target); err != nil {
+		return fmt.Errorf("move %s to %s: %w", m.From, m.To, err)
+	}
+	return nil
+}
+
+func (s *state) verifyHistory(m manifest) error {
+	for i, h := range s.History {
+		if i >= len(m.Migrations) || !slices.Equal(m.Migrations[i], h.Moves) {
+			return errors.New("applied migrations changed; restore the original declaration")
+		}
+	}
+	return nil
+}
+
+func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
+	if err := s.verifyHistory(m); err != nil {
+		return nil, err
+	}
+	if len(s.History) > 0 && s.History[len(s.History)-1].Incomplete {
+		return nil, errors.New("interrupted migration; run rollback")
+	}
+	pending := false
+	for i, moves := range m.Migrations {
+		completed := 0
+		for _, move := range moves {
+			moved, err := move.applied(root)
+			if err != nil {
+				return nil, err
+			}
+			if moved {
+				completed++
+				continue
+			}
+			if i < len(s.History) {
+				return nil, fmt.Errorf("layout differs from applied v%d; review the restored paths", i+1)
+			}
+			if _, err := fingerprint(filepath.Join(root, move.From)); err != nil {
+				return nil, err
+			}
+		}
+		switch {
+		case i < len(s.History):
+			continue
+		case completed == 0:
+			pending = true
+		case completed == len(moves) && !pending:
+			s.History = append(s.History, entry{Moves: moves})
+		default:
+			return nil, fmt.Errorf("incomplete or out-of-order migration v%d", i+1)
+		}
+	}
+	return m.Migrations[len(s.History):], nil
+}
+
+func (s *state) migrate(root string, pending [][]move) error {
+	if len(pending) == 0 {
+		return s.save()
+	}
+	for _, moves := range pending {
+		record := entry{Moves: moves, Incomplete: true}
+		for _, move := range moves {
+			if _, err := checked(root, move.From); err != nil {
+				return err
+			}
+			hash, err := fingerprint(filepath.Join(root, move.From))
+			if err != nil {
+				return err
+			}
+			record.Before = append(record.Before, hash)
+		}
+		s.History = append(s.History, record)
+		if err := s.save(); err != nil {
+			return err
+		}
+		for _, move := range moves {
+			if err := move.apply(root); err != nil {
+				return err
+			}
+		}
+		s.History[len(s.History)-1].Incomplete = false
+		if err := s.save(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *state) rollback(root string, m manifest) error {
+	if len(s.History) > 0 && !s.History[len(s.History)-1].Incomplete {
+		// A newer version may have arrived through Git.
+		if _, err := s.pendingVersions(root, m); err != nil {
+			return err
+		}
+	} else if err := s.verifyHistory(m); err != nil {
+		return err
+	}
+	last := len(s.History) - 1
+	if last < 0 || len(s.History[last].Before) == 0 {
+		return errors.New("no local migration to undo")
+	}
+	h := s.History[last]
+	if len(h.Before) != len(h.Moves) {
+		return errors.New("invalid migration record")
+	}
+	var reverse []move
+	for i, step := range h.Moves {
+		moved, err := step.applied(root)
+		if err != nil {
+			return err
+		}
+		path := step.To
+		if !moved && h.Incomplete {
+			path = step.From
+		}
+		hash, err := fingerprint(filepath.Join(root, path))
+		if err != nil {
+			return err
+		}
+		if hash != h.Before[i] {
+			return fmt.Errorf("cannot restore %s: paths or contents changed", step.From)
+		}
+		if moved {
+			reverse = append(reverse, move{From: step.To, To: step.From})
+		}
+	}
+	s.History[last].Incomplete = true
+	if err := s.save(); err != nil {
+		return err
+	}
+	slices.Reverse(reverse)
+	for _, move := range reverse {
+		if err := move.apply(root); err != nil {
+			return err
+		}
+	}
+	s.History = s.History[:last]
+	return s.save()
+}

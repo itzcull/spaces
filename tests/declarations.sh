@@ -30,3 +30,7 @@ reject '{"templates":["maintenance"],"policies":{"space":"overwrite"}}'
 resolve '{"migrations":[[{"from":"old","to":"new"}]]}' | jq -e '.migrations[0][0].to == "new"' >/dev/null
 reject '{"migrations":[[]]}'
 reject '{"migrations":[[{"from":"../old","to":"new"}]]}'
+reject '{"files":{"Guide":"a","guide":"b"}}'
+reject '{"files":{"Docs":"file"},"directories":["docs/topic"]}'
+reject '{"directories":["Scratch"]}'
+reject '{"templates":["maintenance"],"files":{"Policies/SPACE.md":"different"}}'

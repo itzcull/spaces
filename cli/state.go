@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+type state struct {
+	path    string
+	Files   map[string]string `json:"files,omitempty"`
+	History []entry           `json:"history"`
+}
+
+func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+
+// Old checkout keys and tree fingerprints hash Python's ASCII JSON, including its spaces.
+func quoted(text string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range text {
+		switch r {
+		case '"', '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if r >= 32 && r < 127 {
+				b.WriteRune(r)
+			} else {
+				for _, u := range utf16.Encode([]rune{r}) {
+					fmt.Fprintf(&b, "\\u%04x", u)
+				}
+			}
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func loadState(root string) (*state, error) {
+	s := &state{History: []entry{}}
+	info, err := os.Stat(root)
+	if os.IsNotExist(err) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.ValidString(root) {
+		return nil, fmt.Errorf("invalid UTF-8 in root: %q", root)
+	}
+	base := os.Getenv("XDG_STATE_HOME")
+	if base == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		base = filepath.Join(home, ".local", "state")
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	// The previous Darwin and Linux packages recorded no nanosecond birth time.
+	identity := fmt.Sprintf("[%s, %d, %d, null]", quoted(root), stat.Dev, stat.Ino)
+	s.path = filepath.Join(base, "spaces", digest([]byte(identity))+".json")
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) {
+		return s, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = json.Unmarshal(data, &s); err != nil || s == nil {
+		return nil, fmt.Errorf("invalid state: %s", s.path)
+	}
+	return s, nil
+}
+
+func (s *state) save() error {
+	if len(s.History) == 0 && s.Files == nil {
+		if _, err := os.Stat(s.path); os.IsNotExist(err) {
+			return nil
+		}
+	}
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	previous, err := os.ReadFile(s.path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if bytes.Equal(previous, data) {
+		return nil
+	}
+	if err = os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
+		return err
+	}
+	return replace(s.path, data, 0600)
+}
+
+func createFile(path string, data []byte) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0666)
+	if err != nil {
+		return err
+	}
+	if _, err = file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+func replace(path string, data []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".spaces-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(data); err == nil {
+		err = tmp.Chmod(mode)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	closeErr := tmp.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(tmp.Name(), path)
+}

@@ -13,3 +13,12 @@ Record intent before moving files. If interrupted, roll back the unfinished
 version before continuing. Rollback reverses one version, not later edits or
 resource synchronization. Reject changed destinations. Never migrate during
 Home Manager activation.
+
+A version already applied elsewhere is not a local undo point. If a newer
+version exists, do not undo an earlier one. If the tree no longer matches
+the recorded moves, stop and compare it with the backup.
+
+Before upgrading from path-only journals, finish or undo any interrupted
+migration using the original CLI and original checkout. The new CLI leaves
+old records intact but cannot trust them for automatic rollback. Keep the
+backup until the new checkout passes check.
