@@ -237,6 +237,29 @@ func (o options) skillEdit(root string, m manifest) error {
 	return o.editDeclaration(m, "skills", name, s)
 }
 
+func (s *state) installedSkill(root, prefix string) (map[string]string, string) {
+	files := map[string]string{}
+	for path, hash := range s.Files {
+		rel, ok := strings.CutPrefix(path, prefix)
+		if !ok {
+			continue
+		}
+		info, err := checked(root, path)
+		if err != nil || info == nil || !info.Mode().IsRegular() {
+			return nil, "missing"
+		}
+		b, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil || digest(b) != hash {
+			return nil, "modified"
+		}
+		files[rel] = string(b)
+	}
+	if files["SKILL.md"] == "" {
+		return nil, "missing"
+	}
+	return files, "installed"
+}
+
 func (o options) prepareSkills(root string, m *manifest, s *state) error {
 	sources, err := m.Config.sources()
 	if err != nil {
@@ -257,34 +280,21 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		var files map[string]string
 		if source.Ref != "" {
 			pin := digest(pretty(source))
-			if (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync") && !o.directoriesOnly {
-				files, err = source.fetch()
-				s.Pins[name] = pin
-			} else {
-				if s.Pins[name] != pin {
-					status = "pending"
-				}
-				found := false
-				for path, hash := range s.Files {
-					if !strings.HasPrefix(path, prefix) {
-						continue
+			files, status = s.installedSkill(root, prefix)
+			if status == "installed" && s.Pins[name] != pin {
+				status = "pending"
+				files = nil
+			}
+			if status != "installed" {
+				switch {
+				case o.command == "skill list":
+				case !o.directoriesOnly && (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync"):
+					files, err = source.fetch()
+					if err != nil {
+						return fail(skillFetch, "cannot fetch skill %s at %s: %w", name, source.Ref, err)
 					}
-					found = true
-					info, e := checked(root, path)
-					if e != nil || info == nil || !info.Mode().IsRegular() {
-						status = "missing"
-						break
-					}
-					b, e := os.ReadFile(filepath.Join(root, path))
-					if e != nil || digest(b) != hash {
-						status = "modified"
-						break
-					}
-				}
-				if !found {
-					status = "missing"
-				}
-				if status != "installed" && o.command != "skill list" {
+					s.Pins[name] = pin
+				default:
 					m.PendingSkills = append(m.PendingSkills, change{status: "skill-" + status, path: prefix})
 				}
 			}
@@ -298,7 +308,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		for p, text := range files {
 			path := prefix + p
 			m.Files[path] = text
-			if o.command == "skill list" {
+			if o.command == "skill list" && source.Ref == "" {
 				info, e := checked(root, path)
 				if e != nil || info != nil && !info.Mode().IsRegular() {
 					status = "conflict"
@@ -313,6 +323,17 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				b, e := os.ReadFile(filepath.Join(root, path))
 				if e != nil || string(b) != text {
 					status = "modified"
+				}
+			}
+		}
+		if files != nil && !o.directoriesOnly && (o.command == "sync" || o.command == "skill sync" || o.command == "plan") {
+			for _, path := range sortedKeys(s.Files) {
+				rel, owned := strings.CutPrefix(path, prefix)
+				if _, wanted := files[rel]; !owned || wanted {
+					continue
+				}
+				if info, e := checked(root, path); e == nil && info != nil {
+					o.emit(map[string]string{"path": path, "status": "retained"}, "retained "+path+" (not in the selected skill; review manually)")
 				}
 			}
 		}

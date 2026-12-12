@@ -8,6 +8,7 @@ import (
 type failureCode string
 
 const (
+	skillFetch          failureCode = "skill_fetch"
 	migrationEndpoint   failureCode = "migration_endpoint"
 	invalidDecision     failureCode = "invalid_decision"
 	invalidDecisionLink failureCode = "invalid_decision_link"

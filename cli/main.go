@@ -199,6 +199,8 @@ func (o *options) run(args []string) (int, error) {
 		case "init", "adopt":
 			lines = append(lines, "Example: spaces "+o.command+" ./study --config ./study.json",
 				"Use a positional target with --config. Do not combine --space with --config.")
+		case "skill remove":
+			lines = append(lines, "To restore spaces-decisions, remove conventions.decisions.skill from the configuration, then run spaces skill sync.")
 		case "sync":
 			lines = append(lines, "Use --recursive, --fresh or --directories-only separately.")
 		}

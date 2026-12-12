@@ -51,8 +51,22 @@ echo later > "$tmp/remote/SKILL.md"
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qam changed
 "$bin" skill sync
 grep pinned .agents/skills/remote/SKILL.md
-jq 'del(.conventions.decisions.skill)' space.json > next && mv next space.json
+mv "$tmp/remote" "$tmp/disconnected"
+"$bin" skill sync
 "$bin" sync
+grep pinned .agents/skills/remote/SKILL.md
+echo local > .agents/skills/remote/SKILL.md
+if "$bin" skill sync --json > failure; then exit 1; fi
+jq -e '.errorCode=="skill_fetch"' failure
+grep local .agents/skills/remote/SKILL.md
+mv "$tmp/disconnected" "$tmp/remote"
+if "$bin" sync; then exit 1; fi
+grep local .agents/skills/remote/SKILL.md
+rm .agents/skills/remote/SKILL.md
+"$bin" sync
+grep pinned .agents/skills/remote/SKILL.md
+jq 'del(.conventions.decisions.skill)' space.json > next && mv next space.json
+"$bin" sync --json | jq -e 'any(.items[]; .path==".agents/skills/spaces-decisions/refs/a" and .status=="retained")'
 grep 'spaces decision create' .agents/skills/spaces-decisions/SKILL.md
 [[ -e .agents/skills/spaces-decisions/refs/a ]]
 "$bin" check
