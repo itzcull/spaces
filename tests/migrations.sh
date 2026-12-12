@@ -32,3 +32,18 @@ expect 2 check "$root"
 cp "$tmp/valid" "$root/space.json"
 cp -R "$root" "$tmp/clone"
 expect 0 check "$tmp/clone"
+expect 2 rollback "$tmp/clone"
+echo edit > "$root/new/notes/a"
+expect 2 rollback "$root"
+[[ $(<"$root/new/notes/a") == edit ]]
+echo keep > "$root/new/notes/a"
+expect 0 rollback "$root"
+[[ $(<"$root/old/a") == keep ]]
+expect 1 check "$root"
+echo next > "$root/file"
+echo '{"templates":[],"migrations":[[{"from":"old","to":"new/notes"}],[{"from":"file","to":"final"}]]}' > "$root/space.json"
+expect 0 migrate "$root"
+expect 0 rollback "$root"
+[[ -f $root/file && -f $root/new/notes/a ]]
+expect 0 rollback "$root"
+[[ -f $root/old/a ]]

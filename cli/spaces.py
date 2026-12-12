@@ -7,7 +7,7 @@ import sys
 
 from resources import inspect_tree, synchronize
 from state import State
-from migrations import migrate, pending_versions
+from migrations import migrate, pending_versions, rollback
 
 
 def resolve(declaration):
@@ -40,7 +40,7 @@ def load(root, item):
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
-    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate"])
+    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate", "rollback"])
     parser.add_argument("target", nargs="?", default=".")
     parser.add_argument("--template", action="append")
     args = parser.parse_args()
@@ -73,6 +73,9 @@ def main():
     else:
         manifest = load(root, item)
     state = State(root)
+    if args.command == "rollback":
+        rollback(root, manifest, state)
+        return 0
     pending = pending_versions(root, manifest, state)
     for number, moves in pending:
         for move in moves:

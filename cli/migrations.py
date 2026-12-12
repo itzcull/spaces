@@ -67,14 +67,45 @@ def migrate(root, pending, state):
         state.save()
 
 
+def rollback(root, manifest, state):
+    history = state.data.get("history", [])
+    if not history or "before" not in history[-1]:
+        raise ValueError("No local migration to undo")
+    validate_moves(manifest)
+    verify_history(manifest["migrations"], history)
+    entry = history[-1]
+    reverse = []
+    for move, expected in zip(entry["moves"], entry["before"], strict=True):
+        source = checked(root, move["from"])
+        target = checked(root, move["to"])
+        if entry["incomplete"] and source.exists() and not target.exists():
+            if fingerprint(source) == expected:
+                continue
+        if source.exists() or not target.exists() or fingerprint(target) != expected:
+            raise ValueError(f"Cannot restore {source}: paths or contents changed")
+        reverse.append((target, source))
+
+    entry["incomplete"] = True
+    state.save()
+    for target, source in reversed(reverse):
+        source.parent.mkdir(parents=True, exist_ok=True)
+        move_exclusively(target, source)
+    history.pop()
+    state.save()
+
+
+def verify_history(versions, history):
+    if versions[:len(history)] != [entry["moves"] for entry in history]:
+        raise ValueError("Applied migrations changed; restore the original declaration")
+
+
 def pending_versions(root, manifest, state):
     validate_moves(manifest)
     versions = manifest["migrations"]
     history = state.data.get("history", [])
     if history and history[-1].get("incomplete"):
         raise ValueError("Interrupted migration; run rollback")
-    if versions[:len(history)] != [entry["moves"] for entry in history]:
-        raise ValueError("Applied migrations changed; restore the original declaration")
+    verify_history(versions, history)
     pending = []
     for number, moves in enumerate(versions, 1):
         if number <= len(history):
