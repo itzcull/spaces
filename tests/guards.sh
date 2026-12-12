@@ -16,6 +16,10 @@ echo '{"version":1,"name":"study","conventions":{"decisions":{"template":"../ext
 refuse init "$tmp/unsafe" --config space.json
 [[ ! -e "$tmp/unsafe" ]]
 echo '{"version":1,"name":"study","layout":{"reports":"reports"}}' > "$tmp/config"
+echo '{"migrations":[[{"from":"old","to":"next","definition":""}]]}' > space.json
+refuse config validate
+echo '{"version":1,"name":"study","skills":{"one":{"source":"./skills/same"},"two":{"source":"./skills/same"}}}' > space.json
+refuse config show
 rm space.json
 touch reports
 refuse adopt . --config "$tmp/config"

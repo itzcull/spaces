@@ -37,7 +37,13 @@ func (c *config) sources() (map[string]skill, error) {
 		}
 		all[k] = s
 	}
-	for k, s := range all {
+	names := map[skill]string{}
+	for _, k := range sortedKeys(all) {
+		s := all[k]
+		if other, ok := names[s]; ok {
+			return nil, fmt.Errorf("skills %s and %s use the same source", other, k)
+		}
+		names[s] = k
 		local := strings.TrimPrefix(s.Source, "./")
 		switch {
 		case s.Source == "builtin:"+k && protected(k):

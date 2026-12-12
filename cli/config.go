@@ -30,7 +30,10 @@ type legacy struct {
 	Files       map[string]string `json:"files"`
 	Skills      map[string]string `json:"skills"`
 	Policies    map[string]string `json:"policies"`
-	Migrations  [][]move          `json:"migrations"`
+	Migrations  [][]struct {
+		From string `json:"from"`
+		To   string `json:"to"`
+	} `json:"migrations"`
 }
 
 func sortedKeys[K ~int | ~string, T any](m map[K]T) []K { return slices.Sorted(maps.Keys(m)) }
@@ -133,13 +136,12 @@ func resolve(data []byte) (manifest, error) {
 		return m, err
 	}
 	for _, version := range l.Migrations {
+		var moves []move
 		for _, op := range version {
-			if op.Definition != "" {
-				return m, fmt.Errorf("invalid legacy move: expected from and to")
-			}
+			moves = append(moves, move{From: op.From, To: op.To})
 		}
+		m.Migrations = append(m.Migrations, moves)
 	}
-	m.Migrations = l.Migrations
 	m.Directories = l.Directories
 	if l.Templates == nil {
 		l.Templates = []string{"base"}
