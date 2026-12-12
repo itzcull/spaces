@@ -7,6 +7,13 @@ export XDG_STATE_HOME="$tmp/state"
 unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
 bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
+mkdir -p "$tmp/untracked/decisions"
+cd "$tmp/untracked"
+echo original > decisions/001-existing.md
+echo '{"version":1,"name":"untracked","layout":{"decisions":"choices"}}' > space.json
+if "$bin" decision create Reuse --json > result; then exit 1; fi
+jq -e '.errorCode=="migration_history"' result
+[[ ! -e choices ]]
 "$bin" init "$tmp/legacy"
 cd "$tmp/legacy"
 jq '.conventions.decisions.filename="rack-{number}-{slug}.md"' .spaces/snapshot.json > next && mv next .spaces/snapshot.json

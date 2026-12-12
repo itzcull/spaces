@@ -150,23 +150,28 @@ func (o options) compare(root string, c *config) (bool, error) {
 		return false, err
 	}
 	if previous == nil {
-		if o.command == "sync" || o.command == "check" || o.command == "doctor" || o.command == "plan" || o.command == "migration plan" {
-			for _, key := range []string{"meetings", "decisions", "spaces", "repos", "scratch"} {
-				if c.Layout[key] == key {
-					continue
-				}
-				info, err := checked(root, key)
-				if err == nil && info == nil {
-					continue
-				}
-				if err == nil && info.IsDir() {
-					if entries, e := os.ReadDir(filepath.Join(root, key)); e == nil && len(entries) == 0 {
-						continue
-					}
-				}
-
-				return false, fail(migrationHistory, "missing %s: existing %s may conflict with %s; restore or establish the reviewed baseline", snapshotPath, key, c.Layout[key])
+		var keys []string
+		switch o.command {
+		case "sync", "check", "doctor", "plan", "migration plan":
+			keys = []string{"meetings", "decisions", "spaces", "repos", "scratch"}
+		case "decision create", "decision supersede":
+			keys = []string{"decisions"}
+		}
+		for _, key := range keys {
+			if c.Layout[key] == key {
+				continue
 			}
+			info, err := checked(root, key)
+			if err == nil && info == nil {
+				continue
+			}
+			if err == nil && info.IsDir() {
+				if entries, e := os.ReadDir(filepath.Join(root, key)); e == nil && len(entries) == 0 {
+					continue
+				}
+			}
+
+			return false, fail(migrationHistory, "missing %s: existing %s may conflict with %s; restore or establish the reviewed baseline", snapshotPath, key, c.Layout[key])
 		}
 		if o.command == "config diff" {
 			return false, fmt.Errorf("missing %s; restore it or establish a reviewed baseline", snapshotPath)
