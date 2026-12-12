@@ -91,3 +91,18 @@ Path(sys.argv[1]).write_text(json.dumps({"files": {"guide": "x" * 1048576}}))
 PY
 expect 0 sync "$tmp/large"
 [[ $(wc -c < "$tmp/large/guide") -eq 1048576 ]]
+
+mkdir "$tmp/preview"
+echo '{"policies":{"review":"first"}}' > "$tmp/preview/space.json"
+expect 0 plan "$tmp/preview" --diff
+grep -q '^+first' "$tmp/out"
+[[ ! -d $tmp/preview/policies ]]
+expect 0 sync "$tmp/preview"
+echo '{"policies":{"review":"second"}}' > "$tmp/preview/space.json"
+expect 0 plan "$tmp/preview" --diff
+grep -q '^-first' "$tmp/out"
+grep -q '^+second' "$tmp/out"
+[[ $(<"$tmp/preview/policies/review.md") == first ]]
+expect 0 plan "$tmp/preview"
+! grep -q 'second' "$tmp/out"
+expect 2 sync "$tmp/preview" --diff

@@ -1,4 +1,5 @@
 import argparse
+import difflib
 import fcntl
 import json
 import os
@@ -6,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from resources import inspect_tree, synchronize
+from resources import checked, inspect_tree, synchronize
 from state import State, read_object
 from migrations import migrate, pending_versions, rollback
 
@@ -71,7 +72,10 @@ def main():
     parser.add_argument("--template", action="append")
     parser.add_argument("--directories-only", action="store_true",
                         help="Create missing directories without installing or updating files")
+    parser.add_argument("--diff", action="store_true", help="Preview proposed managed text")
     args = parser.parse_args()
+    if args.diff and args.command != "plan":
+        parser.error("--diff requires plan")
     if args.directories_only and args.command != "sync":
         parser.error("--directories-only requires sync")
     if args.template and args.command not in ("init", "adopt"):
@@ -107,10 +111,17 @@ def main():
             return execute(args.command, root, manifest, args.directories_only)
         finally:
             os.close(directory)
-    return execute(args.command, root, manifest)
+    return execute(args.command, root, manifest, show_diff=args.diff)
 
 
-def execute(command, root, manifest, directories_only=False):
+def show_change(root, relative, status, proposed):
+    current = "" if status == "create" else checked(root, relative).read_bytes().decode()
+    for line in difflib.unified_diff(current.splitlines(True), proposed.splitlines(True),
+                                     fromfile="current/" + relative, tofile="proposed/" + relative):
+        print(line, end="" if line.endswith("\n") else "\n\\ No newline at end of file\n")
+
+
+def execute(command, root, manifest, directories_only=False, show_diff=False):
     state = State(root)
     if command == "rollback":
         rollback(root, manifest, state)
@@ -136,6 +147,8 @@ def execute(command, root, manifest, directories_only=False):
             print(f"Deferred {status} {path}; review with spaces plan at {root}", file=sys.stderr)
         else:
             print(status, path)
+        if show_diff and status in ("create", "update"):
+            show_change(root, path, status, manifest["files"][path])
     if command == "check":
         return int(bool(changes or pending))
 

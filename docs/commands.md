@@ -15,6 +15,9 @@ default is the current directory. Use ./ to disambiguate paths from names.
 | migrate | Apply pending moves. |
 | rollback | Undo the most recent local migration. |
 
+Use `spaces plan --diff` in a private terminal to see proposed additions
+and updates. Conflicts show paths only. The command does not apply changes.
+
 Home Manager uses `sync --directories-only`. It checks for conflicts and
 creates missing declared directories. It does not write files or record
 ownership. Review `spaces plan` before running a full `spaces sync`.
