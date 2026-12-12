@@ -11,3 +11,9 @@ reject() {
 resolve '{"directories":["work"]}' | jq -e '.directories == ["work"]' >/dev/null
 reject '{"directories":"work"}'
 reject '{"unknown":true}'
+reject '{"directories":["../work"]}'
+reject '{"files":{"/bad":"x"}}'
+reject '{"directories":[".git/objects"]}'
+reject '{"skills":{"Bad Name":"x"}}'
+reject '{"files":{"notes":"x"},"directories":["notes/sub"]}'
+reject '{"files":{"notes":"x","notes/sub":"y"}}'
