@@ -22,3 +22,9 @@ spaces --help >/dev/null
 root="$tmp/research"
 printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
 [[ $(spaces list) == "study $root" ]]
+mkdir "$root"
+echo '{}' >"$root/space.json"
+spaces inspect study | grep -q 'missing repos'
+ln -s "$tmp" "$root/scratch"
+spaces inspect "$root" | grep -q 'conflict scratch'
+unlink "$root/scratch"
