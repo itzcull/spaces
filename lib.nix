@@ -23,13 +23,12 @@ let
   };
   validate = cfg:
     let
-      files = builtins.attrNames cfg.files;
-      paths = cfg.directories ++ files;
-      blocks = file: lib.any (lib.hasPrefix (file + "/")) paths
-        || builtins.elem file cfg.directories;
+      files = map lib.toLower (builtins.attrNames cfg.files);
+      paths = (map lib.toLower cfg.directories) ++ files;
+      blocks = file: lib.any (lib.hasPrefix (file + "/")) paths;
     in if !(lib.all name.check (builtins.attrNames cfg.skills ++ builtins.attrNames cfg.policies))
       then throw "Invalid skill or policy name"
-      else if !(lib.all safe files) || lib.any blocks files
+      else if !(lib.all safe files) || !(lib.allUnique paths) || lib.any blocks files
       then throw "Unsafe or conflicting space paths" else cfg;
   resolve = declaration:
     let
