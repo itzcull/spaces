@@ -2,7 +2,7 @@
 let
   cli = pkgs.buildGoModule {
     pname = "spaces";
-    version = "0.6.0-dev";
+    version = pkgs.lib.removeSuffix "\n" (builtins.readFile ./cli/version.txt);
     src = ./cli;
     vendorHash = "sha256-86aeTe2lVToXeEqz1gXf+UuyF/Qw5eIMcXTlScspAKE=";
   };

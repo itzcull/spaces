@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-spaces --version | grep -q '^spaces '
+version=$(<cli/version.txt)
+[[ $(spaces --version) == "spaces $version" ]]
+spaces --version --json | jq -e --arg version "$version" '.data == ("spaces " + $version)' >/dev/null
 spaces --help >/dev/null
 root="$tmp/research"
 printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"

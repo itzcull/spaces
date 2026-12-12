@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,9 @@ import (
 	"github.com/spf13/pflag"
 	"golang.org/x/sys/unix"
 )
+
+//go:embed version.txt
+var cliVersion string
 
 var commands = map[string]string{
 	"doctor":             "Diagnose this root only; use check --recursive for descendants",
@@ -192,7 +196,7 @@ func (o *options) run(args []string) (int, error) {
 		return 0, err
 	}
 	if *version {
-		o.data("spaces 0.6.0-dev")
+		o.data("spaces " + strings.TrimSpace(cliVersion))
 		return 0, nil
 	}
 	o.command = flags.Arg(0)
