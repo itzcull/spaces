@@ -87,6 +87,20 @@ for action in sync migrate rollback; do
   fi
 done
 
+project="$tmp/interrupted"
+mkdir "$project"
+echo first > "$project/old"
+echo '{"templates":[],"migrations":[[{"from":"old","to":"one"}]]}' > "$project/space.json"
+export XDG_STATE_HOME="$tmp/partial"
+expect 0 migrate "$project"
+for journal in "$XDG_STATE_HOME"/spaces/*.json; do
+  jq '.history[0].incomplete=true' "$journal" > "$tmp/next" && mv "$tmp/next" "$journal"
+done
+echo second > "$project/two"
+echo '{"templates":[],"migrations":[[{"from":"old","to":"one"}],[{"from":"other","to":"two"}]]}' > "$project/space.json"
+expect 2 rollback "$project"
+[[ -f $project/one && -f $project/two && ! -e $project/old ]]
+
 for kind in file directory nested; do
   project="$tmp/type-$kind"
   mkdir "$project"

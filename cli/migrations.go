@@ -268,6 +268,9 @@ func (s *state) rollback(root string, m manifest) (rollbackResult, error) {
 		return result, err
 	}
 	last := len(s.History) - 1
+	if last >= 0 && s.History[last].Incomplete && len(m.Migrations) > len(s.History) {
+		return result, fail(rollbackBlocked, "interrupted version has newer declarations; restore the reviewed history at interruption before rollback")
+	}
 	if last < 0 || len(s.History[last].Before) == 0 {
 		return result, fail(rollbackBlocked, "no local migration to undo")
 	}

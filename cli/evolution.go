@@ -236,6 +236,14 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 			}
 		}
 	}
+	for key, e := range endpoints {
+		for _, p := range m.Config.Layout {
+			candidate := pathKey(p)
+			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && m.Config.Layout[e.op.Resource] != p {
+				return nil, &endpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
+			}
+		}
+	}
 	observed := map[string]string{}
 	for _, e := range endpoints {
 		path, key := e.path, e.op.Resource
@@ -272,7 +280,12 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 			current[op.Resource] = op.To
 		}
 	}
-	if fresh && len(observed) == 0 && len(s.History) == 0 && s.Files == nil {
+	if fresh && len(s.History) == 0 && s.Files == nil {
+		for key, p := range observed {
+			if current[key] != p {
+				return nil, fail(migrationEndpoint, "fresh checkout contains a historical source: %s", p)
+			}
+		}
 		match = len(m.Versions)
 	}
 	if match < 0 {
@@ -303,8 +316,13 @@ func (o options) history(root string, m manifest, s *state) error {
 		return err
 	}
 	interrupted := len(s.History) > 0 && s.History[len(s.History)-1].Incomplete
-	if !interrupted && !m.draft() {
-		if _, err := s.pendingVersions(root, m); err != nil {
+	if !interrupted {
+		prefix := m
+		if m.draft() {
+			prefix.Migrations = m.Migrations[:len(m.Migrations)-1]
+			prefix.Versions = m.Versions[:len(m.Versions)-1]
+		}
+		if _, err := s.pendingVersions(root, prefix); err != nil {
 			return err
 		}
 	}
@@ -323,6 +341,8 @@ func (o options) history(root string, m manifest, s *state) error {
 				if i == len(s.History)-1 {
 					if m.draft() {
 						reason = "unfinished migration draft"
+					} else if h.Incomplete && len(m.Migrations) > len(s.History) {
+						reason = "interrupted version has newer declarations"
 					} else if _, err := h.reverseMoves(root); err != nil {
 						reason = err.Error()
 					} else {

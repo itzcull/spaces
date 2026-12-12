@@ -36,6 +36,13 @@ if "$bin" sync; then exit 1; fi
 "$bin" migration apply
 [[ -f context/meetings/a.md ]]
 "$bin" migration show 1 --json | jq -e '.items[0].status=="applied"'
+mapto meetings/archive
+if "$bin" migration generate 'Reuse ancestor'; then exit 1; fi
+mapto context/meetings
+jq '.layout.archive="meetings"' space.json > next && mv next space.json
+if "$bin" sync; then exit 1; fi
+[[ ! -e meetings ]]
+jq 'del(.layout.archive)' space.json > next && mv next space.json
 mapto notes
 "$bin" migration generate 'Shorten'
 "$bin" migration apply
