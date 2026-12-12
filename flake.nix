@@ -10,7 +10,7 @@
   outputs = { nixpkgs, ... }:
     let
       eachHost = nixpkgs.lib.genAttrs [
-        "aarch64-darwin" "x86_64-darwin" "x86_64-linux" "aarch64-linux"
+        "aarch64-darwin" "x86_64-linux" "aarch64-linux"
       ];
     in {
       homeModules.default = ./home.nix;
