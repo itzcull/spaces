@@ -69,6 +69,10 @@ grep second repos/project/note
 git -C repos/project switch -q main
 echo mine > repos/project/local
 "$bin" repo status | grep dirty
+"$bin" repo status --json | jq -e '.items[0].untracked and (.items[0].tracked|not)'
+echo change >> repos/project/note
+"$bin" repo status --json | jq -e '.items[0].untracked and .items[0].tracked'
+git -C repos/project restore note
 "$bin" sync --json | jq -e 'any(.items[]; .status=="dirty" and .skipped)'
 grep second repos/project/note
 rm repos/project/local

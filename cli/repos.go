@@ -48,6 +48,8 @@ func (o options) repoEdit(root string, m manifest) error {
 }
 
 type checkout struct {
+	Tracked   bool `json:"tracked,omitempty"`
+	Untracked bool `json:"untracked,omitempty"`
 	repository
 	createdParent  bool
 	ConflictPath   string `json:"conflictPath,omitempty"`
@@ -60,7 +62,7 @@ type checkout struct {
 	After          string `json:"after,omitempty"`
 }
 
-func (p checkout) status(root string) string {
+func (p *checkout) status(root string) string {
 	if _, err := checked(root, filepath.Dir(p.Path)); err != nil {
 		return "unsafe"
 	}
@@ -99,6 +101,13 @@ func (p checkout) status(root string) string {
 		return "inaccessible"
 	}
 	if dirty != "" {
+		for line := range strings.SplitSeq(dirty, "\n") {
+			if strings.HasPrefix(line, "?? ") {
+				p.Untracked = true
+			} else {
+				p.Tracked = true
+			}
+		}
 		return "dirty"
 	}
 	counts, err := git(dir, "rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/"+p.Branch)
@@ -289,6 +298,16 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
 			line := p.Status + " " + p.Path
 			switch {
+			case p.Status == "dirty":
+				if p.Tracked {
+					line += " (tracked)"
+				}
+				if p.Untracked {
+					line += " (untracked)"
+				}
+				if p.Skipped {
+					line += " (skipped)"
+				}
 			case p.ConflictPath != "":
 				line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
 			case p.MayFastForward:
