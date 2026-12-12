@@ -26,7 +26,7 @@ let
       then throw "Unsafe or conflicting space paths" else cfg;
   resolve = declaration:
     let
-      selected = declaration.templates or [];
+      selected = declaration.templates or [ "base" ];
       template = key: { config = templates.${key} or (throw "Unknown template: ${key}"); };
       cfg = (lib.evalModules {
         modules = [ { inherit options; } { config = declaration; } ] ++ map template selected;

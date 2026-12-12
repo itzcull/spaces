@@ -8,7 +8,7 @@ resolve() {
 reject() {
   if resolve "$1" >/dev/null 2>&1; then echo "Accepted $1" >&2; exit 1; fi
 }
-resolve '{"directories":["work"]}' | jq -e '.directories == ["work"]' >/dev/null
+resolve '{"directories":["work"],"templates":[]}' | jq -e '.directories == ["work"]' >/dev/null
 reject '{"directories":"work"}'
 reject '{"unknown":true}'
 reject '{"directories":["../work"]}'
@@ -24,3 +24,6 @@ resolve '{"templates":["domain","knowledge"],"directories":["meetings"]}' |
 resolve '{"skills":{"note":"abc"},"policies":{"work":"xyz"}}' |
   jq -e '.files[".agents/skills/note/SKILL.md"]=="abc" and .files["policies/work.md"]=="xyz"' >/dev/null
 reject '{"skills":{"note":"abc"},"files":{".agents/skills/note/SKILL.md":"x"}}'
+resolve '{}' | jq -e '.directories == ["repos","scratch"]' >/dev/null
+resolve '{"templates":["maintenance"]}' | jq -e '.files["policies/space.md"] and .files[".agents/skills/space-maintenance/SKILL.md"]' >/dev/null
+reject '{"templates":["maintenance"],"policies":{"space":"overwrite"}}'
