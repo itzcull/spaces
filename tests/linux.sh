@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run the Linux binary in a disposable filesystem without host mounts.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+arch=$(docker info --format '{{.Architecture}}')
+case "$arch" in
+  aarch64|arm64) arch=arm64 ;;
+  x86_64|amd64) arch=amd64 ;;
+  *) exit 2 ;;
+esac
+(cd cli && GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -o "$tmp/spaces" .)
+tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpine:latest sh -eu -c '
+  cd /tmp
+  tar xf -
+  export PATH=/tmp:$PATH XDG_STATE_HOME=/tmp/state
+  uname -sm
+  spaces init study
+  cd study
+  spaces decision create "Linux test"
+  echo body > meetings/a
+  echo "{\"version\":1,\"name\":\"study\",\"layout\":{\"meetings\":\"notes\"}}" > space.json
+  spaces migration generate Move
+  spaces migration plan
+  spaces migration apply
+  test -f notes/a
+  spaces check
+  spaces migration rollback
+  test -f meetings/a
+  spaces migration apply
+  spaces doctor
+'
