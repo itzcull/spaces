@@ -44,7 +44,7 @@ def inspect_tree(root, manifest, state):
     return changes
 
 
-def synchronize(root, manifest, state, changes):
+def synchronize(root, manifest, state, changes, directories_only):
     if any(status == "conflict" for status, _ in changes):
         raise ValueError(f"Conflicting resources: {changes}")
     files = manifest["files"]
@@ -52,6 +52,8 @@ def synchronize(root, manifest, state, changes):
         path = checked(root, relative)
         if action == "missing":
             path.mkdir(exist_ok=True, parents=True)
+        elif directories_only:
+            continue
         elif action == "create":
             path.parent.mkdir(exist_ok=True, parents=True)
             with path.open("xb") as output:
@@ -60,6 +62,8 @@ def synchronize(root, manifest, state, changes):
             if digest(path.read_bytes()) != state.data["files"][relative]:
                 raise ValueError(f"File changed during synchronization: {path}")
             replace(path, files[relative].encode(), path.stat().st_mode & 0o777)
+    if directories_only:
+        return
     if files or "files" in state.data:
         state.data["files"] = {key: digest(text.encode()) for key, text in files.items()}
     if "files" in state.data or state.data.get("history"):

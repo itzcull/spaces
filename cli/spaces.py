@@ -68,7 +68,11 @@ def main():
     parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate", "rollback"])
     parser.add_argument("target", nargs="?", default=".")
     parser.add_argument("--template", action="append")
+    parser.add_argument("--directories-only", action="store_true",
+                        help="Create missing directories without installing or updating files")
     args = parser.parse_args()
+    if args.directories_only and args.command != "sync":
+        parser.error("--directories-only requires sync")
     if args.template and args.command not in ("init", "adopt"):
         parser.error("--template requires init or adopt")
     registry = read_object(Path(os.environ["SPACES_REGISTRY"]))
@@ -99,13 +103,13 @@ def main():
         directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
             fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return execute(args.command, root, manifest)
+            return execute(args.command, root, manifest, args.directories_only)
         finally:
             os.close(directory)
     return execute(args.command, root, manifest)
 
 
-def execute(command, root, manifest):
+def execute(command, root, manifest, directories_only=False):
     state = State(root)
     if command == "rollback":
         rollback(root, manifest, state)
@@ -123,11 +127,14 @@ def execute(command, root, manifest):
         migrate(root, pending, state)
         return 0
     if command in ("init", "sync"):
-        synchronize(root, manifest, state, changes)
+        synchronize(root, manifest, state, changes, directories_only)
     for status, path in changes:
         if command == "plan" and status == "missing":
             status = "mkdir"
-        print(status, path)
+        if directories_only and status in ("create", "update"):
+            print(f"Deferred {status} {path}; review with spaces plan at {root}", file=sys.stderr)
+        else:
+            print(status, path)
     if command == "check":
         return int(bool(changes or pending))
 

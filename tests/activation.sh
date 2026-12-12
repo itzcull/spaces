@@ -27,14 +27,25 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
         }
       ];
     };
+    package = builtins.head (builtins.filter (p: pkgs.lib.getName p == "spaces") home.config.home.packages);
   in pkgs.writeShellScript "activate-spaces" (
+    "if (( $# )); then exec ${package}/bin/spaces \"$@\"; fi\n" +
     "set -eu\nrun() { \"$@\"; }\n" + home.config.home.activation.syncSpaces.data)
 ')
 mkdir "$tmp/checkout"
 echo '{"templates":["maintenance"]}' > "$tmp/checkout/space.json"
 "$activate"
-[[ -d $tmp/example/reports && ! -e $tmp/absent && -f $tmp/checkout/policies/space.md ]]
+[[ -d $tmp/example/reports && ! -e $tmp/absent && ! -e $tmp/checkout/policies/space.md ]]
+"$activate" sync local
+[[ -f $tmp/checkout/policies/space.md ]]
+echo '{"templates":[],"policies":{"space":"review first"},"directories":["new"]}' > "$tmp/checkout/space.json"
+cp "$tmp/checkout/policies/space.md" "$tmp/original"
 "$activate"
+[[ -d $tmp/checkout/new ]]
+cmp "$tmp/original" "$tmp/checkout/policies/space.md"
+"$activate" plan local | grep -q '^update policies/space.md'
+"$activate" sync local
+[[ $(<"$tmp/checkout/policies/space.md") == "review first" ]]
 echo local > "$tmp/checkout/policies/space.md"
 if "$activate"; then exit 1; fi
 [[ $(<"$tmp/checkout/policies/space.md") == local ]]

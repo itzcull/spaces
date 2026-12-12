@@ -40,7 +40,7 @@ in {
     home.activation.syncSpaces = lib.hm.dag.entryAfter [ "writeBoundary" ] (
       lib.concatStrings (lib.mapAttrsToList (key: item:
         let
-          command = "run ${package}/bin/spaces sync ${lib.escapeShellArg key}";
+          command = "run ${package}/bin/spaces sync ${lib.escapeShellArg key} --directories-only";
           root = lib.escapeShellArg item.root;
         in if item.manifest != null then command + "\n" else ''
           if [[ -e ${root}/space.json ]]; then

@@ -15,6 +15,10 @@ default is the current directory. Use ./ to disambiguate paths from names.
 | migrate | Apply pending moves. |
 | rollback | Undo the most recent local migration. |
 
+Home Manager uses `sync --directories-only`. It checks for conflicts and
+creates missing declared directories. It does not write files or record
+ownership. Review `spaces plan` before running a full `spaces sync`.
+
 Use repeated --template NAME with init or adopt. Output goes to stdout.
 Errors go to stderr. Exit 0 on success, 1 for drift on check, 2 for invalid
 input, conflicts or failed operations. A plan can show conflicts.
