@@ -23,7 +23,8 @@ jq -e '.items[] | select(.root|endswith("/domains/eng")) | any(.items[]; .path==
 [[ -f domains/eng/space.json ]]
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
 echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md
-if "$bin" sync --recursive; then exit 1; fi
+if "$bin" sync --recursive --json > failure; then exit 1; fi
+jq -e '.errorCode=="resource_conflict"' failure
 [[ ! -d domains/eng/spaces/tools ]]
 cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SKILL.md
 "$bin" sync --recursive
@@ -42,6 +43,10 @@ jq -e '.errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error
   (.items[-1] | .errorCode=="repo_clone" and any(.items[]; .path=="repos" and .status=="created"))' failure
 [[ -d domains/sales/repos && ! -e domains/sales/repos/stage ]]
 "$bin" repo remove stage --config domains/sales/space.json
+"$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/eng/space.json
+if "$bin" sync --recursive --json > failure; then exit 1; fi
+jq -e '(.notProcessed|length)==2 and (.notProcessed[0]|endswith("eng/spaces/tools")) and (.notProcessed[1]|endswith("domains/sales"))' failure
+"$bin" repo remove stage --config domains/eng/space.json
 mv domains/eng "$tmp/real"
 ln -s "$tmp/real" domains/eng
 if "$bin" sync --recursive; then exit 1; fi

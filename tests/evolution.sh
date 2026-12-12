@@ -21,7 +21,7 @@ mapto context/meetings
 [[ -f .spaces/migrations/001-move-notes.json && ! -e context && ! -f .spaces/migrations/002-move-notes.json ]]
 printf '%s\n' '[Angle](<meetings/a file.md>) [Encoded](%6Deetings/a%20file.md#intro)' '[Outside](https://example.org/meetings/a.md)' >> README.md
 printf '%s\n' '[minutes][report]' '[report]: <meetings/a file.md> "Report"' '[note]: meetings/a.md#top' \
-  '`[sample](meetings/a.md)` [actual](meetings/a.md)' '```markdown' '[example](meetings/a.md)' '```' \
+  "\`[sample](meetings/a.md)\` [actual](meetings/a.md)" '```markdown' '[example](meetings/a.md)' '```' \
   '~~~' '[example]: meetings/a.md' '~~~' > links.md
 "$bin" migration plan --json > preview
 jq -e '[.items[]|select(.referrer=="links.md")|[.line,.target]] ==

@@ -138,7 +138,7 @@ func (m move) apply(root string) error {
 func (s *state) verifyHistory(m manifest) error {
 	for i, h := range s.History {
 		if i >= len(m.Migrations) || !slices.Equal(m.Migrations[i], h.Moves) {
-			return errors.New("applied migrations changed; restore the original declaration")
+			return fail(migrationHistory, "applied migrations changed; restore the original declaration")
 		}
 	}
 	return nil
@@ -149,7 +149,7 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 		return nil, err
 	}
 	if len(s.History) > 0 && s.History[len(s.History)-1].Incomplete {
-		return nil, errors.New("interrupted migration; run rollback")
+		return nil, fail(migrationHistory, "interrupted migration; run rollback")
 	}
 	if len(m.Versions) > 0 {
 		return s.pendingTransitions(root, m, m.Fresh)

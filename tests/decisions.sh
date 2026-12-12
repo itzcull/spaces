@@ -62,6 +62,8 @@ awk '/^Supersedes:/ {$0="Supersedes: 014"} {print}' decisions/motion-016-budget.
 if "$bin" check --json > result; then exit 1; fi
 jq -e '.errorCode=="invalid_decision_link"' result
 if "$bin" decision create Broken; then exit 1; fi
+if "$bin" doctor --json > result; then exit 1; fi
+jq -e '.errorCode=="invalid_decision_link" and any(.items[]; .action|contains("decision"))' result
 "$bin" init "$tmp/notes"
 cd "$tmp/notes"
 echo minutes > decisions/2026-04-notes.md

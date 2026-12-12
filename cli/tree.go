@@ -214,7 +214,12 @@ func (o options) doctor(root string, item registration) (int, error) {
 	code, err := probe.execute(root, item)
 	if err != nil {
 		action := "review config validate and plan"
-		if strings.Contains(err.Error(), "migration") {
+		switch failureCodeOf(err) {
+		case invalidDecision, invalidDecisionLink:
+			action = "review decision filenames, IDs and reciprocal links before writing"
+		case migrationEndpoint:
+			action = "review both migration paths and restore the last consistent snapshot and history"
+		case migrationHistory, rollbackBlocked:
 			action = "inspect migration list and review rollback before recovery"
 		}
 		report(root, "error", err.Error(), action)

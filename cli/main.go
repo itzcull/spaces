@@ -379,7 +379,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 	}
 	if m.Config != nil {
 		if err := m.loadTransitions(root); err != nil {
-			return 0, err
+			return 0, fail(migrationHistory, "%w", err)
 		}
 		m.Fresh = opt.fresh
 	}
@@ -391,7 +391,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, opt.history(root, m, s)
 	}
 	if m.draft() {
-		return 0, errors.New("unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
+		return 0, fail(migrationHistory, "unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
 	}
 	if opt.command == "migration create" || opt.command == "migration generate" {
 		if m.Config == nil {
@@ -531,7 +531,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	if opt.preflight || opt.command == "migrate" || opt.command == "sync" || opt.command == "init" {
 		for _, change := range changes {
 			if change.status == "conflict" {
-				return 0, fmt.Errorf("conflicting resource: %s", change.path)
+				return 0, fail(resourceConflict, "conflicting resource: %s", change.path)
 			}
 		}
 		if opt.preflight {
