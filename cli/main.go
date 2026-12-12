@@ -166,7 +166,14 @@ func (o *options) run(args []string) (int, error) {
 	flags.BoolVar(&o.diff, "diff", false, "Preview proposed managed text")
 	if err := flags.Parse(args); err != nil {
 		// Parsing stops at the first invalid flag, which can precede --json.
-		for _, arg := range args {
+		for i := 0; i < len(args); i++ {
+			arg := args[i]
+			if strings.HasPrefix(arg, "--") {
+				if f := flags.Lookup(strings.TrimPrefix(arg, "--")); f != nil && f.NoOptDefVal == "" {
+					i++
+					continue
+				}
+			}
 			if arg == "--" {
 				break
 			}
@@ -451,7 +458,8 @@ func (opt options) execute(root string, item registration) (int, error) {
 			case "check", "doctor":
 				return 1, nil
 			case "plan":
-				return 0, nil
+				opt.command = "migration plan"
+				return opt.apply(root, m)
 			}
 		}
 	} else if opt.command == "config diff" {
@@ -540,7 +548,12 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	}
 	for i, moves := range pending {
 		for _, move := range moves {
-			opt.emit(move, fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To))
+			line := fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To)
+			if opt.command == "doctor" {
+				opt.emit(map[string]string{"path": move.From, "status": line, "action": "review migration plan"}, line)
+			} else {
+				opt.emit(move, line)
+			}
 		}
 	}
 	if (opt.command == "migration plan" || opt.command == "plan" && !opt.preflight) && len(pending) > 0 && m.Config != nil {
@@ -581,6 +594,9 @@ func (opt options) apply(root string, m manifest) (int, error) {
 				opt.out.changed = len(completed) > 0
 				opt.out.Data = map[string][]string{"completed": completed}
 				return 0, fail(migrationHistory, "review migration history before retrying: %w", err)
+			}
+			if len(completed) > 0 && m.Config != nil {
+				opt.emit(map[string]string{"status": "review_references"}, "Review the references from migration plan. Check does not validate Markdown links.")
 			}
 			return 0, nil
 		}

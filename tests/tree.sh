@@ -63,5 +63,6 @@ jq -e '(.notProcessed|length)==2 and (.notProcessed[0]|endswith("eng/spaces/tool
 "$bin" repo remove stage --config domains/eng/space.json
 mv domains/eng "$tmp/real"
 ln -s "$tmp/real" domains/eng
-if "$bin" sync --recursive; then exit 1; fi
+if "$bin" sync --recursive --json > failure; then exit 1; fi
+jq -e '.phase=="discovery" and .errorCode=="child_conflict" and (.root|endswith("/domains/eng"))' failure
 if "$bin" doctor; then exit 1; fi

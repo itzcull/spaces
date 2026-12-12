@@ -51,6 +51,14 @@ func (o options) protectChildren(root string, m manifest) error {
 	return nil
 }
 
+type childLocationError struct {
+	path  string
+	cause error
+}
+
+func (e *childLocationError) Error() string { return e.cause.Error() }
+func (e *childLocationError) Unwrap() error { return e.cause }
+
 type node struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
@@ -76,11 +84,11 @@ func (n node) children(c *config) ([]node, error) {
 		case os.IsNotExist(err):
 			child.Missing = true
 		case err != nil || !info.IsDir():
-			return nil, fmt.Errorf("unsafe child location: %s", child.Path)
+			return nil, &childLocationError{child.Path, fmt.Errorf("unsafe child location: %s", child.Path)}
 		default:
 			file, err := os.Lstat(filepath.Join(child.Path, "space.json"))
 			if err != nil || !file.Mode().IsRegular() {
-				return nil, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)
+				return nil, &childLocationError{child.Path, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)}
 			}
 		}
 		children = append(children, child)
@@ -143,13 +151,20 @@ func (o options) tree(roots []node) (int, error) {
 		}
 		for _, child := range children {
 			if err := visit(child); err != nil {
-				return err
+				if o.out.Root == "" {
+					o.out.Root = child.Path
+				}
+				return fail(childConflict, "%w", err)
 			}
 		}
 		return nil
 	}
 	for _, n := range roots {
 		if err := visit(n); err != nil {
+			o.out.Phase = "discovery"
+			if o.out.Root == "" {
+				o.out.Root = n.Path
+			}
 			return 0, err
 		}
 	}

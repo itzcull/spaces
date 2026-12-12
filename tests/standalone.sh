@@ -69,5 +69,13 @@ for flag in --json=1 --json=TRUE; do
   jq -e '.errorCode=="invalid_selector"' result
 done
 rejectSelector --space= --space relay
+if "$bin" --json=true check --space=relay --space --json=false > result; then exit 1; fi
+jq -e '.errorCode=="invalid_selector"' result
+mkdir -p "$tmp/unsaved/meetings"
+echo 'keep' > "$tmp/unsaved/meetings/note"
+echo '{"version":1,"name":"unsaved","layout":{"meetings":"minutes"}}' > "$tmp/unsaved/space.json"
+if "$bin" sync "$tmp/unsaved" --json > result; then exit 1; fi
+jq -e '.errorCode=="migration_history"' result
+[[ ! -e "$tmp/unsaved/minutes" ]]
 [[ ! -e relay/decisions/002-ambiguous.md && ! -e registered/decisions/001-ambiguous.md ]]
 "$bin" decision create --config ./relay/space.json --json -- '--config' | jq -e '.data.title=="--config"'

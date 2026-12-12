@@ -60,6 +60,10 @@ func (e *endpointConflict) Error() string {
 func (e *endpointConflict) Unwrap() error { return e.cause }
 
 func failureCodeOf(err error) failureCode {
+	var child *childLocationError
+	if errors.As(err, &child) {
+		return childConflict
+	}
 	var ignored *ignoredFileConflict
 	if errors.As(err, &ignored) {
 		return repoIgnoredConflict
@@ -105,7 +109,11 @@ func (r *result) finish(code int, err error) {
 	var conflict *pathConflict
 	var endpoint *endpointConflict
 	var ignored *ignoredFileConflict
+	var child *childLocationError
 	switch {
+	case errors.As(err, &child):
+		r.Root = child.path
+		r.Details = map[string]string{"path": child.path}
 	case errors.As(err, &ignored):
 		r.Details = ignored
 	case errors.As(err, &conflict):
