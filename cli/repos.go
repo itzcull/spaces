@@ -182,7 +182,7 @@ func (p *checkout) sync(root string) (string, error) {
 	case "clean", "behind", "unknown":
 		ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
 		if _, err := git(dest, "fetch", "--no-tags", "origin", ref); err != nil {
-			return "", err
+			return "", fail(repoFetch, "cannot fetch %s; check access to origin and the configured branch: %w", p.Path, err)
 		}
 		current = p.status(root)
 		if current == "behind" {
@@ -199,7 +199,8 @@ func (p *checkout) sync(root string) (string, error) {
 				return "", err
 			}
 			if conflict != "" {
-				return "", fail(repoIgnoredConflict, "preserve ignored file %q outside the checkout before retrying", conflict)
+				p.ConflictPath = conflict
+				return "", &ignoredFileConflict{p.Path, conflict}
 			}
 			if _, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
 				return "", err
@@ -229,14 +230,15 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 			continue
 		}
 		p.Status = p.status(root)
-		if p.Status == "behind" && (!apply || o.preflight) {
+		if p.Status == "behind" {
 			conflict, err := ignoredConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch)
 			if err != nil {
 				return true, err
 			}
 			if conflict != "" {
-				if o.preflight {
-					return true, fail(repoIgnoredConflict, "%s: preserve ignored file %q before retrying", p.Path, conflict)
+				if apply || o.preflight {
+					o.out.Phase = "preflight"
+					return true, &ignoredFileConflict{p.Path, conflict}
 				}
 				p.Status = "blocked"
 				p.ConflictPath = conflict

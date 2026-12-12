@@ -39,6 +39,10 @@ after=$(git -C "$remote" rev-parse HEAD)
 [[ $(git -C repos/project rev-parse origin/main) == "$before" ]]
 "$bin" repo sync --json | jq -e --arg old "$before" --arg new "$after" 'any(.items[]; .status=="advanced" and .before==$old and .after==$new)'
 grep second repos/project/note
+mv "$remote" "$tmp/offline"
+if "$bin" repo sync --json > failure; then exit 1; fi
+jq -e '.errorCode=="repo_fetch"' failure
+mv "$tmp/offline" "$remote"
 echo cache > repos/project/.git/info/exclude
 echo private > repos/project/cache
 echo public > "$remote/cache"
@@ -48,6 +52,12 @@ jq -e '.errorCode=="repo_ignored_conflict" and (.error|contains("cache"))' failu
 "$bin" plan --json | jq -e 'any(.items[]; .status=="blocked" and .conflictPath=="cache")'
 grep private repos/project/cache
 [[ $(git -C repos/project rev-parse HEAD) == "$after" ]]
+git clone -q --bare "$remote" "$tmp/alpha"
+"$bin" repo add "file://$tmp/alpha" --branch main
+if "$bin" repo sync --json > failure; then exit 1; fi
+jq -e '.details.path=="repos/project" and .details.conflictPath=="cache"' failure
+[[ ! -e repos/alpha ]]
+"$bin" repo remove alpha
 mv repos/project/cache "$tmp/private"
 "$bin" repo sync
 grep public repos/project/cache

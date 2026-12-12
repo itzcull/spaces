@@ -12,6 +12,8 @@ const (
 	migrationHistory failureCode = "migration_history"
 
 	rollbackBlocked     failureCode = "rollback_blocked"
+	repoFetch           failureCode = "repo_fetch"
+	childConflict       failureCode = "child_conflict"
 	repoClone           failureCode = "repo_clone"
 	repoIgnoredConflict failureCode = "repo_ignored_conflict"
 	skillFetch          failureCode = "skill_fetch"
@@ -34,6 +36,15 @@ func fail(code failureCode, format string, args ...any) error {
 	return &failure{code: code, cause: fmt.Errorf(format, args...)}
 }
 
+type ignoredFileConflict struct {
+	Path         string `json:"path"`
+	ConflictPath string `json:"conflictPath"`
+}
+
+func (e *ignoredFileConflict) Error() string {
+	return fmt.Sprintf("%s: preserve ignored file %q outside the checkout before retrying", e.Path, e.ConflictPath)
+}
+
 type pathConflict struct{ path string }
 
 func (e *pathConflict) Error() string { return "conflicting resource: " + e.path }
@@ -49,6 +60,10 @@ func (e *endpointConflict) Error() string {
 func (e *endpointConflict) Unwrap() error { return e.cause }
 
 func failureCodeOf(err error) failureCode {
+	var ignored *ignoredFileConflict
+	if errors.As(err, &ignored) {
+		return repoIgnoredConflict
+	}
 	var conflict *pathConflict
 	if errors.As(err, &conflict) {
 		return resourceConflict
@@ -69,6 +84,7 @@ var recoveryActions = map[failureCode]string{
 	migrationHistory: "review_history", rollbackBlocked: "preserve_edits",
 	invalidDecision: "review_decision_ids", invalidDecisionLink: "review_decision_links",
 	invalidSelector: "correct_selector", lockBusy: "wait_and_recheck",
+	repoFetch: "verify_remote_branch", childConflict: "review_child_ownership",
 	repoClone: "verify_remote_branch", repoIgnoredConflict: "preserve_ignored_file", skillFetch: "verify_skill_source",
 }
 
@@ -88,7 +104,10 @@ func (r *result) finish(code int, err error) {
 	}
 	var conflict *pathConflict
 	var endpoint *endpointConflict
+	var ignored *ignoredFileConflict
 	switch {
+	case errors.As(err, &ignored):
+		r.Details = ignored
 	case errors.As(err, &conflict):
 		r.Details = map[string]string{"path": conflict.path}
 	case errors.As(err, &endpoint):

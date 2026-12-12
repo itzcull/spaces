@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-//go:embed skills
+//go:embed all:skills
 var bundles embed.FS
 
 var revision = regexp.MustCompile("^[a-f0-9]{40}$")
@@ -180,7 +180,7 @@ func (o options) editDeclaration(m manifest, section, name string, value any) er
 			if jsonEqual(existing, pretty(value)) {
 				return nil
 			}
-			return fmt.Errorf("conflicting %s entry: %s", section, name)
+			return fmt.Errorf("conflicting %s entry: %s; review the existing declaration, then edit it or remove and re-add the entry", section, name)
 		}
 		entries[name] = pretty(value)
 	}
@@ -262,6 +262,9 @@ func (s *state) installedSkill(root, prefix string) (map[string]string, string) 
 		files[rel] = string(b)
 	}
 	if files["SKILL.md"] == "" {
+		if info, err := checked(root, prefix+"SKILL.md"); err == nil && info != nil && info.Mode().IsRegular() {
+			return nil, "unverified"
+		}
 		return nil, "missing"
 	}
 	return files, "installed"
@@ -312,7 +315,8 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		if err != nil {
 			return fmt.Errorf("skill %s: %w", name, err)
 		}
-		for p, text := range files {
+		for _, p := range sortedKeys(files) {
+			text := files[p]
 			path := prefix + p
 			m.Files[path] = text
 			if o.command == "skill list" && source.Ref == "" {
@@ -328,7 +332,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 					continue
 				}
 				b, e := os.ReadFile(filepath.Join(root, path))
-				if e != nil || string(b) != text {
+				if (e != nil || string(b) != text) && status != "conflict" {
 					status = "modified"
 				}
 			}

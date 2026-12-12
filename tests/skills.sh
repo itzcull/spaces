@@ -53,6 +53,7 @@ echo later > "$tmp/remote/SKILL.md"
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qam changed
 "$bin" skill sync
 grep pinned .agents/skills/remote/SKILL.md
+XDG_STATE_HOME="$tmp/unused" "$bin" skill list --json | jq -e 'any(.items[];.name=="remote" and .status=="unverified")'
 mv "$tmp/remote" "$tmp/disconnected"
 "$bin" skill sync
 "$bin" sync
