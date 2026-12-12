@@ -215,6 +215,9 @@ func (o options) skillEdit(root string, m manifest) error {
 		return o.editDeclaration(m, "skills", source, nil)
 	}
 	s := skill{Source: source, Ref: o.ref}
+	if !strings.HasPrefix(source, "./") && !remoteOK(source) {
+		return fmt.Errorf("use ./path or a credential-free Git URL")
+	}
 	name := remoteName(source)
 	if protected(name) || !namePattern.MatchString(name) {
 		return fmt.Errorf("invalid or protected name %s", name)
@@ -230,6 +233,9 @@ func (o options) skillEdit(root string, m manifest) error {
 			return fmt.Errorf("use ./path or a Git URL")
 		}
 		_, err = s.local(root)
+		if err != nil {
+			return fmt.Errorf("%s: %w", source, err)
+		}
 	}
 	if err != nil {
 		return err
@@ -239,7 +245,8 @@ func (o options) skillEdit(root string, m manifest) error {
 
 func (s *state) installedSkill(root, prefix string) (map[string]string, string) {
 	files := map[string]string{}
-	for path, hash := range s.Files {
+	for _, path := range sortedKeys(s.Files) {
+		hash := s.Files[path]
 		rel, ok := strings.CutPrefix(path, prefix)
 		if !ok {
 			continue

@@ -26,7 +26,7 @@ func remoteOK(source string) bool {
 	if u.Scheme == "file" {
 		return u.User == nil && u.Host == "" && filepath.IsAbs(u.Path)
 	}
-	if u.Host == "" || u.Path == "" {
+	if u.Hostname() == "" || u.Path == "" || u.Path == "/" {
 		return false
 	}
 	return (u.Scheme == "https" && u.User == nil) || (u.Scheme == "ssh" && (u.User == nil || u.User.String() == "git"))
@@ -39,7 +39,7 @@ func git(dir string, args ...string) (string, error) {
 			cmd.Env = append(cmd.Env, v)
 		}
 	}
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=file:https:ssh")
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=file:https:ssh")
 	data, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git %s failed: %w", args[0], err)

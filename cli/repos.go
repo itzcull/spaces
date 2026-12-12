@@ -39,6 +39,11 @@ func (o options) repoEdit(root string, m manifest) error {
 		}
 		r.Branch = strings.TrimPrefix(ref, "ref: refs/heads/")
 	}
+	for name, other := range m.Config.Repos {
+		if name != remoteName(arg) && other.URL == r.URL && other.Branch == r.Branch {
+			return fmt.Errorf("repository already declared as %s", name)
+		}
+	}
 	return o.editDeclaration(m, "repos", remoteName(arg), r)
 }
 
@@ -73,6 +78,10 @@ func (p checkout) status(root string) string {
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "space.json")); !os.IsNotExist(err) {
 		return "occupied"
+	}
+	top, err := git(dir, "rev-parse", "--show-toplevel")
+	if err != nil || filepath.Clean(top) != dir {
+		return "unsafe"
 	}
 	url, err := git(dir, "remote", "get-url", "origin")
 	if err != nil || url != p.URL {
@@ -165,6 +174,9 @@ func (p *checkout) sync(root string) (string, error) {
 		}
 		if b, err := git(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
 			return "", fmt.Errorf("not a branch: %s", p.Branch)
+		}
+		if _, err := os.Lstat(filepath.Join(stage, "space.json")); !os.IsNotExist(err) {
+			return "", fail(repoClone, "checkout contains a space declaration; register it as a separate space")
 		}
 		return "cloned", moveExclusive(stage, dest)
 	case "clean", "behind", "unknown":

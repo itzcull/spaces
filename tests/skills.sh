@@ -12,6 +12,8 @@ cd "$tmp/study"
 "$bin" init "$tmp/team"
 cd "$tmp/team"
 "$bin" skill list --json | jq -e '.items|length==3'
+if "$bin" skill add 'https://example.invalid/demo.git?token=TEST_SECRET' --ref HEAD --json > out; then exit 1; fi
+! grep -q TEST_SECRET out || exit 1
 mkdir -p skills/review/refs
 printf 'review' > skills/review/SKILL.md
 printf 'notes' > skills/review/refs/a

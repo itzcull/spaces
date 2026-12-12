@@ -26,6 +26,11 @@ PATH=/nonexistent "$bin" sync --directories-only --json | jq -e 'any(.items[]; .
 [[ ! -d repos/project ]]
 "$bin" sync
 grep first repos/project/note
+mkdir "$tmp/other"
+cp repos/project/note "$tmp/other/"
+git -C repos/project config core.worktree "$tmp/other"
+"$bin" repo status --json | jq -e '.items[0].status=="unsafe"'
+git -C repos/project config --unset core.worktree
 echo second > "$remote/note"
 commit
 before=$(git -C repos/project rev-parse HEAD)
