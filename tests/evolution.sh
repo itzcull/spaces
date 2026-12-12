@@ -12,13 +12,21 @@ cd "$tmp/study"
 "$bin" adopt
 "$bin" sync
 echo text > meetings/a.md
+echo text > 'meetings/a file.md'
 echo '[notes](meetings/a.md)' > README.md
 mapto() { jq --arg p "$1" '.layout.meetings=$p' space.json > next && mv next space.json; }
 mapto context/meetings
 "$bin" migration generate 'Move notes'
 "$bin" migration generate 'Move notes'
 [[ -f .spaces/migrations/001-move-notes.json && ! -e context && ! -f .spaces/migrations/002-move-notes.json ]]
-"$bin" migration plan | grep 'README.md'
+printf '%s\n' '[Angle](<meetings/a file.md>) [Encoded](%6Deetings/a%20file.md#intro)' '[Outside](https://example.org/meetings/a.md)' >> README.md
+"$bin" migration plan --json > preview
+jq -e '[.items[] | select(.referrer=="README.md")] |
+  length==3 and .[0].line==1 and .[1].line==2 and .[2].column>.[1].column and
+  .[1].target=="meetings/a file.md" and .[2].target==.[1].target' preview
+"$bin" plan > preview
+grep 'README.md:2:' preview
+if grep -q 'mkdir context/meetings' preview; then exit 1; fi
 if "$bin" sync; then exit 1; fi
 "$bin" migration apply
 [[ -f context/meetings/a.md ]]
@@ -48,3 +56,12 @@ grep edit notes/a.md
 "$bin" migration create 'Review'
 if "$bin" migration apply; then exit 1; fi
 [[ -s notes/a.md ]]
+"$bin" init "$tmp/parent"
+cd "$tmp/parent"
+"$bin" init spaces/child
+cp .spaces/snapshot.json original
+jq '.layout.spaces="practices"' space.json > next && mv next space.json
+if "$bin" migration generate 'Move children' 2>err; then exit 1; fi
+grep 'child space' err
+cmp original .spaces/snapshot.json
+[[ ! -d .spaces/migrations && -f spaces/child/space.json ]]

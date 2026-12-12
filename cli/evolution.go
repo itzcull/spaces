@@ -1,15 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 const versionsDir = ".spaces/migrations"
@@ -176,6 +179,19 @@ func (o options) generate(root string, m manifest) error {
 	if err := t.validate(previous); err != nil {
 		return err
 	}
+	if !t.Draft {
+		for _, op := range t.Operations {
+			info, err := checked(root, op.From)
+			if err != nil {
+				return err
+			}
+			if info != nil {
+				if _, err := fingerprint(filepath.Join(root, op.From)); err != nil {
+					return fmt.Errorf("cannot generate move for %s: %w; keep its original mapping and manage nested roots separately", op.Resource, err)
+				}
+			}
+		}
+	}
 	dir := filepath.Join(root, versionsDir)
 	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
 		return err
@@ -332,7 +348,19 @@ func (o options) history(root string, m manifest, s *state) error {
 }
 func (m manifest) draft() bool { return len(m.Versions) > 0 && m.Versions[len(m.Versions)-1].Draft }
 
-var markdownLink = regexp.MustCompile(`\]\(([^)# ]+)`)
+var markdownLink = regexp.MustCompile(`\]\([ \t]*(<[^>\r\n]+>|[^<)\s]+)`)
+
+func localLink(destination string) string {
+	destination = strings.TrimSuffix(strings.TrimPrefix(destination, "<"), ">")
+	if i := strings.IndexAny(destination, "?#"); i >= 0 {
+		destination = destination[:i]
+	}
+	path, err := url.PathUnescape(destination)
+	if err != nil || filepath.IsAbs(path) || strings.Contains(path, ":") {
+		return ""
+	}
+	return path
+}
 
 func (o options) references(root string, c *config, pending [][]move) error {
 	moved := func(path string) string {
@@ -372,13 +400,19 @@ func (o options) references(root string, c *config, pending [][]move) error {
 		if err != nil {
 			return err
 		}
-		for _, link := range markdownLink.FindAllStringSubmatch(string(b), -1) {
-			if strings.Contains(link[1], ":") || filepath.IsAbs(link[1]) {
-				continue
-			}
-			target := filepath.Join(filepath.Dir(rel), link[1])
-			if moved(target) != filepath.Join(filepath.Dir(moved(rel)), link[1]) {
-				o.emit(map[string]string{"referrer": rel, "target": target, "reason": "relative link changes"}, fmt.Sprintf("review reference %s -> %s", rel, target))
+		lineNumber := 0
+		for line := range bytes.SplitSeq(b, []byte("\n")) {
+			lineNumber++
+			for _, match := range markdownLink.FindAllSubmatchIndex(line, -1) {
+				link := localLink(string(line[match[2]:match[3]]))
+				if link == "" {
+					continue
+				}
+				target := filepath.Join(filepath.Dir(rel), link)
+				if moved(target) != filepath.Join(filepath.Dir(moved(rel)), link) {
+					column := utf8.RuneCount(line[:match[2]]) + 1
+					o.emit(map[string]any{"referrer": rel, "target": target, "line": lineNumber, "column": column, "reason": "relative link changes"}, fmt.Sprintf("review reference %s:%d:%d -> %s", rel, lineNumber, column, target))
+				}
 			}
 		}
 		return nil

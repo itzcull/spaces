@@ -23,7 +23,10 @@ func fingerprint(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(filepath.Base(path), "space.json") || strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
+	if strings.EqualFold(filepath.Base(path), "space.json") {
+		return "", fmt.Errorf("refusing to move child space: %s", filepath.Dir(path))
+	}
+	if strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
 		return "", fmt.Errorf("refusing Git content or invalid name: %q", path)
 	}
 	if info.Mode().IsRegular() {
@@ -87,6 +90,17 @@ func (m manifest) validateMoves(resources map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+func moveDestination(pending [][]move, path string) bool {
+	for _, steps := range pending {
+		for _, step := range steps {
+			if path == step.To {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (m move) applied(root string) (bool, error) {

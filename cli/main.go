@@ -433,10 +433,12 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			opt.emit(move, fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To))
 		}
 	}
-	if opt.command == "migration plan" {
-		if len(pending) > 0 && m.Config != nil {
-			return 0, opt.references(root, m.Config, pending)
+	if (opt.command == "migration plan" || opt.command == "plan" && !opt.preflight) && len(pending) > 0 && m.Config != nil {
+		if err := opt.references(root, m.Config, pending); err != nil {
+			return 0, err
 		}
+	}
+	if opt.command == "migration plan" {
 		return 0, nil
 	}
 	if len(pending) > 0 && (opt.preflight || opt.command == "sync" || opt.command == "repo sync") {
@@ -476,6 +478,9 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		}
 	}
 	for _, change := range changes {
+		if opt.command == "plan" && change.status == "missing" && moveDestination(pending, change.path) {
+			continue
+		}
 		change.report(root, m, opt)
 	}
 	if includeRepos && opt.command != "sync" && opt.command != "init" {
