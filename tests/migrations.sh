@@ -22,3 +22,13 @@ unlink "$root/old/link"
 mkdir -p "$root/new/notes"
 expect 2 plan "$root"
 rmdir "$root/new/notes" "$root/new"
+expect 0 migrate "$root"
+[[ ! -e $root/old && $(<"$root/new/notes/a") == keep ]]
+expect 0 migrate "$root"
+[[ ! -s $tmp/out ]]
+expect 0 check "$root"
+echo '{}' > "$root/space.json"
+expect 2 check "$root"
+cp "$tmp/valid" "$root/space.json"
+cp -R "$root" "$tmp/clone"
+expect 0 check "$tmp/clone"

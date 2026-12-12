@@ -7,7 +7,7 @@ import sys
 
 from resources import inspect_tree, synchronize
 from state import State
-from migrations import pending_versions
+from migrations import migrate, pending_versions
 
 
 def resolve(declaration):
@@ -40,7 +40,7 @@ def load(root, item):
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
-    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "adopt", "sync"])
+    parser.add_argument("command", choices=["list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate"])
     parser.add_argument("target", nargs="?", default=".")
     parser.add_argument("--template", action="append")
     args = parser.parse_args()
@@ -80,6 +80,11 @@ def main():
     if pending and args.command == "sync":
         raise ValueError("Pending moves require explicit migration")
     changes = inspect_tree(root, manifest, state)
+    if args.command == "migrate":
+        if any(status == "conflict" for status, _ in changes):
+            raise ValueError("Resolve resource conflicts before migration")
+        migrate(root, pending, state)
+        return 0
     if args.command in ("init", "sync"):
         synchronize(root, manifest, state, changes)
     for status, path in changes:

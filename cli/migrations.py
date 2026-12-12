@@ -1,4 +1,7 @@
+import ctypes
 import hashlib
+import os
+import sys
 import json
 from pathlib import Path
 
@@ -34,10 +37,42 @@ def validate_moves(manifest):
                 paths.append(path)
 
 
+def move_exclusively(source, target):
+    # POSIX rename replaces an existing destination. A preflight alone can race.
+    libc = ctypes.CDLL(None, use_errno=True)
+    paths = (os.fsencode(source), os.fsencode(target))
+    if sys.platform == "darwin":
+        result = libc.renamex_np(*paths, 4)  # RENAME_EXCL
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        result = libc.renameat2(-100, paths[0], -100, paths[1], 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise ValueError("Exclusive rename unavailable on this system")
+    if result:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(target))
+
+
+def migrate(root, pending, state):
+    for _, moves in pending:
+        before = [fingerprint(checked(root, move["from"])) for move in moves]
+        entry = {"moves": moves, "before": before, "incomplete": True}
+        state.data["history"].append(entry)
+        state.save()
+        for move in moves:
+            source = checked(root, move["from"])
+            target = checked(root, move["to"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            move_exclusively(source, target)
+        entry["incomplete"] = False
+        state.save()
+
+
 def pending_versions(root, manifest, state):
     validate_moves(manifest)
     versions = manifest["migrations"]
     history = state.data.get("history", [])
+    if history and history[-1].get("incomplete"):
+        raise ValueError("Interrupted migration; run rollback")
     if versions[:len(history)] != [entry["moves"] for entry in history]:
         raise ValueError("Applied migrations changed; restore the original declaration")
     pending = []
