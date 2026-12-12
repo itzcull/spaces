@@ -12,6 +12,7 @@ cd "$tmp/study"
 "$bin" adopt
 "$bin" sync
 echo text > meetings/a.md
+printf '%s\n' '[mixed](MEETINGS/Board(East).md)' '[escaped](meetings/Board\(East\).md)' > cases.md
 echo text > 'meetings/a file.md'
 echo '[notes](meetings/a.md)' > README.md
 mapto() { jq --arg p "$1" '.layout.meetings=$p' space.json > next && mv next space.json; }
@@ -24,6 +25,7 @@ printf '%s\n' '[minutes][report]' '[report]: <meetings/a file.md> "Report"' '[no
   "\`[sample](meetings/a.md)\` [actual](meetings/a.md)" '```markdown' '[example](meetings/a.md)' '```' \
   '~~~' '[example]: meetings/a.md' '~~~' > links.md
 "$bin" migration plan --json > preview
+jq -e '[.items[]|select(.referrer=="cases.md")|.target] == ["MEETINGS/Board(East).md","meetings/Board(East).md"]' preview
 jq -e '[.items[]|select(.referrer=="links.md")|[.line,.target]] ==
   [[2,"meetings/a file.md"],[3,"meetings/a.md"],[4,"meetings/a.md"]]' preview
 jq -e '[.items[] | select(.referrer=="README.md")] |
@@ -36,6 +38,8 @@ if "$bin" sync; then exit 1; fi
 "$bin" migration apply
 [[ -f context/meetings/a.md ]]
 "$bin" migration show 1 --json | jq -e '.items[0].status=="applied"'
+mapto meetings
+if "$bin" migration generate 'Revisit'; then exit 1; fi
 mapto meetings/archive
 if "$bin" migration generate 'Reuse ancestor'; then exit 1; fi
 mapto context/meetings

@@ -88,6 +88,18 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 	if err != nil {
 		return nil, fail(invalidDecision, "invalid decision filename: %w", err)
 	}
+	prior, err := baseline(root)
+	if err != nil {
+		return nil, err
+	}
+	previous := filename
+	if prior != nil {
+		previous = prior.Conventions.Decisions.Filename
+	}
+	oldPattern, err := decisionPattern(previous)
+	if err != nil {
+		return nil, err
+	}
 	records := map[int]decision{}
 	info, err := checked(root, dir)
 	if err != nil || info == nil {
@@ -102,6 +114,9 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 			continue
 		}
 		p := filepath.Join(dir, item.Name())
+		if prior != nil && prior.Conventions.Decisions.Template != c.Conventions.Decisions.Template && pathKey("./"+p) == pathKey(prior.Conventions.Decisions.Template) {
+			return nil, fail(invalidDecision, "move retired template %s outside the decision directory", p)
+		}
 		if pathKey("./"+p) == pathKey(c.Conventions.Decisions.Template) {
 			continue
 		}
@@ -122,12 +137,21 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 		d := decision{Path: p, Text: text, mode: info.Mode().Perm()}
 		if fields != nil {
 			d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement = fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]
-			if match != nil && match[1] != d.ID && d.substitutions().Replace(filename) != item.Name() && !strings.HasPrefix(item.Name(), d.Date+"-"+d.ID+"-") {
+			if match != nil && match[1] != d.ID && d.substitutions().Replace(filename) != item.Name() && d.substitutions().Replace(previous) != item.Name() && !strings.HasPrefix(item.Name(), d.Date+"-"+d.ID+"-") {
 				return nil, fail(invalidDecision, "decision %s disagrees with filename: %s", d.ID, p)
 			}
 		} else {
 			if strings.HasPrefix(text, "---\nDecision:") || strings.HasPrefix(text, "---\r\nDecision:") {
 				return nil, fail(invalidDecision, "invalid decision metadata: %s", p)
+			}
+			if previous != filename {
+				old := oldPattern.FindStringSubmatch(item.Name())
+				if old == nil {
+					old = numberedMarkdown.FindStringSubmatch(item.Name())
+				}
+				if old != nil && old[1] != "000" && (match == nil || old[1] != match[1]) {
+					return nil, fail(invalidDecision, "filename change would hide or renumber decision %s at %s; restore the prior convention or add a decision header", old[1], p)
+				}
 			}
 			if match == nil {
 				continue

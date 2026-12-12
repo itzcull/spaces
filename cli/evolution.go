@@ -153,6 +153,11 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if prior == nil {
 		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
 	}
+	if prior.Conventions.Decisions != m.Config.Conventions.Decisions {
+		if _, err := m.Config.decisions(root); err != nil {
+			return err
+		}
+	}
 	t := transition{Version: len(m.Versions) + 1, Name: o.args[0], Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.command == "migration create"}
 	if slug(t.Name) == "" {
 		return fmt.Errorf("provide a migration name")
@@ -225,6 +230,9 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 	endpoints := map[string]endpoint{}
 	for _, t := range m.Versions {
 		for _, op := range t.Operations {
+			if _, seen := endpoints[pathKey(op.To)]; seen {
+				return nil, &endpointConflict{op, fmt.Errorf("destination repeats an earlier migration path; choose a new path")}
+			}
 			if _, ok := current[op.Resource]; !ok {
 				current[op.Resource] = op.From
 			}
@@ -380,7 +388,7 @@ func (o options) history(root string, m manifest, s *state) error {
 }
 func (m manifest) draft() bool { return len(m.Versions) > 0 && m.Versions[len(m.Versions)-1].Draft }
 
-var markdownLink = regexp.MustCompile(`(?:\]\(|^ {0,3}\[[^\]\r\n]+\]:)[ \t]*(<[^>\r\n]+>|[^<)\s]+)`)
+var markdownLink = regexp.MustCompile(`(?:\]\(|^ {0,3}\[[^\]\r\n]+\]:)[ \t]*(<[^>\r\n]+>|(?:\\[()]|[^<()\\\s]|\([^()\s]*\))+)`)
 
 var codeFence = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 var backticks = regexp.MustCompile("`+")
@@ -422,6 +430,7 @@ func localLink(destination string) string {
 	if i := strings.IndexAny(destination, "?#"); i >= 0 {
 		destination = destination[:i]
 	}
+	destination = strings.NewReplacer(`\(`, "(", `\)`, ")").Replace(destination)
 	path, err := url.PathUnescape(destination)
 	if err != nil || filepath.IsAbs(path) || strings.Contains(path, ":") {
 		return ""
@@ -433,8 +442,9 @@ func (o options) references(root string, c *config, pending [][]move) error {
 	moved := func(path string) string {
 		for _, steps := range pending {
 			for _, step := range steps {
-				if containsPath(step.From, path) {
-					path = step.To + strings.TrimPrefix(path, step.From)
+				if containsPath(pathKey(step.From), pathKey(path)) {
+					parts := strings.Split(path, "/")
+					path = filepath.Join(append([]string{step.To}, parts[strings.Count(step.From, "/")+1:]...)...)
 				}
 			}
 		}

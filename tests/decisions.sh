@@ -7,6 +7,19 @@ export XDG_STATE_HOME="$tmp/state"
 unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
 bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
+"$bin" init "$tmp/legacy"
+cd "$tmp/legacy"
+jq '.conventions.decisions.filename="rack-{number}-{slug}.md"' .spaces/snapshot.json > next && mv next .spaces/snapshot.json
+touch decisions/rack-042-coat-007.md
+if "$bin" decision create Reuse; then exit 1; fi
+jq '.conventions.decisions.filename="rack-{slug}-{number}.md"' space.json > next && mv next space.json
+if "$bin" decision create Reinterpret; then exit 1; fi
+rm decisions/rack-042-coat-007.md
+"$bin" init "$tmp/header"
+cd "$tmp/header"
+"$bin" decision create "Sew trim 007"
+jq '.conventions.decisions.filename="{slug}-{number}.md"' space.json > next && mv next space.json
+"$bin" decision show 001 --json | jq -e '.data.id=="001"'
 mkdir "$tmp/study"
 cd "$tmp/study"
 "$bin" adopt
