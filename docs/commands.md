@@ -50,7 +50,9 @@ in Git. A status of clean describes local knowledge only. In an offline plan,
 `fetch` means sync may find new commits and advance the checkout.
 `fast-forward` means local Git records already show new commits. If an
 ignored file blocks an update, the plan reports `blocked` and `conflictPath`.
-Preserve that file outside the checkout before you retry. Sync never
+Preserve that file outside the checkout before you retry. If the incoming
+revision adds a root `space.json`, manage that checkout as a separate
+space instead. Sync never
 switches a feature branch, rebases, stashes or resets a checkout. Inspect
 skips and resolve wrong remotes manually. Review Git skill pins before
 sync. An offline plan cannot preview bytes it has not fetched.

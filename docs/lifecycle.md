@@ -26,7 +26,11 @@ Migration generation refuses to discard rules needed to identify a record.
 
 ## Change a v1 layout
 
-Back up the checkout and stop concurrent writers. For example, change
+Stop concurrent writers. Back up the checkout and its matching private
+state together. To distinguish drift from a move, try `spaces init ./trial`
+in a temporary directory. Enter trial and remove the empty scratch
+directory with `rmdir scratch`. Run `spaces plan`. It shows a missing
+directory. Run `spaces sync` to restore it. Now change a mapping. For example, change
 layout.meetings from meetings to context/meetings. Keep the key stable.
 Do not move the folder yourself.
 
@@ -119,3 +123,38 @@ space.json. Append a version rather than editing history. For example:
 
 Use `spaces plan`, then `spaces migrate` after approval. The same recovery
 rules apply. Never move managed files, linked paths or nested Git content.
+
+### Practice a legacy upgrade in Bash
+
+Use the candidate binary on your PATH. This example creates a temporary
+checkout with no previous journal. It saves the original files and the new
+state. After a later edit, rollback must refuse with exit 2.
+
+```bash
+(
+  set -eu
+  umask 077
+  lab=$(mktemp -d)
+  cd "$lab"
+  export XDG_STATE_HOME="$lab/state"
+  unset SPACES_REGISTRY
+  mkdir -p trial/notes backup
+  printf 'original\n' > trial/notes/minutes
+  printf '%s\n' '{"templates":[],"migrations":[[{"from":"notes","to":"archive"}]]}' > trial/space.json
+  cp -R trial backup/
+  spaces plan ./trial
+  spaces migrate ./trial
+  spaces check ./trial
+  cp -R state backup/
+  printf 'later edit\n' >> trial/archive/minutes
+  if spaces rollback ./trial; then exit 1; else test "$?" = 2; fi
+  grep 'later edit' trial/archive/minutes
+  cmp backup/trial/notes/minutes <(head -n 1 trial/archive/minutes)
+  printf 'Practice files and backups: %s\n' "$lab"
+)
+```
+
+Review the two versions of the note. Remove only the printed practice
+directory when finished. On a real checkout, save the matching private
+state **before** a change. A copied directory does not inherit the original
+checkout identity. Do not transplant its journal.
