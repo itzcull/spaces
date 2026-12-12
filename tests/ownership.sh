@@ -20,3 +20,33 @@ expect 2 sync "$root"
 mv "$root" "$tmp/replacement"
 mv "$tmp/previous" "$root"
 expect 0 rollback "$root"
+
+for kind in file directory; do
+  repo="$tmp/$kind"
+  mkdir -p "$repo/.git" "$repo/repos/project"
+  child="$repo/repos/project"
+  echo keep > "$child/notes"
+  if [[ $kind == file ]]; then
+    echo 'gitdir: elsewhere' > "$child/.git"
+  else
+    mkdir "$child/.git"
+  fi
+  echo '{"directories":["first"],"files":{"repos/project/guide":"a"}}' > "$repo/space.json"
+  expect 2 sync "$repo"
+  [[ ! -e $repo/first && ! -e $child/guide ]]
+  echo '{"migrations":[[{"from":"repos/project/notes","to":"notes"}]]}' > "$repo/space.json"
+  expect 2 migrate "$repo"
+  [[ -f $child/notes && ! -e $repo/notes ]]
+  echo keep > "$repo/source"
+  echo '{"migrations":[[{"from":"source","to":"repos/project/new"}]]}' > "$repo/space.json"
+  expect 2 migrate "$repo"
+  [[ -f $repo/source && ! -e $child/new ]]
+done
+
+mkdir -p "$tmp/undo/nested"
+echo keep > "$tmp/undo/nested/old"
+echo '{"migrations":[[{"from":"nested/old","to":"new"}]]}' > "$tmp/undo/space.json"
+expect 0 migrate "$tmp/undo"
+mkdir "$tmp/undo/nested/.git"
+expect 2 rollback "$tmp/undo"
+[[ -f $tmp/undo/new ]]

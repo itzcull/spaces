@@ -1,3 +1,5 @@
+import os
+
 from state import digest, replace
 
 
@@ -7,6 +9,8 @@ def checked(root, relative):
         path /= part
         if path.is_symlink():
             raise ValueError(f"Refusing linked path: {path}")
+        if path.is_dir() and os.path.lexists(path / ".git"):
+            raise ValueError(f"Refusing child repository: {path}")
         if path != root / relative and path.exists() and not path.is_dir():
             raise ValueError(f"Expected a directory: {path}")
     return path
