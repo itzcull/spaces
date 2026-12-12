@@ -37,6 +37,9 @@ func (m manifest) validate() error {
 			}
 		}
 	}
+	if len(m.Versions) > 0 {
+		return nil
+	}
 	return m.validateMoves(paths)
 }
 
@@ -60,6 +63,9 @@ func checked(root, relative string) (os.FileInfo, error) {
 			return nil, fmt.Errorf("refusing linked path: %s", path)
 		}
 		if info.IsDir() {
+			if _, err := os.Lstat(filepath.Join(path, "space.json")); !os.IsNotExist(err) {
+				return nil, fmt.Errorf("refusing child space: %s", path)
+			}
 			if _, err := os.Lstat(filepath.Join(path, ".git")); !os.IsNotExist(err) {
 				return nil, fmt.Errorf("refusing child repository or inaccessible path: %s", path)
 			}

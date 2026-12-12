@@ -15,6 +15,8 @@ type registration struct {
 }
 
 type manifest struct {
+	Versions      []transition      `json:"-"`
+	Fresh         bool              `json:"-"`
 	PendingSkills []change          `json:"-"`
 	Config        *config           `json:"-"`
 	Source        string            `json:"-"`
@@ -24,8 +26,9 @@ type manifest struct {
 }
 
 type move struct {
-	From string `json:"from"`
-	To   string `json:"to"`
+	Definition string `json:"definition,omitempty"`
+	From       string `json:"from"`
+	To         string `json:"to"`
 }
 
 // A registered root can be missing before the first sync.

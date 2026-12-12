@@ -1,0 +1,364 @@
+package main
+
+import (
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+const versionsDir = ".spaces/migrations"
+
+type operation struct {
+	Type     string `json:"type"`
+	Resource string `json:"resource"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+}
+type transition struct {
+	Version    int               `json:"version"`
+	Name       string            `json:"name"`
+	Before     map[string]string `json:"before"`
+	After      map[string]string `json:"after"`
+	Operations []operation       `json:"operations"`
+	Draft      bool              `json:"draft,omitempty"`
+}
+
+func (t transition) filename() string { return fmt.Sprintf("%03d-%s.json", t.Version, slug(t.Name)) }
+
+func (t transition) validate(previous map[string]string) error {
+	if slug(t.Name) == "" || t.Version < 1 {
+		return fmt.Errorf("invalid migration name or number")
+	}
+	for _, layout := range []map[string]string{t.Before, t.After} {
+		m, err := resolveConfig(pretty(map[string]any{"name": "migration", "version": 1, "layout": layout}))
+		if err != nil || len(m.Config.Layout) != len(layout) {
+			return fmt.Errorf("invalid migration layout v%d", t.Version)
+		}
+	}
+	for key, path := range previous {
+		if from, ok := t.Before[key]; ok && from != path {
+			return fmt.Errorf("broken transition at %s", key)
+		}
+	}
+	if t.Draft {
+		return nil
+	}
+	if len(t.Operations) == 0 {
+		return fmt.Errorf("no operations in v%d", t.Version)
+	}
+	seen := map[string]bool{}
+	for _, op := range t.Operations {
+		if op.Type != "move" || seen[op.Resource] || t.Before[op.Resource] != op.From || t.After[op.Resource] != op.To || op.From == "" || op.To == "" || op.From == op.To {
+			return fmt.Errorf("invalid move for %s in v%d", op.Resource, t.Version)
+		}
+		seen[op.Resource] = true
+		for _, old := range t.Before {
+			a, b := pathKey(old), pathKey(op.To)
+			if containsPath(a, b) || containsPath(b, a) {
+				return fmt.Errorf("overlapping move: %s and %s", old, op.To)
+			}
+		}
+		for _, target := range t.After {
+			a, b := pathKey(target), pathKey(op.From)
+			if containsPath(a, b) || containsPath(b, a) {
+				return fmt.Errorf("overlapping move: %s and %s", op.From, target)
+			}
+		}
+	}
+	for key, from := range t.Before {
+		if to := t.After[key]; to != "" && to != from && !seen[key] {
+			return fmt.Errorf("missing move for %s", key)
+		}
+	}
+	return nil
+}
+
+func (m *manifest) loadTransitions(root string) error {
+	info, err := checked(root, versionsDir)
+	if err != nil || info == nil {
+		return err
+	}
+	files, err := os.ReadDir(filepath.Join(root, versionsDir))
+	if err != nil {
+		return err
+	}
+	var versions []transition
+	for _, file := range files {
+		if !strings.HasSuffix(file.Name(), ".json") {
+			continue
+		}
+		if !file.Type().IsRegular() {
+			return fmt.Errorf("unsafe migration: %s", file.Name())
+		}
+		b, err := os.ReadFile(filepath.Join(root, versionsDir, file.Name()))
+		if err != nil {
+			return err
+		}
+		var t transition
+		if err := decode(b, &t); err != nil {
+			return fmt.Errorf("%s: %w", file.Name(), err)
+		}
+		if t.filename() != file.Name() {
+			return fmt.Errorf("incorrect migration filename %s", file.Name())
+		}
+		versions = append(versions, t)
+	}
+	slices.SortFunc(versions, func(a, b transition) int { return a.Version - b.Version })
+	var previous map[string]string
+	for i, t := range versions {
+		if t.Version != i+1 || t.Draft && i != len(versions)-1 {
+			return fmt.Errorf("missing, duplicate or unfinished migration v%d", i+1)
+		}
+		if err := t.validate(previous); err != nil {
+			return err
+		}
+		var moves []move
+		for _, op := range t.Operations {
+			moves = append(moves, move{From: op.From, To: op.To, Definition: digest(pretty(t))})
+		}
+		m.Migrations = append(m.Migrations, moves)
+		m.Versions = append(m.Versions, t)
+		previous = t.After
+	}
+	return nil
+}
+
+func (o options) generate(root string, m manifest) error {
+	prior, err := baseline(root)
+	if err != nil {
+		return err
+	}
+	if prior == nil {
+		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
+	}
+	t := transition{Version: len(m.Versions) + 1, Name: o.args[0], Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.command == "migration create"}
+	if slug(t.Name) == "" {
+		return fmt.Errorf("provide a migration name")
+	}
+	var previous map[string]string
+	if len(m.Versions) > 0 {
+		previous = m.Versions[len(m.Versions)-1].After
+	}
+	var removed, added bool
+	for _, d := range changesBetween(prior, m.Config) {
+		switch d.Kind {
+		case "relocate":
+			t.Operations = append(t.Operations, operation{"move", d.Key, d.Before, d.After})
+		case "add":
+			added = true
+		case "unmanage":
+			removed = true
+		}
+	}
+	if !t.Draft {
+		if removed && added {
+			return fmt.Errorf("ambiguous identity change; retain the logical key or review manually")
+		}
+		if len(t.Operations) == 0 {
+			return nil
+		}
+	}
+	if err := t.validate(previous); err != nil {
+		return err
+	}
+	dir := filepath.Join(root, versionsDir)
+	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, t.filename())
+	if err := createFile(path, pretty(t)); err != nil {
+		return err
+	}
+	if !t.Draft {
+		if err := replace(filepath.Join(root, snapshotPath), pretty(m.Config), 0644); err != nil {
+			return fmt.Errorf("snapshot not updated; review %s: %w", path, err)
+		}
+	}
+	o.data(path)
+	return nil
+}
+
+// Match the entire layout at one version boundary. A later move can consume an earlier destination.
+func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]move, error) {
+	current := map[string]string{}
+	type endpoint struct{ resource, path string }
+	endpoints := map[string]endpoint{}
+	for _, t := range m.Versions {
+		for _, op := range t.Operations {
+			if _, ok := current[op.Resource]; !ok {
+				current[op.Resource] = op.From
+			}
+			for _, p := range []string{op.From, op.To} {
+				if other, ok := endpoints[pathKey(p)]; ok && (other.resource != op.Resource || other.path != p) {
+					return nil, fmt.Errorf("ambiguous ownership of %s", p)
+				}
+				endpoints[pathKey(p)] = endpoint{op.Resource, p}
+			}
+		}
+	}
+	observed := map[string]string{}
+	for _, e := range endpoints {
+		path, key := e.path, e.resource
+		info, err := checked(root, path)
+		if err != nil {
+			return nil, err
+		}
+		if info == nil {
+			continue
+		}
+		if !info.IsDir() || observed[key] != "" {
+			return nil, fmt.Errorf("conflicting migration endpoint: %s", path)
+		}
+		observed[key] = path
+	}
+	match := -1
+	for i := 0; i <= len(m.Versions); i++ {
+		if i >= len(s.History) && maps.Equal(current, observed) {
+			if match != -1 {
+				return nil, fmt.Errorf("ambiguous migration state; inspect history")
+			}
+			match = i
+		}
+		if i == len(m.Versions) {
+			break
+		}
+		for _, op := range m.Versions[i].Operations {
+			if current[op.Resource] != op.From {
+				return nil, fmt.Errorf("discontinuous history for %s", op.Resource)
+			}
+			current[op.Resource] = op.To
+		}
+	}
+	if fresh && len(observed) == 0 && len(s.History) == 0 && s.Files == nil {
+		match = len(m.Versions)
+	}
+	if match < 0 {
+		return nil, fmt.Errorf("incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
+	}
+	for i := len(s.History); i < match; i++ {
+		s.History = append(s.History, entry{Moves: m.Migrations[i]})
+	}
+	for _, t := range m.Versions[match:] {
+		for _, op := range t.Operations {
+			if _, err := fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return m.Migrations[match:], nil
+}
+
+func (o options) history(root string, m manifest, s *state) error {
+	selected := 0
+	if o.command == "migration show" {
+		selected, _ = strconv.Atoi(o.args[0])
+		if selected < 1 || selected > len(m.Migrations) {
+			return fmt.Errorf("unknown migration %s", o.args[0])
+		}
+	}
+	if err := s.verifyHistory(m); err != nil {
+		return err
+	}
+	interrupted := len(s.History) > 0 && s.History[len(s.History)-1].Incomplete
+	if !interrupted && !m.draft() {
+		if _, err := s.pendingVersions(root, m); err != nil {
+			return err
+		}
+	}
+	for i, moves := range m.Migrations {
+		if selected != 0 && selected != i+1 {
+			continue
+		}
+		status := "pending"
+		undo := false
+		if i < len(s.History) {
+			h := s.History[i]
+			status = "external"
+			if len(h.Before) > 0 {
+				status = "applied"
+				undo = i == len(s.History)-1
+			}
+			if h.Incomplete {
+				status = "interrupted"
+			}
+		}
+		name := "legacy"
+		var details any = moves
+		if i < len(m.Versions) {
+			t := m.Versions[i]
+			details = t
+			name = t.Name
+			if t.Draft {
+				status = "draft"
+			}
+		}
+		item := map[string]any{"version": i + 1, "name": name, "status": status, "rollback": undo}
+		line := fmt.Sprintf("%03d %s %s rollback=%t", i+1, name, status, undo)
+		if selected != 0 {
+			item["transition"] = details
+			line += "\n" + string(pretty(details))
+		}
+		o.emit(item, line)
+	}
+	return nil
+}
+func (m manifest) draft() bool { return len(m.Versions) > 0 && m.Versions[len(m.Versions)-1].Draft }
+
+var markdownLink = regexp.MustCompile(`\]\(([^)# ]+)`)
+
+func (o options) references(root string, c *config, pending [][]move) error {
+	moved := func(path string) string {
+		for _, steps := range pending {
+			for _, step := range steps {
+				if containsPath(step.From, path) {
+					path = step.To + strings.TrimPrefix(path, step.From)
+				}
+			}
+		}
+		return path
+	}
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if !safePath(rel) || rel == c.Layout["repos"] || rel == c.Layout["spaces"] || rel == ".agents" {
+				return filepath.SkipDir
+			}
+			if _, err := checked(root, rel); err != nil {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || filepath.Ext(path) != ".md" {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, link := range markdownLink.FindAllStringSubmatch(string(b), -1) {
+			if strings.Contains(link[1], ":") || filepath.IsAbs(link[1]) {
+				continue
+			}
+			target := filepath.Join(filepath.Dir(rel), link[1])
+			if moved(target) != filepath.Join(filepath.Dir(moved(rel)), link[1]) {
+				o.emit(map[string]string{"referrer": rel, "target": target, "reason": "relative link changes"}, fmt.Sprintf("review reference %s -> %s", rel, target))
+			}
+		}
+		return nil
+	})
+}

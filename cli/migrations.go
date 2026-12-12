@@ -23,7 +23,7 @@ func fingerprint(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
+	if strings.EqualFold(filepath.Base(path), "space.json") || strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
 		return "", fmt.Errorf("refusing Git content or invalid name: %q", path)
 	}
 	if info.Mode().IsRegular() {
@@ -136,6 +136,9 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 	}
 	if len(s.History) > 0 && s.History[len(s.History)-1].Incomplete {
 		return nil, errors.New("interrupted migration; run rollback")
+	}
+	if len(m.Versions) > 0 {
+		return s.pendingTransitions(root, m, m.Fresh)
 	}
 	pending := false
 	for i, moves := range m.Migrations {

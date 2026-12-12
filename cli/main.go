@@ -13,6 +13,13 @@ import (
 )
 
 var commands = map[string]string{
+	"migration create":   "NAME Scaffold a manual transition",
+	"migration generate": "NAME Write a reviewable layout transition",
+	"migration list":     "List versions and local recovery status",
+	"migration show":     "VERSION Inspect a single version",
+	"migration plan":     "Check pending moves and references without writing",
+	"migration apply":    "Apply reviewed versions",
+	"migration rollback": "Reverse the latest eligible local version",
 	"decision create":    "TITLE Create a numbered proposal",
 	"decision list":      "List decisions in numeric order",
 	"decision show":      "ID Read a record with history links",
@@ -49,6 +56,7 @@ type result struct {
 	Items  []any  `json:"items"`
 }
 type options struct {
+	fresh                       bool
 	with                        string
 	branch                      string
 	command, target, configPath string
@@ -105,6 +113,7 @@ func (o *options) run(args []string) (int, error) {
 	flags.StringVar(&o.ref, "ref", "", "Git revision for skill add")
 	flags.StringVar(&o.branch, "branch", "", "Default branch for repo add")
 	flags.StringVar(&o.with, "with", "", "Replacement ID for decision supersede")
+	flags.BoolVar(&o.fresh, "fresh", false, "Provision a new sync target without historical content")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -148,6 +157,14 @@ func (o *options) run(args []string) (int, error) {
 	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
 		return 0, errors.New("invalid option for " + o.command)
 	}
+	if o.fresh && (o.command != "sync" || o.directoriesOnly) {
+		return 0, errors.New("--fresh requires full sync")
+	}
+	if o.command == "migration apply" {
+		o.command = "migrate"
+	} else if o.command == "migration rollback" {
+		o.command = "rollback"
+	}
 	if o.with != "" && o.command != "decision supersede" {
 		return 0, errors.New("--with requires decision supersede")
 	}
@@ -158,7 +175,7 @@ func (o *options) run(args []string) (int, error) {
 		return 0, errors.New("--ref requires skill add")
 	}
 	switch o.command {
-	case "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
+	case "migration create", "migration generate", "migration show", "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
 		if len(rest) != 1 {
 			return 0, fmt.Errorf("expected one argument for %s", o.command)
 		}
@@ -230,7 +247,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, nil
 	}
 	switch opt.command {
-	case "init", "sync", "migrate", "rollback", "decision create", "decision supersede", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
+	case "migration create", "migration generate", "init", "sync", "migrate", "rollback", "decision create", "decision supersede", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
 		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return 0, err
@@ -259,6 +276,35 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, opt.skillEdit(root, m)
 	}
 	if m.Config != nil {
+		if err := m.loadTransitions(root); err != nil {
+			return 0, err
+		}
+		m.Fresh = opt.fresh
+	}
+	if opt.command == "migration list" || opt.command == "migration show" {
+		s, err := loadState(root)
+		if err != nil {
+			return 0, err
+		}
+		return 0, opt.history(root, m, s)
+	}
+	if m.draft() {
+		return 0, errors.New("unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
+	}
+	if opt.command == "migration create" || opt.command == "migration generate" {
+		if m.Config == nil {
+			return 0, errors.New("generation requires version 1")
+		}
+		s, err := loadState(root)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.verifyHistory(m); err != nil {
+			return 0, err
+		}
+		return 0, opt.generate(root, m)
+	}
+	if m.Config != nil {
 		moves, err := opt.compare(root, m.Config)
 		if err != nil || opt.command == "config diff" {
 			return 0, err
@@ -278,6 +324,19 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if m.Config == nil {
 			return 0, errors.New("decisions require version 1")
 		}
+		if opt.command == "decision create" || opt.command == "decision supersede" {
+			s, e := loadState(root)
+			if e != nil {
+				return 0, e
+			}
+			pending, e := s.pendingVersions(root, m)
+			if e != nil {
+				return 0, e
+			}
+			if len(pending) > 0 {
+				return 0, errors.New("pending migration")
+			}
+		}
 		return 0, opt.decision(root, m.Config)
 	}
 	return opt.apply(root, m)
@@ -289,7 +348,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		return 0, err
 	}
 	skillsOnly := opt.command == "skill sync"
-	if m.Config != nil && opt.command != "rollback" && opt.command != "migrate" && opt.command != "repo sync" {
+	if m.Config != nil && opt.command != "rollback" && opt.command != "migrate" && opt.command != "repo sync" && opt.command != "migration plan" {
 		if err := opt.prepareSkills(root, &m, state); err != nil {
 			return 0, err
 		}
@@ -312,6 +371,12 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		for _, move := range moves {
 			opt.emit(move, fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To))
 		}
+	}
+	if opt.command == "migration plan" {
+		if len(pending) > 0 && m.Config != nil {
+			return 0, opt.references(root, m.Config, pending)
+		}
+		return 0, nil
 	}
 	if len(pending) > 0 && (opt.command == "sync" || opt.command == "repo sync") {
 		return 0, errors.New("pending moves require explicit migration")
