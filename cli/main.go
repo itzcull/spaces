@@ -24,6 +24,7 @@ var commands = map[string]string{
 	"rollback":        "Undo the latest eligible local migration",
 	"config show":     "Print effective configuration",
 	"config validate": "Validate configuration without writing",
+	"config diff":     "Compare desired intent with the saved snapshot",
 }
 
 type result struct {
@@ -197,6 +198,22 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}
+	}
+	if m.Config != nil {
+		moves, err := opt.compare(root, m.Config)
+		if err != nil || opt.command == "config diff" {
+			return 0, err
+		}
+		if moves {
+			switch opt.command {
+			case "sync", "migrate":
+				return 0, errors.New("layout changed; generate and review a migration first")
+			case "check":
+				return 1, nil
+			}
+		}
+	} else if opt.command == "config diff" {
+		return 0, errors.New("config diff requires version 1")
 	}
 	return opt.apply(root, m)
 }

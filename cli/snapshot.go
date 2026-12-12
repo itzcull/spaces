@@ -1,0 +1,148 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+const snapshotPath = ".spaces/snapshot.json"
+
+func pretty(v any) []byte {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	return append(b, '\n')
+}
+
+func (o options) initialDeclaration(root string) ([]byte, error) {
+	if o.configPath != "" {
+		if len(o.templates) > 0 {
+			return nil, fmt.Errorf("choose --config or --template")
+		}
+		info, e := os.Lstat(o.configPath)
+		if e != nil || !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("expected regular input: %s", o.configPath)
+		}
+		return os.ReadFile(o.configPath)
+	}
+	if len(o.templates) > 0 {
+		return pretty(map[string][]string{"templates": o.templates}), nil
+	}
+	layout := map[string]string{}
+	if o.command == "adopt" {
+		for _, key := range []string{"decisions", "meetings", "scratch", "repos", "spaces"} {
+			for _, base := range []string{"", "knowledge", "context"} {
+				path := filepath.Join(base, key)
+				info, err := checked(root, path)
+				if err != nil {
+					return nil, err
+				}
+				if info == nil {
+					continue
+				}
+				if !info.IsDir() || layout[key] != "" {
+					return nil, fmt.Errorf("ambiguous %s: %s, %s; supply a reviewed --config", key, layout[key], path)
+				}
+				layout[key] = path
+				o.emit(map[string]string{"resource": key, "path": path}, key+" -> "+path)
+			}
+		}
+	}
+	return pretty(map[string]any{"version": 1, "name": filepath.Base(root), "layout": layout}), nil
+}
+
+func saveBaseline(root string, c *config) error {
+	path := filepath.Join(root, snapshotPath)
+	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+		return err
+	}
+	return createFile(path, pretty(c))
+}
+
+func baseline(root string) (*config, error) {
+	info, err := checked(root, snapshotPath)
+	if err != nil {
+		return nil, err
+	}
+	if info == nil {
+		return nil, nil
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("invalid snapshot")
+	}
+	data, err := os.ReadFile(filepath.Join(root, snapshotPath))
+	if err != nil {
+		return nil, err
+	}
+	m, err := resolveConfig(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", snapshotPath, err)
+	}
+	return m.Config, nil
+}
+
+type difference struct {
+	Key    string `json:"key"`
+	Kind   string `json:"kind"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+func changesBetween(a, b *config) []difference {
+	var changes []difference
+	keys := append(sortedKeys(a.Layout), sortedKeys(b.Layout)...)
+	slices.Sort(keys)
+	for _, k := range slices.Compact(keys) {
+		from, to := a.Layout[k], b.Layout[k]
+		if from == to {
+			continue
+		}
+		kind := "relocate"
+		if from == "" {
+			kind = "add"
+		} else if to == "" {
+			kind = "unmanage"
+		}
+		changes = append(changes, difference{k, kind, from, to})
+	}
+	left, right := *a, *b
+	left.Layout = nil
+	right.Layout = nil
+	var old, new map[string]json.RawMessage
+	json.Unmarshal(pretty(left), &old)
+	json.Unmarshal(pretty(right), &new)
+	for _, k := range []string{"name", "description", "conventions", "skills", "repos", "spaces"} {
+		if string(old[k]) != string(new[k]) {
+			changes = append(changes, difference{k, "update", string(old[k]), string(new[k])})
+		}
+	}
+	return changes
+}
+
+func (o options) compare(root string, c *config) (bool, error) {
+	previous, err := baseline(root)
+	if err != nil {
+		return false, err
+	}
+	if previous == nil {
+		if o.command == "config diff" {
+			return false, fmt.Errorf("missing %s; restore it or establish a reviewed baseline", snapshotPath)
+		}
+		return false, nil
+	}
+	moves := false
+	for _, change := range changesBetween(previous, c) {
+		if change.Kind == "relocate" {
+			moves = true
+		} else if o.command != "config diff" {
+			continue
+		}
+		o.emit(change, strings.Join([]string{change.Kind, change.Key, change.Before, "->", change.After}, " "))
+	}
+	return moves, nil
+}

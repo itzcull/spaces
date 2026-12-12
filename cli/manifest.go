@@ -1,7 +1,7 @@
 package main
 
 import (
-	"encoding/json"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -115,10 +115,10 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if item.Manifest != nil {
 			return manifest{}, errors.New("space already declared by host")
 		}
-		if len(opt.templates) == 0 {
-			opt.templates = []string{"base"}
+		if info != nil {
+			return manifest{}, fmt.Errorf("declaration already exists: %s", local)
 		}
-		data, err := json.MarshalIndent(map[string][]string{"templates": opt.templates}, "", "  ")
+		data, err := opt.initialDeclaration(root)
 		if err != nil {
 			return manifest{}, err
 		}
@@ -134,7 +134,19 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 				return m, err
 			}
 		}
-		return m, createFile(local, append(data, '\n'))
+		m.Source = local
+		if m.Config != nil {
+			if info, err := checked(root, snapshotPath); err != nil || info != nil {
+				return m, fmt.Errorf("unsafe or existing %s", snapshotPath)
+			}
+		}
+		if err = createFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
+			return m, err
+		}
+		if m.Config != nil {
+			return m, saveBaseline(root, m.Config)
+		}
+		return m, nil
 	}
 	if item.Manifest != nil {
 		if info != nil {
