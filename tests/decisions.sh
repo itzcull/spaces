@@ -22,6 +22,16 @@ printf '\nKeep this reason.\n' >> decisions/001-use-go.md
 "$bin" decision show 1 | grep 'Keep this reason'
 "$bin" decision show 003 --json | jq -e '.data.supersedes=="001"'
 if "$bin" decision supersede 003 --with 001; then exit 1; fi
+perl -pi -e 's/^Supersedes: $/Supersedes: 003/' decisions/001-use-go.md
+perl -pi -e 's/^Status: Proposed/Status: Superseded/; s/^Superseded by: $/Superseded by: 001/' decisions/003-keep-go.md
+if "$bin" decision create Circular --json > cycle; then exit 1; fi
+jq -e '.errorCode=="invalid_decision_link"' cycle
+mkdir -p "$tmp/templates/decisions"
+echo '{"version":1,"name":"templates","conventions":{"decisions":{"template":"./decisions/900-template.md"}}}' > "$tmp/templates/space.json"
+echo '# {number} {title}' > "$tmp/templates/decisions/900-template.md"
+"$bin" decision create Example --config "$tmp/templates/space.json" --json | jq -e '.data.id=="001"'
+touch decisions/9223372036854775807-max.md
+if "$bin" decision show 9223372036854775808; then exit 1; fi
 mkdir "$tmp/other"
 cd "$tmp/other"
 printf '# {number} {title}\n## Custom\n' > template.md

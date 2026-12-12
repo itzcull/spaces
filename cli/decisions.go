@@ -102,6 +102,9 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 			continue
 		}
 		p := filepath.Join(dir, item.Name())
+		if pathKey("./"+p) == pathKey(c.Conventions.Decisions.Template) {
+			continue
+		}
 		info, err := checked(root, p)
 		if err != nil || info == nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("unsafe decision: %s", p)
@@ -119,7 +122,7 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 		d := decision{Path: p, Text: text, mode: info.Mode().Perm()}
 		if fields != nil {
 			d.ID, d.Title, d.Date, d.Status, d.Supersedes, d.Replacement = fields[1], fields[2], fields[3], fields[4], fields[5], fields[6]
-			if match != nil && match[1] != d.ID && d.substitutions().Replace(filename) != item.Name() {
+			if match != nil && match[1] != d.ID && d.substitutions().Replace(filename) != item.Name() && !strings.HasPrefix(item.Name(), d.Date+"-"+d.ID+"-") {
 				return nil, fail(invalidDecision, "decision %s disagrees with filename: %s", d.ID, p)
 			}
 		} else {
@@ -150,7 +153,18 @@ func (c *config) decisions(root string) (map[int]decision, error) {
 }
 
 func verifyDecisionLinks(records map[int]decision) error {
+	visited := map[int]int{}
 	for _, n := range sortedKeys(records) {
+		for k := n; k != 0; {
+			if visited[k] == n {
+				return fail(invalidDecisionLink, "circular replacement: %s", records[k].Path)
+			}
+			if visited[k] != 0 {
+				break
+			}
+			visited[k] = n
+			k, _ = strconv.Atoi(records[k].Replacement)
+		}
 		d := records[n]
 		if (d.Status == "Superseded") != (d.Replacement != "") {
 			return fail(invalidDecisionLink, "status and replacement disagree: %s", d.Path)
@@ -228,7 +242,10 @@ func (o options) decision(root string, c *config) error {
 		o.out.Data = d
 		return nil
 	}
-	n, _ := strconv.Atoi(o.args[0])
+	n, err := strconv.Atoi(o.args[0])
+	if err != nil {
+		return fail(invalidDecision, "invalid decision number")
+	}
 	old, ok := records[n]
 	if !ok {
 		return fmt.Errorf("unknown decision: %s", o.args[0])
@@ -241,7 +258,10 @@ func (o options) decision(root string, c *config) error {
 		}
 		return nil
 	}
-	num, _ := strconv.Atoi(o.with)
+	num, err := strconv.Atoi(o.with)
+	if err != nil {
+		return fail(invalidDecision, "invalid replacement number")
+	}
 	next, ok := records[num]
 	if !ok || num == n {
 		return fmt.Errorf("specify a distinct existing decision with --with")
@@ -271,7 +291,14 @@ func (o options) decision(root string, c *config) error {
 	}
 	if err := update(next); err != nil {
 		path := filepath.Join(root, old.Path)
+		written := old.render(old.Text[header.FindStringIndex(old.Text)[1]:])
+		current, readErr := os.ReadFile(path)
+		if readErr != nil || string(current) != written {
+			o.out.changed = true
+			return fail(invalidDecisionLink, "preserved concurrent changes; review %s and %s: %w", old.Path, next.Path, err)
+		}
 		if restore := replace(path, []byte(old.Text), old.mode); restore != nil {
+			o.out.changed = true
 			return fmt.Errorf("restore %s from backup: %w", old.Path, restore)
 		}
 		return err
