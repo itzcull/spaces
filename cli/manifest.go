@@ -140,10 +140,10 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return m, err
 		}
 		if opt.command == "init" {
-			if err = os.MkdirAll(filepath.Dir(root), 0755); err != nil {
+			if err = os.MkdirAll(filepath.Dir(root), os.ModePerm); err != nil {
 				return m, err
 			}
-			if err = os.Mkdir(root, 0755); err != nil {
+			if err = os.Mkdir(root, os.ModePerm); err != nil {
 				return m, err
 			}
 		}
@@ -158,7 +158,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return m, err
 		}
 		if opt.command == "sync" {
-			return m, os.MkdirAll(root, 0755)
+			return m, os.MkdirAll(root, os.ModePerm)
 		}
 		return m, nil
 	}

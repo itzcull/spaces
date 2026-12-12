@@ -51,6 +51,29 @@ mkdir "$tmp/undo/nested/.git"
 expect 2 rollback "$tmp/undo"
 [[ -f $tmp/undo/new ]]
 
+(
+  umask 002
+  export XDG_STATE_HOME="$tmp/shared-state" SPACES_REGISTRY="$tmp/shared-registry.json"
+  echo '{}' > "$SPACES_REGISTRY"
+  shared="$tmp/team/project"
+  expect 0 init "$shared"
+  echo note > "$shared/old"
+  echo '{"files":{"docs/guide":"text"},"migrations":[[{"from":"old","to":"archive/note"}]]}' > "$shared/space.json"
+  expect 0 migrate "$shared"
+  expect 0 sync "$shared"
+  printf '{"host":{"root":"%s/host","manifest":{"directories":["notes"]}}}' "$tmp" > "$SPACES_REGISTRY"
+  expect 0 sync host --directories-only
+  python3 - "$tmp" "$XDG_STATE_HOME" <<'PY'
+from pathlib import Path
+import sys
+for name in ('team', 'team/project', 'team/project/repos', 'team/project/docs',
+             'team/project/archive', 'host', 'host/notes'):
+    path = Path(sys.argv[1]) / name
+    assert path.stat().st_mode & 0o777 == 0o775, path
+assert (Path(sys.argv[2]) / 'spaces').stat().st_mode & 0o777 == 0o700
+PY
+)
+
 mkdir "$tmp/modes"
 echo '{"files":{"script":"a","guide":"a"}}' > "$tmp/modes/space.json"
 expect 0 sync "$tmp/modes"

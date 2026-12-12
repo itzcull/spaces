@@ -109,7 +109,7 @@ func (m move) apply(root string) error {
 		return err
 	}
 	target := filepath.Join(root, m.To)
-	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
 		return err
 	}
 	if err := moveExclusive(filepath.Join(root, m.From), target); err != nil {

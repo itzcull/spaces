@@ -140,9 +140,9 @@ func synchronize(root string, m manifest, s *state, changes []change, directorie
 		path := filepath.Join(root, c.path)
 		switch c.status {
 		case "missing":
-			err = os.MkdirAll(path, 0755)
+			err = os.MkdirAll(path, os.ModePerm)
 		case "create":
-			if err = os.MkdirAll(filepath.Dir(path), 0755); err == nil {
+			if err = os.MkdirAll(filepath.Dir(path), os.ModePerm); err == nil {
 				err = createFile(path, []byte(m.Files[c.path]))
 			}
 		case "update":
