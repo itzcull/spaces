@@ -36,5 +36,19 @@ in {
       }
     ];
     home.packages = [ package ];
+    home.activation.syncSpaces = lib.hm.dag.entryAfter [ "writeBoundary" ] (
+      lib.concatStrings (lib.mapAttrsToList (key: item:
+        let
+          command = "run ${package}/bin/spaces sync ${lib.escapeShellArg key}";
+          root = lib.escapeShellArg item.root;
+        in if item.manifest != null then command + "\n" else ''
+          if [[ -e ${root}/space.json ]]; then
+            ${command}
+          else
+            echo "Skipping ${key}: check out its space.json first" >&2
+          fi
+        ''
+      ) registry)
+    );
   };
 }

@@ -72,6 +72,8 @@ def main():
             return 0
     else:
         manifest = load(root, item)
+    if args.command == "sync" and item.get("manifest") is not None and not root.exists():
+        root.mkdir(parents=True)
     state = State(root)
     if args.command == "rollback":
         rollback(root, manifest, state)
