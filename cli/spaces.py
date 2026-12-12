@@ -12,16 +12,17 @@ from migrations import migrate, pending_versions, rollback
 
 
 def resolve(declaration):
-    if not isinstance(declaration, dict):
-        raise ValueError("Expected a declaration object")
-    command = ["nix-instantiate", "--eval", "--strict", "--json",
-               "--argstr", "input", json.dumps(declaration)]
+    command = ["nix-instantiate", "--eval", "--strict", "--json"]
+    if isinstance(declaration, Path):
+        command.extend(["--argstr", "inputFile", str(declaration)])
+    else:
+        command.extend(["--argstr", "input", json.dumps(declaration)])
     if "SPACES_LIB" in os.environ:
         command.extend(["--argstr", "libPath", os.environ["SPACES_LIB"]])
     command.append(str(Path(__file__).parent.parent / "resolve.nix"))
     result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
     if result.returncode:
-        raise ValueError("Invalid declaration")
+        raise ValueError(f"Invalid declaration: {declaration}")
     try:
         return json.loads(result.stdout)
     except ValueError as error:
@@ -38,7 +39,7 @@ def load(root, item):
         return item["manifest"]
     if not local.is_file():
         raise ValueError(f"No declaration at {local}; use init or adopt")
-    return resolve(read_object(local))
+    return resolve(local)
 
 
 def resolve_target(registry, target):

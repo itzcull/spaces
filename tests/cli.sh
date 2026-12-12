@@ -82,3 +82,12 @@ cli="$PWD/cli/spaces.py"
 expect 2 adopt "$tmp/managed"
 [[ ! -e $tmp/managed/space.json ]]
 expect 0 sync host
+
+mkdir "$tmp/large"
+python3 - "$tmp/large/space.json" <<'PY'
+import json, sys
+from pathlib import Path
+Path(sys.argv[1]).write_text(json.dumps({"files": {"guide": "x" * 1048576}}))
+PY
+expect 0 sync "$tmp/large"
+[[ $(wc -c < "$tmp/large/guide") -eq 1048576 ]]
