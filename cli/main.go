@@ -540,7 +540,13 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			return 0, err
 		}
 		if opt.command == "migrate" {
-			return 0, state.migrate(root, pending)
+			completed, err := state.migrate(root, pending)
+			if err != nil {
+				opt.out.changed = len(completed) > 0
+				opt.out.Data = map[string][]string{"completed": completed}
+				return 0, fail(migrationHistory, "review migration history before retrying: %w", err)
+			}
+			return 0, nil
 		}
 		if includeRepos {
 			if _, err := opt.repositories(root, m.Config, !opt.directoriesOnly); err != nil {

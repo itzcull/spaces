@@ -56,6 +56,19 @@ sync. An offline plan cannot preview bytes it has not fetched.
 
 ## Automation
 
+Read `outcome` on the command and on each recursive result. The values are
+`success` (0), `drift` (1), `failure` (2) and `partial` (2). Partial means
+the CLI recorded changes before a failure. A failure does not guarantee
+that nothing changed. Inspect the affected paths before you retry.
+If migration application fails, inspect `data.completed` for completed
+destinations. Check migration history before trying rollback.
+
+For a failure, `recovery` suggests an action. For example,
+`review_local_changes` refers to `details.path`. For `review_endpoints`,
+check `details.resource`, `details.from` and `details.to` when present.
+Treat unknown actions as `inspect_failure`. Never execute a recovery
+string as a command.
+
 Use `--json` for a single result on stdout. Read `code`, `items` and, when
 present, `data`, `root`, `source` and `error`. A plan can succeed and
 report conflicts. Check each item's status before authorizing a write.

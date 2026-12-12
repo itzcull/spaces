@@ -53,7 +53,8 @@ if [[ $EUID != 0 ]]; then
   mkdir "$root/locked"
   chmod 500 "$root/locked"
   echo '{"templates":[],"migrations":[[{"from":"old","to":"new/notes"},{"from":"file","to":"locked/file"}]]}' > "$root/space.json"
-  expect 2 migrate "$root"
+  expect 2 migrate "$root" --json
+  jq -e '.outcome=="partial" and .data.completed==["new/notes"] and .recovery=="review_history"' "$tmp/out"
   chmod 700 "$root/locked"
   [[ -f $root/new/notes/a && -f $root/file ]]
   expect 2 sync "$root"

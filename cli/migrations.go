@@ -187,37 +187,39 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 	return m.Migrations[len(s.History):], nil
 }
 
-func (s *state) migrate(root string, pending [][]move) error {
+func (s *state) migrate(root string, pending [][]move) ([]string, error) {
+	var completed []string
 	if len(pending) == 0 {
-		return s.save()
+		return completed, s.save()
 	}
 	for _, moves := range pending {
 		record := entry{Moves: moves, Incomplete: true}
 		for _, move := range moves {
 			if _, err := checked(root, move.From); err != nil {
-				return err
+				return completed, err
 			}
 			hash, err := fingerprint(filepath.Join(root, move.From))
 			if err != nil {
-				return err
+				return completed, err
 			}
 			record.Before = append(record.Before, hash)
 		}
 		s.History = append(s.History, record)
 		if err := s.save(); err != nil {
-			return err
+			return completed, err
 		}
 		for _, move := range moves {
 			if err := move.apply(root); err != nil {
-				return err
+				return completed, err
 			}
+			completed = append(completed, move.To)
 		}
 		s.History[len(s.History)-1].Incomplete = false
 		if err := s.save(); err != nil {
-			return err
+			return completed, err
 		}
 	}
-	return nil
+	return completed, nil
 }
 
 func (h entry) reverseMoves(root string) ([]move, error) {
