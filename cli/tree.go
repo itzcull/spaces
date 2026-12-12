@@ -1,0 +1,210 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+type node struct {
+	Name       string `json:"name"`
+	Path       string `json:"path"`
+	Parent     string `json:"parent,omitempty"`
+	Missing    bool   `json:"missing,omitempty"`
+	item       registration
+	configPath string
+}
+
+func (n node) children(c *config) ([]node, error) {
+	var children []node
+	if c == nil || len(c.Spaces) == 0 {
+		return nil, nil
+	}
+	base := c.Layout["spaces"]
+	if _, err := checked(n.Path, base); err != nil {
+		return nil, err
+	}
+	for _, key := range sortedKeys(c.Spaces) {
+		child := node{Name: key, Parent: n.Path, Path: filepath.Join(n.Path, base, key)}
+		info, err := os.Lstat(child.Path)
+		switch {
+		case os.IsNotExist(err):
+			child.Missing = true
+		case err != nil || !info.IsDir():
+			return nil, fmt.Errorf("unsafe child location: %s", child.Path)
+		default:
+			file, err := os.Lstat(filepath.Join(child.Path, "space.json"))
+			if err != nil || !file.Mode().IsRegular() {
+				return nil, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)
+			}
+		}
+		children = append(children, child)
+	}
+	return children, nil
+}
+
+func (o options) tree(roots []node) (int, error) {
+	var nodes []node
+	seen := map[string]bool{}
+	var visit func(node) error
+	visit = func(n node) error {
+		key := pathKey(n.Path)
+		if seen[key] {
+			return fmt.Errorf("repeated space %s", n.Path)
+		}
+		seen[key] = true
+		if n.Missing {
+			nodes = append(nodes, n)
+			return nil
+		}
+		m, err := loadManifest(n.Path, n.item, options{command: "inspect", configPath: n.configPath})
+		if err != nil {
+			return err
+		}
+		if m.Config != nil {
+			if n.Parent != "" && m.Config.Name != n.Name {
+				return fmt.Errorf("child %s declares a different name: %s", n.Path, m.Config.Name)
+			}
+			n.Name = m.Config.Name
+		} else if n.Name == "" {
+			n.Name = filepath.Base(n.Path)
+		}
+		nodes = append(nodes, n)
+		children, err := n.children(m.Config)
+		if err != nil {
+			return err
+		}
+		for _, child := range children {
+			if err := visit(child); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, n := range roots {
+		if err := visit(n); err != nil {
+			return 0, err
+		}
+	}
+	if o.command == "list" {
+		for _, n := range nodes {
+			line := n.Name + " " + n.Path
+			if n.Missing {
+				line += " missing"
+			}
+			o.emit(n, line)
+		}
+		return 0, nil
+	}
+	if o.command == "sync" {
+		for _, n := range nodes {
+			if n.Missing {
+				continue
+			}
+			probe := options{command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
+			if _, err := probe.execute(n.Path, n.item); err != nil {
+				return 0, fmt.Errorf("preflight %s: %w", n.Path, err)
+			}
+		}
+	}
+	code := 0
+	for i, n := range nodes {
+		step := o
+		step.configPath = n.configPath
+		step.out = &result{Root: n.Path, Items: []any{}}
+		if !o.json {
+			fmt.Println(n.Path)
+		}
+		if n.Missing && o.command != "sync" {
+			o.emit(n, "missing child "+n.Path)
+			if o.command == "check" {
+				code = 1
+			}
+			continue
+		}
+		if n.Missing {
+			step.command = "init"
+		}
+		resultCode, err := step.execute(n.Path, n.item)
+		step.out.Code = resultCode
+		if err != nil {
+			step.out.Code = 2
+			step.out.Error = err.Error()
+			o.emit(step.out, "failed "+n.Path)
+			var remaining []string
+			for _, next := range nodes[i+1:] {
+				remaining = append(remaining, next.Path)
+			}
+			return 0, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(remaining, ", "))
+		}
+		if o.json {
+			o.out.Items = append(o.out.Items, step.out)
+		}
+		code = max(code, resultCode)
+	}
+	return code, nil
+}
+
+func (o options) doctor(root string, item registration) (int, error) {
+	report := func(path, severity, reason, action string) {
+		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
+	}
+	probe := options{command: "check", configPath: o.configPath, json: true, out: &result{}}
+	m, err := loadManifest(root, item, probe)
+	if err != nil {
+		report(root, "error", err.Error(), "review the declaration")
+		return 0, err
+	}
+	if c := m.Config; c != nil {
+		children, err := (node{Path: root}).children(c)
+		if err != nil {
+			report(root, "error", err.Error(), "review child ownership")
+			return 0, err
+		}
+		missing := false
+		for _, child := range children {
+			if child.Missing {
+				report(child.Path, "warning", "missing child", "review plan --recursive")
+				missing = true
+			}
+		}
+		if missing {
+			return 1, nil
+		}
+		if _, err := c.decisionTemplate(root); err != nil {
+			report(root, "error", err.Error(), "check conventions.decisions.template")
+			return 0, err
+		}
+		if len(c.Repos) > 0 {
+			if _, err := exec.LookPath("git"); err != nil {
+				report(root, "error", "Git unavailable", "install Git for repo sync")
+				return 0, err
+			}
+		}
+	}
+	code, err := probe.execute(root, item)
+	if err != nil {
+		action := "review config validate and plan"
+		if strings.Contains(err.Error(), "migration") {
+			action = "inspect migration list and review rollback before recovery"
+		}
+		report(root, "error", err.Error(), action)
+		return 0, err
+	}
+	for _, value := range probe.out.Items {
+		switch v := value.(type) {
+		case map[string]string:
+			report(v["path"], "warning", v["status"], "review plan and local changes")
+		case checkout:
+			report(v.Path, "warning", v.Status, "inspect repo status")
+		default:
+			report(root, "warning", "pending layout change", "review migration plan")
+		}
+	}
+	if code == 0 && len(probe.out.Items) == 0 {
+		report(root, "ok", "ready", "no action required")
+	}
+	return code, nil
+}

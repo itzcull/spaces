@@ -138,6 +138,9 @@ func (p checkout) sync(root string) (string, error) {
 }
 
 func (o options) repositories(root string, c *config, apply bool) (bool, error) {
+	if c == nil {
+		return false, nil
+	}
 	drift := false
 	var plan []checkout
 	for _, name := range sortedKeys(c.Repos) {
@@ -152,7 +155,7 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 			drift = true
 		case "occupied", "unsafe", "wrong-remote", "inaccessible":
 			drift = true
-			if apply {
+			if apply || o.preflight {
 				return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
 			}
 		}

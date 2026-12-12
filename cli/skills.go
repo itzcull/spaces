@@ -257,7 +257,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		var files map[string]string
 		if source.Ref != "" {
 			pin := digest(pretty(source))
-			if (o.command == "sync" || o.command == "init" || o.command == "skill sync") && !o.directoriesOnly {
+			if (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync") && !o.directoriesOnly {
 				files, err = source.fetch()
 				s.Pins[name] = pin
 			} else {

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
+unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
+bin="$tmp/spaces"
+(cd cli && go build -o "$bin" .)
+mkdir "$tmp/study"
+cd "$tmp/study"
+echo '{"version":1,"name":"study","spaces":{"eng":{},"sales":{}},"layout":{"spaces":"domains"}}' > space.json
+"$bin" sync
+[[ ! -e domains/eng ]]
+"$bin" plan --recursive | grep 'domains/eng'
+"$bin" sync --recursive
+[[ -f domains/eng/space.json ]]
+jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
+echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md
+if "$bin" sync --recursive; then exit 1; fi
+[[ ! -d domains/eng/spaces/tools ]]
+cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SKILL.md
+"$bin" sync --recursive
+"$bin" list --recursive --json | jq -e '.items|length==4'
+"$bin" check --recursive
+"$bin" doctor --json | jq -e '.code==0'
+if "$bin" decision list --recursive; then exit 1; fi
+mv domains/eng "$tmp/real"
+ln -s "$tmp/real" domains/eng
+if "$bin" sync --recursive; then exit 1; fi
+if "$bin" doctor; then exit 1; fi

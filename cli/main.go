@@ -13,6 +13,7 @@ import (
 )
 
 var commands = map[string]string{
+	"doctor":             "Diagnose readiness and recovery without changes",
 	"migration create":   "NAME Scaffold a manual transition",
 	"migration generate": "NAME Write a reviewable layout transition",
 	"migration list":     "List versions and local recovery status",
@@ -56,6 +57,7 @@ type result struct {
 	Items  []any  `json:"items"`
 }
 type options struct {
+	recursive, preflight        bool
 	fresh                       bool
 	with                        string
 	branch                      string
@@ -114,6 +116,7 @@ func (o *options) run(args []string) (int, error) {
 	flags.StringVar(&o.branch, "branch", "", "Default branch for repo add")
 	flags.StringVar(&o.with, "with", "", "Replacement ID for decision supersede")
 	flags.BoolVar(&o.fresh, "fresh", false, "Provision a new sync target without historical content")
+	flags.BoolVar(&o.recursive, "recursive", false, "Include declared descendants for list, plan, check or sync")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -156,6 +159,16 @@ func (o *options) run(args []string) (int, error) {
 	}
 	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
 		return 0, errors.New("invalid option for " + o.command)
+	}
+	if o.recursive {
+		switch o.command {
+		case "plan", "check", "sync", "list":
+		default:
+			return 0, errors.New("unsupported recursive command")
+		}
+		if o.directoriesOnly || o.fresh {
+			return 0, errors.New("recursive sync requires ordinary sync options")
+		}
 	}
 	if o.fresh && (o.command != "sync" || o.directoriesOnly) {
 		return 0, errors.New("--fresh requires full sync")
@@ -208,7 +221,18 @@ func (o *options) run(args []string) (int, error) {
 	if *space != "" && registry[*space].Root == "" {
 		return 0, fmt.Errorf("unknown space %s", *space)
 	}
-	if o.command == "list" {
+	if o.command == "list" && o.recursive && len(rest) == 0 && *space == "" && o.configPath == "" && len(registry) > 0 {
+		var roots []node
+		for _, name := range sortedKeys(registry) {
+			root, item, err := resolveTarget(registry, name)
+			if err != nil {
+				return 0, err
+			}
+			roots = append(roots, node{Name: name, Path: root, item: item})
+		}
+		return o.tree(roots)
+	}
+	if o.command == "list" && !o.recursive {
 		for _, name := range sortedKeys(registry) {
 			p := registry[name].Root
 			o.emit(map[string]string{"name": name, "path": p}, name+" "+p)
@@ -218,6 +242,12 @@ func (o *options) run(args []string) (int, error) {
 	root, item, err := resolveTarget(registry, o.target)
 	if err != nil {
 		return 0, err
+	}
+	if o.recursive {
+		return o.tree([]node{{Path: root, item: item, configPath: o.configPath}})
+	}
+	if o.command == "doctor" {
+		return o.doctor(root, item)
 	}
 	return o.execute(root, item)
 }
@@ -310,6 +340,9 @@ func (opt options) execute(root string, item registration) (int, error) {
 			return 0, err
 		}
 		if moves {
+			if opt.preflight {
+				return 0, errors.New("unreviewed relocation")
+			}
 			switch opt.command {
 			case "sync", "migrate", "repo sync", "decision create", "decision supersede":
 				return 0, errors.New("layout changed; generate and review a migration first")
@@ -378,7 +411,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		}
 		return 0, nil
 	}
-	if len(pending) > 0 && (opt.command == "sync" || opt.command == "repo sync") {
+	if len(pending) > 0 && (opt.preflight || opt.command == "sync" || opt.command == "repo sync") {
 		return 0, errors.New("pending moves require explicit migration")
 	}
 	if opt.command == "repo sync" {
@@ -392,11 +425,15 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if opt.command == "migrate" || opt.command == "sync" || opt.command == "init" {
+	if opt.preflight || opt.command == "migrate" || opt.command == "sync" || opt.command == "init" {
 		for _, change := range changes {
 			if change.status == "conflict" {
 				return 0, fmt.Errorf("conflicting resource: %s", change.path)
 			}
+		}
+		if opt.preflight {
+			_, err := opt.repositories(root, m.Config, false)
+			return 0, err
 		}
 		if opt.command == "migrate" {
 			return 0, state.migrate(root, pending)
