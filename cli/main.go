@@ -31,7 +31,7 @@ var commands = map[string]string{
 	"repo list":          "List declared projects offline",
 	"repo status":        "Inspect checkout state without fetching",
 	"repo sync":          "Clone missing or fast-forward clean default branches",
-	"skill add":          "SOURCE [--ref REV] Register a local or pinned Git skill",
+	"skill add":          "SOURCE [--ref REV] [--path DIR] Register a local or pinned Git skill",
 	"skill remove":       "NAME Stop managing a custom skill; keep its files",
 	"skill list":         "Show selected sources and local installation state",
 	"skill sync":         "Install declared skills only",
@@ -57,6 +57,7 @@ var flagCommands = map[string][]string{
 	"fresh":            {"sync"},
 	"directories-only": {"sync"},
 	"ref":              {"skill add"},
+	"path":             {"skill add"},
 	"branch":           {"repo add"},
 	"with":             {"decision supersede"},
 }
@@ -98,7 +99,7 @@ type options struct {
 	with                        string
 	branch                      string
 	command, target, configPath string
-	ref                         string
+	ref, skillPath              string
 	templates, args             []string
 	directoriesOnly, diff, json bool
 	out                         *result
@@ -149,6 +150,7 @@ func selector(target *string) func(string) error {
 func (o *options) run(args []string) (int, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	flags.StringVar(&o.skillPath, "path", "", "Relative Git skill directory")
 	flags.StringVar(&o.ref, "ref", "", "Git revision for skill add")
 	flags.StringVar(&o.branch, "branch", "", "Default branch for repo add")
 	flags.StringVar(&o.with, "with", "", "Replacement ID for decision supersede")
@@ -387,6 +389,15 @@ func (opt options) execute(root string, item registration) (int, error) {
 			}
 			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}
+	}
+	if m.Source == "" && (opt.command == "repo add" || opt.command == "repo remove" || opt.command == "skill add" || opt.command == "skill remove") {
+		section := strings.Fields(opt.command)[0] + "s"
+		for _, key := range sortedKeys(opt.registry) {
+			if opt.registry[key].Root == item.Root {
+				return 0, fmt.Errorf("read-only host source; edit %s.declaration.%s in the host configuration", key, section)
+			}
+		}
+		return 0, fmt.Errorf("edit %s in the host declaration for %s", section, root)
 	}
 	if strings.HasPrefix(opt.command, "repo ") {
 		if m.Config == nil {

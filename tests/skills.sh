@@ -31,15 +31,33 @@ grep mine .agents/skills/review/refs/a
 jq '.conventions.decisions.skill="./skills/review"' space.json > next && mv next space.json
 "$bin" sync
 grep updated .agents/skills/spaces-decisions/SKILL.md
-if "$bin" skill remove spaces-cli; then exit 1; fi
+if "$bin" skill remove spaces-cli 2> err; then exit 1; fi
+grep 'built-in' err
+if "$bin" skill remove absent 2> err; then exit 1; fi
+grep 'skill list' err
 ln -s /tmp skills/review/bad
 if "$bin" skill sync; then exit 1; fi
 unlink skills/review/bad
 mkdir "$tmp/remote"
 git -C "$tmp/remote" init -q
 echo pinned > "$tmp/remote/SKILL.md"
+mkdir -p "$tmp/remote/bundles/coach/refs"
+echo guidance > "$tmp/remote/bundles/coach/SKILL.md"
+echo notes > "$tmp/remote/bundles/coach/refs/example"
 git -C "$tmp/remote" add .
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qm init
+"$bin" skill add "file://$tmp/remote" --ref HEAD --path bundles/coach
+jq -e '.skills.coach.path=="bundles/coach"' space.json
+if PATH=/nonexistent "$bin" doctor --json > result; then exit 1; fi
+jq -e '.error|contains("Git")' result
+"$bin" skill sync
+cmp "$tmp/remote/bundles/coach/refs/example" .agents/skills/coach/refs/example
+PATH=/nonexistent "$bin" doctor
+echo PRIVATE > .agents/skills/coach/refs/example
+PATH=/nonexistent "$bin" plan --diff --json > result
+jq -e 'any(.items[];.status=="conflict" and .path==".agents/skills/coach/refs/example")' result
+if grep -q PRIVATE result; then exit 1; fi
+"$bin" skill remove coach
 "$bin" skill add "file://$tmp/remote" --ref HEAD
 mkdir "$tmp/partial"
 cp space.json "$tmp/partial/"

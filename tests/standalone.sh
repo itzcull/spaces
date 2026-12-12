@@ -36,6 +36,8 @@ printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layou
 "$bin" sync --space remote --directories-only
 [[ -d "$tmp/host/notes" && ! -d "$tmp/host/.agents" ]]
 "$bin" config show --space remote --json | jq -e '.data.layout.meetings=="notes"'
+if "$bin" skill add ./absent --space remote 2> err; then exit 1; fi
+grep 'remote.declaration.skills' err
 # Never substitute a registered declaration or the current directory for a missing selector.
 (
   cd "$tmp/host"

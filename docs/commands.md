@@ -39,7 +39,7 @@ to agents. Host declarations must be edited at their source.
 | Group | Operations |
 | --- | --- |
 | config | `show` prints effective settings. `validate` checks local inputs. `diff` compares intent with the [snapshot](lifecycle.md). |
-| skill | `add ./skills/research` or `add URL --ref REV` registers a source. Git revisions resolve to commits. `list` inspects installed files offline. `sync` installs only skills. `remove NAME` stops management. |
+| skill | `add ./skills/research` or `add URL --ref REV [--path DIR]` registers a source. Use `--path bundles/coach` to select the `coach` skill inside a Git repository. Git revisions resolve to commits. `list` inspects installed files offline. `sync` installs only skills. `remove NAME` stops management. |
 | repo | `add URL [--branch NAME]` uses the remote default unless specified. `list` reads intent. `status` compares against locally known Git refs. `sync` clones or fetches and fast-forwards eligible checkouts. `remove NAME` preserves local work. |
 | decision | `create "Title"`, `list`, `show ID` and `supersede OLD --with NEW` operate on [decision records](declaration.md#decisions). |
 | migration | `create "Name"`, `generate "Name"`, `list`, `show VERSION`, `plan`, `apply` and `rollback`. See [recovery](lifecycle.md). Top-level migrate and rollback remain aliases. |
@@ -84,6 +84,7 @@ Exit 0 means the command succeeded. It does not mean every resource is current.
 - For sync, look for `created` and `updated`. Directory-only sync marks pending file work and all unchecked repositories as `deferred`.
 - Recursive sync errors can include the failing `root` and `phase` (`discovery`, `preflight` or `execution`). A failed repository operation reports `failed` and marks later checkouts `not_processed`.
 - General sync omits clean repositories. Use `repo sync` for a complete repository receipt. Doctor can exit 0 with advisory warnings for dirty or feature branches. Missing checkouts cause drift.
+- For a dirty repository, `tracked` and `untracked` indicate which kinds of changes are present. An absent flag means false.
 - For repositories, check `skipped` and the reason in `status`. An `advanced` result includes the commit IDs `before` and `after`.
 - If recursive sync stops during execution, inspect each root in `items`. The optional `notProcessed` array lists later roots that did not run.
 - For rollback, `data.version` identifies the version. `data.restored` lists paths already restored. Always check the exit code before treating a partial result as success.

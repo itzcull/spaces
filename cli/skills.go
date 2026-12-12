@@ -178,7 +178,7 @@ func (o options) editDeclaration(m manifest, section, name string, value any) er
 	existing, ok := entries[name]
 	if value == nil {
 		if !ok {
-			return fmt.Errorf("unknown or protected %s entry: %s", section, name)
+			return fmt.Errorf("unknown %s entry: %s; use %s list to see registered names", section, name, strings.TrimSuffix(section, "s"))
 		}
 		delete(entries, name)
 	} else {
@@ -218,13 +218,22 @@ func jsonEqual(a, b []byte) bool {
 func (o options) skillEdit(root string, m manifest) error {
 	source := o.args[0]
 	if o.command == "skill remove" {
+		if protected(source) {
+			return fmt.Errorf("cannot remove built-in %s; only spaces-decisions can be replaced through conventions.decisions.skill", source)
+		}
 		return o.editDeclaration(m, "skills", source, nil)
 	}
-	s := skill{Source: source, Ref: o.ref}
+	s := skill{Source: source, Ref: o.ref, Path: o.skillPath}
 	if !strings.HasPrefix(source, "./") && !remoteOK(source) {
 		return fmt.Errorf("use ./path or a credential-free Git URL")
 	}
 	name := remoteName(source)
+	if s.Path != "" {
+		if !remoteOK(source) || !safePath(s.Path) {
+			return fmt.Errorf("--path requires a safe relative directory in a Git source")
+		}
+		name = filepath.Base(s.Path)
+	}
 	if protected(name) || !namePattern.MatchString(name) {
 		return fmt.Errorf("invalid or protected name %s", name)
 	}
@@ -249,31 +258,43 @@ func (o options) skillEdit(root string, m manifest) error {
 	return o.editDeclaration(m, "skills", name, s)
 }
 
-func (s *state) installedSkill(root, prefix string) (map[string]string, string) {
+func (s *state) installedSkill(root, prefix string) (map[string]string, string, []change) {
 	files := map[string]string{}
+	var changes []change
+	status := "installed"
 	for _, path := range sortedKeys(s.Files) {
-		hash := s.Files[path]
 		rel, ok := strings.CutPrefix(path, prefix)
 		if !ok {
 			continue
 		}
 		info, err := checked(root, path)
-		if err != nil || info == nil || !info.Mode().IsRegular() {
-			return nil, "missing"
+		if err == nil && info == nil {
+			changes = append(changes, change{path: path, status: "skill-missing"})
+			if status == "installed" {
+				status = "missing"
+			}
+			continue
 		}
-		b, err := os.ReadFile(filepath.Join(root, path))
-		if err != nil || digest(b) != hash {
-			return nil, "modified"
+		if err == nil && info.Mode().IsRegular() {
+			b, e := os.ReadFile(filepath.Join(root, path))
+			if e == nil && digest(b) == s.Files[path] {
+				files[rel] = string(b)
+				continue
+			}
 		}
-		files[rel] = string(b)
+		changes = append(changes, change{path: path, status: "conflict"})
+		status = "modified"
+	}
+	if len(changes) > 0 {
+		return nil, status, changes
 	}
 	if files["SKILL.md"] == "" {
 		if info, err := checked(root, prefix+"SKILL.md"); err == nil && info != nil && info.Mode().IsRegular() {
-			return nil, "unverified"
+			return nil, "unverified", nil
 		}
-		return nil, "missing"
+		return nil, "missing", nil
 	}
-	return files, "installed"
+	return files, status, nil
 }
 
 func (o options) prepareSkills(root string, m *manifest, s *state) error {
@@ -296,7 +317,8 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		var files map[string]string
 		if source.Ref != "" {
 			pin := digest(pretty(source))
-			files, status = s.installedSkill(root, prefix)
+			var changes []change
+			files, status, changes = s.installedSkill(root, prefix)
 			if status == "installed" && s.Pins[name] != pin {
 				status = "pending"
 				files = nil
@@ -304,6 +326,8 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			if status != "installed" {
 				switch {
 				case o.command == "skill list":
+				case o.command == "doctor" && !gitAvailable():
+					return fmt.Errorf("Git unavailable; install Git to verify skill %s", name)
 				case !o.directoriesOnly && (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync"):
 					files, err = source.fetch()
 					if err != nil {
@@ -311,7 +335,10 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 					}
 					s.Pins[name] = pin
 				default:
-					m.PendingSkills = append(m.PendingSkills, change{status: "skill-" + status, path: prefix})
+					if len(changes) == 0 {
+						changes = []change{{status: "skill-" + status, path: prefix}}
+					}
+					m.PendingSkills = append(m.PendingSkills, changes...)
 				}
 			}
 		} else {
@@ -355,7 +382,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			}
 		}
 		if o.command == "skill list" {
-			o.emit(map[string]string{"name": name, "source": source.Source, "ref": source.Ref, "status": status}, name+" "+source.Source+" "+source.Ref+" "+status)
+			o.emit(map[string]string{"name": name, "source": source.Source, "ref": source.Ref, "path": source.Path, "status": status}, name+" "+source.Source+" "+source.Ref+" "+status)
 		}
 	}
 	return m.validate()
