@@ -1,0 +1,324 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+//go:embed skills
+var bundles embed.FS
+
+var revision = regexp.MustCompile("^[a-f0-9]{40}$")
+
+const skillRoot = ".agents/skills/"
+
+func protected(name string) bool {
+	switch name {
+	case "spaces-cli", "spaces-migrations", "spaces-decisions":
+		return true
+	}
+	return false
+}
+func (c *config) sources() (map[string]skill, error) {
+	all := map[string]skill{}
+	for _, k := range []string{"spaces-cli", "spaces-migrations", "spaces-decisions"} {
+		all[k] = skill{Source: "builtin:" + k}
+	}
+	all["spaces-decisions"] = skill{Source: c.Conventions.Decisions.Skill}
+	for k, s := range c.Skills {
+		if protected(k) || !namePattern.MatchString(k) {
+			return nil, fmt.Errorf("reserved or invalid skill name: %s", k)
+		}
+		all[k] = s
+	}
+	for k, s := range all {
+		local := strings.TrimPrefix(s.Source, "./")
+		switch {
+		case s.Source == "builtin:"+k && protected(k):
+		case remoteOK(s.Source) && revision.MatchString(s.Ref) && (s.Path == "" || safePath(s.Path)):
+		case strings.HasPrefix(s.Source, "./") && safePath(local) && !containsPath(".agents", pathKey(local)) && s.Ref == "" && s.Path == "":
+		default:
+			return nil, fmt.Errorf("invalid source or missing Git pin for skill %s", k)
+		}
+	}
+	return all, nil
+}
+
+func readBundle(tree fs.FS) (map[string]string, error) {
+	files := map[string]string{}
+	err := fs.WalkDir(tree, ".", func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == "." {
+			return nil
+		}
+		if !safePath(p) || e.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("unsafe skill path %s", p)
+		}
+		if e.IsDir() {
+			return nil
+		}
+		if !e.Type().IsRegular() {
+			return fmt.Errorf("invalid asset %s", p)
+		}
+		b, err := fs.ReadFile(tree, p)
+		if err != nil {
+			return err
+		}
+		files[p] = string(b)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(files["SKILL.md"]) == "" {
+		return nil, fmt.Errorf("missing or empty SKILL.md")
+	}
+	return files, nil
+}
+
+func (s skill) local(root string) (map[string]string, error) {
+	if strings.HasPrefix(s.Source, "builtin:") {
+		tree, err := fs.Sub(bundles, "skills/"+strings.TrimPrefix(s.Source, "builtin:"))
+		if err != nil {
+			return nil, err
+		}
+		return readBundle(tree)
+	}
+	path := strings.TrimPrefix(s.Source, "./")
+	info, err := checked(root, path)
+	if err != nil || info == nil || !info.IsDir() {
+		return nil, fmt.Errorf("invalid local skill directory: %s", path)
+	}
+	return readBundle(os.DirFS(filepath.Join(root, path)))
+}
+
+func (s *skill) fetch() (map[string]string, error) {
+	dir, err := os.MkdirTemp("", "spaces-skill-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	if _, err = git(dir, "clone", "--bare", "--", s.Source, "."); err != nil {
+		return nil, err
+	}
+	pin, err := git(dir, "rev-parse", "--verify", "--end-of-options", s.Ref+"^{commit}")
+	if err != nil {
+		return nil, err
+	}
+	s.Ref = pin
+	tree := pin
+	if s.Path != "" {
+		tree += ":" + s.Path
+	}
+	list, err := git(dir, "ls-tree", "-rz", tree)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	for _, entry := range strings.Split(list, "\x00") {
+		if entry == "" {
+			continue
+		}
+		meta, path, _ := strings.Cut(entry, "\t")
+		parts := strings.Fields(meta)
+		if !safePath(path) || len(parts) != 3 || parts[1] != "blob" || parts[0] == "120000" {
+			return nil, fmt.Errorf("invalid Git skill asset %q", path)
+		}
+		body, err := git(dir, "cat-file", "blob", parts[2])
+		if err != nil {
+			return nil, err
+		}
+		size, err := git(dir, "cat-file", "-s", parts[2])
+		if err != nil {
+			return nil, err
+		}
+		if fmt.Sprint(len(body)) != size {
+			body += "\n"
+		}
+		files[path] = body
+	}
+	if strings.TrimSpace(files["SKILL.md"]) == "" {
+		return nil, fmt.Errorf("missing SKILL.md in Git skill")
+	}
+	return files, nil
+}
+
+func (o options) editDeclaration(m manifest, section, name string, value any) error {
+	if m.Source == "" {
+		return fmt.Errorf("edit the host declaration instead")
+	}
+	b, err := os.ReadFile(m.Source)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err = decode(b, &fields); err != nil {
+		return err
+	}
+	entries := map[string]json.RawMessage{}
+	if fields[section] != nil {
+		if err = json.Unmarshal(fields[section], &entries); err != nil {
+			return err
+		}
+	}
+	existing, ok := entries[name]
+	if value == nil {
+		if !ok {
+			return fmt.Errorf("unknown or protected %s entry: %s", section, name)
+		}
+		delete(entries, name)
+	} else {
+		if ok {
+			if jsonEqual(existing, pretty(value)) {
+				return nil
+			}
+			return fmt.Errorf("conflicting %s entry: %s", section, name)
+		}
+		entries[name] = pretty(value)
+	}
+	fields[section] = pretty(entries)
+	next := pretty(fields)
+	if _, err := resolveConfig(next); err != nil {
+		return err
+	}
+	info, err := os.Lstat(m.Source)
+	if err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("cannot edit %s", m.Source)
+	}
+	if err = replace(m.Source, next, info.Mode().Perm()); err != nil {
+		return err
+	}
+	line := "declared " + name
+	if value == nil {
+		line = "unmanaged " + name + "; local files remain and may still be discoverable"
+	}
+	o.data(line)
+	return nil
+}
+
+func jsonEqual(a, b []byte) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && string(pretty(x)) == string(pretty(y))
+}
+
+func (o options) skillEdit(root string, m manifest) error {
+	source := o.args[0]
+	if o.command == "skill remove" {
+		return o.editDeclaration(m, "skills", source, nil)
+	}
+	s := skill{Source: source, Ref: o.ref}
+	name := remoteName(source)
+	if protected(name) || !namePattern.MatchString(name) {
+		return fmt.Errorf("invalid or protected name %s", name)
+	}
+	var err error
+	if remoteOK(source) {
+		if o.ref == "" {
+			return fmt.Errorf("Git skills require --ref")
+		}
+		_, err = s.fetch()
+	} else {
+		if !strings.HasPrefix(source, "./") || !safePath(source[2:]) || containsPath(".agents", pathKey(source[2:])) {
+			return fmt.Errorf("use ./path or a Git URL")
+		}
+		_, err = s.local(root)
+	}
+	if err != nil {
+		return err
+	}
+	return o.editDeclaration(m, "skills", name, s)
+}
+
+func (o options) prepareSkills(root string, m *manifest, s *state) error {
+	sources, err := m.Config.sources()
+	if err != nil {
+		return err
+	}
+	if s.Pins == nil {
+		s.Pins = map[string]string{}
+	}
+	for name := range s.Pins {
+		if _, ok := sources[name]; !ok {
+			delete(s.Pins, name)
+		}
+	}
+	for _, name := range sortedKeys(sources) {
+		source := sources[name]
+		prefix := skillRoot + name + "/"
+		status := "installed"
+		var files map[string]string
+		if source.Ref != "" {
+			pin := digest(pretty(source))
+			if (o.command == "sync" || o.command == "init" || o.command == "skill sync") && !o.directoriesOnly {
+				files, err = source.fetch()
+				s.Pins[name] = pin
+			} else {
+				if s.Pins[name] != pin {
+					status = "pending"
+				}
+				found := false
+				for path, hash := range s.Files {
+					if !strings.HasPrefix(path, prefix) {
+						continue
+					}
+					found = true
+					info, e := checked(root, path)
+					if e != nil || info == nil || !info.Mode().IsRegular() {
+						status = "missing"
+						break
+					}
+					b, e := os.ReadFile(filepath.Join(root, path))
+					if e != nil || digest(b) != hash {
+						status = "modified"
+						break
+					}
+				}
+				if !found {
+					status = "missing"
+				}
+				if status != "installed" && o.command != "skill list" {
+					m.PendingSkills = append(m.PendingSkills, change{status: "skill-" + status, path: prefix})
+				}
+			}
+		} else {
+			files, err = source.local(root)
+			delete(s.Pins, name)
+		}
+		if err != nil {
+			return fmt.Errorf("skill %s: %w", name, err)
+		}
+		for p, text := range files {
+			path := prefix + p
+			m.Files[path] = text
+			if o.command == "skill list" {
+				info, e := checked(root, path)
+				if e != nil || info != nil && !info.Mode().IsRegular() {
+					status = "conflict"
+					continue
+				}
+				if info == nil {
+					if status == "installed" {
+						status = "missing"
+					}
+					continue
+				}
+				b, e := os.ReadFile(filepath.Join(root, path))
+				if e != nil || string(b) != text {
+					status = "modified"
+				}
+			}
+		}
+		if o.command == "skill list" {
+			o.emit(map[string]string{"name": name, "source": source.Source, "ref": source.Ref, "status": status}, name+" "+source.Source+" "+source.Ref+" "+status)
+		}
+	}
+	return m.validate()
+}

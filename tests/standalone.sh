@@ -19,7 +19,7 @@ echo '{"version":1,"name":"study","layout":{"decisions":"context/decisions","rep
 "$bin" config validate --config "$PWD/space.json"
 "$bin" --json config --help | jq -e '.data|contains("show")'
 if "$bin" check --json >result; then exit 1; else [[ $? == 1 ]]; fi
-jq -e '.code==1 and (.items|length)==3' result
+jq -e '.code==1 and ([.items[]|select(.status=="missing")]|length)==3' result
 for invalid in '{"version":2}' '{"version":1,"name":"a","name":"b"}' '{"version":1,"name":"study","layout":{"x":"DECISIONS"}}' '{"version":1,"name":"study","layout":{"repos":"../out"}}' '{"version":1,"name":"study","conventions":{"decisions":{"filename":"{foo}"}}}' '{"unknown":1}' '{"directories":null}'; do
   echo "$invalid" > space.json
   if "$bin" config validate --json >result; then exit 1; fi

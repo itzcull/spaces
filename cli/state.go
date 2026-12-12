@@ -14,6 +14,7 @@ import (
 )
 
 type state struct {
+	Pins    map[string]string `json:"pins,omitempty"`
 	path    string
 	Files   map[string]string `json:"files,omitempty"`
 	History []entry           `json:"history"`

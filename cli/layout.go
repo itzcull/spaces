@@ -85,5 +85,8 @@ func resolveConfig(data []byte) (manifest, error) {
 			return m, fmt.Errorf("invalid child name %s", key)
 		}
 	}
+	if _, err := c.sources(); err != nil {
+		return m, err
+	}
 	return m, m.validate()
 }

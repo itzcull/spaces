@@ -15,11 +15,12 @@ type registration struct {
 }
 
 type manifest struct {
-	Config      *config           `json:"-"`
-	Source      string            `json:"-"`
-	Directories []string          `json:"directories"`
-	Files       map[string]string `json:"files"`
-	Migrations  [][]move          `json:"migrations"`
+	PendingSkills []change          `json:"-"`
+	Config        *config           `json:"-"`
+	Source        string            `json:"-"`
+	Directories   []string          `json:"directories"`
+	Files         map[string]string `json:"files"`
+	Migrations    [][]move          `json:"migrations"`
 }
 
 type move struct {

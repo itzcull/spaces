@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export XDG_STATE_HOME="$tmp/state"
+unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
+bin="$tmp/spaces"
+(cd cli && go build -o "$bin" .)
+mkdir "$tmp/study"
+cd "$tmp/study"
+"$bin" init "$tmp/team"
+cd "$tmp/team"
+"$bin" skill list --json | jq -e '.items|length==3'
+mkdir -p skills/review/refs
+printf 'review' > skills/review/SKILL.md
+printf 'notes' > skills/review/refs/a
+"$bin" skill add ./skills/review
+[[ ! -d .agents/skills/review ]]
+"$bin" skill sync
+cmp skills/review/refs/a .agents/skills/review/refs/a
+echo mine > .agents/skills/review/refs/a
+echo updated > skills/review/SKILL.md
+if "$bin" sync; then exit 1; fi
+grep review .agents/skills/review/SKILL.md
+"$bin" skill remove review
+"$bin" sync
+grep mine .agents/skills/review/refs/a
+jq '.conventions.decisions.skill="./skills/review"' space.json > next && mv next space.json
+"$bin" sync
+grep updated .agents/skills/spaces-decisions/SKILL.md
+if "$bin" skill remove spaces-cli; then exit 1; fi
+ln -s /tmp skills/review/bad
+if "$bin" skill sync; then exit 1; fi
+unlink skills/review/bad
+mkdir "$tmp/remote"
+git -C "$tmp/remote" init -q
+echo pinned > "$tmp/remote/SKILL.md"
+git -C "$tmp/remote" add .
+git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qm init
+"$bin" skill add "file://$tmp/remote" --ref HEAD
+echo later > "$tmp/remote/SKILL.md"
+git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qam changed
+"$bin" skill sync
+grep pinned .agents/skills/remote/SKILL.md
+"$bin" check

@@ -13,6 +13,10 @@ import (
 )
 
 var commands = map[string]string{
+	"skill add":       "SOURCE [--ref REV] Register a local or pinned Git skill",
+	"skill remove":    "NAME Stop managing a custom skill; keep its files",
+	"skill list":      "Show selected sources and local installation state",
+	"skill sync":      "Install declared skills only",
 	"list":            "List registered spaces",
 	"inspect":         "Show observed differences without changes",
 	"check":           "Report drift without writing (exit 1 for drift)",
@@ -37,6 +41,7 @@ type result struct {
 }
 type options struct {
 	command, target, configPath string
+	ref                         string
 	templates, args             []string
 	directoriesOnly, diff, json bool
 	out                         *result
@@ -86,6 +91,7 @@ func main() {
 func (o *options) run(args []string) (int, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	flags.StringVar(&o.ref, "ref", "", "Git revision for skill add")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -128,6 +134,17 @@ func (o *options) run(args []string) (int, error) {
 	}
 	if o.diff && o.command != "plan" || o.directoriesOnly && o.command != "sync" || len(o.templates) > 0 && o.command != "init" && o.command != "adopt" {
 		return 0, errors.New("invalid option for " + o.command)
+	}
+	if o.ref != "" && o.command != "skill add" {
+		return 0, errors.New("--ref requires skill add")
+	}
+	switch o.command {
+	case "skill add", "skill remove":
+		if len(rest) != 1 {
+			return 0, fmt.Errorf("expected one argument for %s", o.command)
+		}
+		o.args = rest
+		rest = nil
 	}
 	o.target = "."
 	if len(rest) > 1 || (*space != "" && (len(rest) > 0 || o.configPath != "")) || o.configPath != "" && len(rest) > 0 && o.command != "init" && o.command != "adopt" {
@@ -189,7 +206,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		return 0, nil
 	}
 	switch opt.command {
-	case "init", "sync", "migrate", "rollback":
+	case "init", "sync", "migrate", "rollback", "skill add", "skill remove", "skill sync":
 		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return 0, err
@@ -198,6 +215,12 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}
+	}
+	if strings.HasPrefix(opt.command, "skill ") && m.Config == nil {
+		return 0, errors.New("skill commands require version 1")
+	}
+	if opt.command == "skill add" || opt.command == "skill remove" {
+		return 0, opt.skillEdit(root, m)
 	}
 	if m.Config != nil {
 		moves, err := opt.compare(root, m.Config)
@@ -223,6 +246,18 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if m.Config != nil && opt.command != "rollback" && opt.command != "migrate" {
+		if err := opt.prepareSkills(root, &m, state); err != nil {
+			return 0, err
+		}
+		if opt.command == "skill list" {
+			return 0, nil
+		}
+		if opt.command == "skill sync" {
+			m.Directories = nil
+			opt.command = "sync"
+		}
+	}
 	if opt.command == "rollback" {
 		return 0, state.rollback(root, m)
 	}
@@ -239,6 +274,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		return 0, errors.New("pending moves require explicit migration")
 	}
 	changes, err := inspectTree(root, m, state)
+	changes = append(changes, m.PendingSkills...)
 	if err != nil {
 		return 0, err
 	}
