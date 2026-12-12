@@ -18,7 +18,8 @@ jq -e '.items[] | select((.root // "")|endswith("/domains/eng")) |
   ([.items[]|select(.path|startswith(".agents/skills/")) | select(.diff|contains("SKILL.md"))]|length)==3 and
   any(.items[]; .path=="space.json") and any(.items[]; .path==".spaces/snapshot.json")' preview
 [[ ! -e domains/eng ]]
-"$bin" sync --recursive
+"$bin" sync --recursive --json > receipt
+jq -e '.items[] | select(.root|endswith("/domains/eng")) | any(.items[]; .path=="space.json" and .status=="created") and any(.items[]; .path==".spaces/snapshot.json" and .status=="created")' receipt
 [[ -f domains/eng/space.json ]]
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
 echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md

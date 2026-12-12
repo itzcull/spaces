@@ -150,6 +150,9 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		}
 		m, err := resolve(data)
 		if err != nil {
+			if opt.configPath == "" && len(opt.templates) == 0 && !namePattern.MatchString(filepath.Base(root)) {
+				return m, fmt.Errorf("%w; try spaces %s %q --config INPUT", err, opt.command, root)
+			}
 			return m, err
 		}
 		if m.Config != nil {
@@ -178,14 +181,22 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 				}
 			}
 			if opt.dryRun {
+				change{status: "create", path: "space.json"}.report(root, m, opt)
+				if m.Config != nil {
+					change{status: "create", path: snapshotPath}.report(root, m, opt)
+				}
 				return m, nil
 			}
 		}
 		if err = createFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
 			return m, err
 		}
+		change{status: "created", path: "space.json"}.report(root, m, opt)
 		if m.Config != nil {
-			return m, saveBaseline(root, m.Config)
+			if err := saveBaseline(root, m.Config); err != nil {
+				return m, err
+			}
+			change{status: "created", path: snapshotPath}.report(root, m, opt)
 		}
 		return m, nil
 	}

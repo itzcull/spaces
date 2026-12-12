@@ -20,10 +20,14 @@ grep 'adopt .*--config' help
 if grep -q -- '--diff' help; then exit 1; fi
 "$bin" adopt --dry-run --json > preview
 [[ ! -e space.json && ! -e .spaces ]]
+jq -e '[.items[]|select(.status=="create").path] == ["space.json",".spaces/snapshot.json"]' preview
 jq -e 'any(.items[]; .resource=="meetings" and .origin=="inferred") and any(.items[]; .resource=="repos" and .origin=="default")' preview
 "$bin" adopt --dry-run --config "$tmp/new/space.json" . --json | jq -e '.data.layout.meetings=="meetings"'
 [[ ! -e space.json && ! -e .spaces ]]
+"$bin" adopt --dry-run --template base --json | jq -e '[.items[].path]==["space.json"]'
 "$bin" adopt > result
+grep '^created space.json' result
+grep '^created .spaces/snapshot.json' result
 grep 'Adopted .*study' result
 grep 'repos -> repos (default)' result
 jq -e '.layout.meetings=="knowledge/meetings"' space.json
