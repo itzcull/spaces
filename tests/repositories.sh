@@ -93,7 +93,7 @@ git -C repos/project fetch -q
 grep mine repos/project/local
 "$bin" repo list --json | jq -e '.items==[]'
 if "$bin" repo add https://token@example.org/team/code.git --branch main --json >result; then exit 1; fi
-! grep token result
+if grep -q token result; then exit 1; fi
 
 # A remote that becomes a space needs its own declaration and ownership.
 "$bin" init "$tmp/follower"

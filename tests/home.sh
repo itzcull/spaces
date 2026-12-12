@@ -6,7 +6,7 @@ nix eval --offline --impure --json --expr '
     flake = builtins.getFlake (toString ./.);
     check = system: instances:
       let result = flake.inputs.home-manager.lib.homeManagerConfiguration {
-        pkgs = flake.inputs.nixpkgs.legacyPackages.${system};
+        pkgs = builtins.getAttr system flake.inputs.nixpkgs.legacyPackages;
         modules = [
           flake.homeModules.default
           {
