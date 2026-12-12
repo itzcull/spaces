@@ -244,6 +244,9 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 	for _, p := range plan {
 		if apply {
 			result, err := p.sync(root)
+			if result == "advanced" || result == "cloned" && err == nil || p.createdParent {
+				o.out.changed = true
+			}
 			if p.createdParent && (err != nil || o.command == "repo sync") {
 				change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
 			}

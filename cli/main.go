@@ -74,6 +74,10 @@ func supportsFlag(command, name string) bool {
 }
 
 type result struct {
+	Outcome      string `json:"outcome"`
+	Recovery     string `json:"recovery,omitempty"`
+	Details      any    `json:"details,omitempty"`
+	changed      bool
 	NotProcessed []string    `json:"notProcessed,omitempty"`
 	ErrorCode    failureCode `json:"errorCode,omitempty"`
 	Retryable    bool        `json:"retryable,omitempty"`
@@ -119,18 +123,14 @@ func (o options) data(v any) {
 func main() {
 	o := options{out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
-	if err != nil {
-		o.out.fail(err)
-		code = o.out.Code
-		if !o.json {
-			fmt.Fprintln(os.Stderr, "spaces:", err)
-		}
+	o.out.finish(code, err)
+	if err != nil && !o.json {
+		fmt.Fprintln(os.Stderr, "spaces:", err)
 	}
 	if o.json {
-		o.out.Code = code
 		_ = json.NewEncoder(os.Stdout).Encode(o.out)
 	}
-	os.Exit(code)
+	os.Exit(o.out.Code)
 }
 
 func selector(target *string) func(string) error {
@@ -478,6 +478,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		outcome, err := state.rollback(root, m)
 		if outcome.Version != 0 {
 			opt.out.Data = outcome
+			opt.out.changed = len(outcome.Restored) > 0
 			if !opt.json {
 				for _, path := range outcome.Restored {
 					fmt.Printf("restored %s\n", path)
@@ -531,7 +532,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	if opt.preflight || opt.command == "migrate" || opt.command == "sync" || opt.command == "init" {
 		for _, change := range changes {
 			if change.status == "conflict" {
-				return 0, fail(resourceConflict, "conflicting resource: %s", change.path)
+				return 0, &pathConflict{path: change.path}
 			}
 		}
 		if opt.preflight {
@@ -546,7 +547,11 @@ func (opt options) apply(root string, m manifest) (int, error) {
 				return 0, err
 			}
 		}
-		if err := synchronize(root, m, state, changes, opt.directoriesOnly); err != nil {
+		completed, err := synchronize(root, m, state, changes, opt.directoriesOnly)
+		if err != nil {
+			for _, c := range completed {
+				c.report(root, m, opt)
+			}
 			return 0, err
 		}
 	}

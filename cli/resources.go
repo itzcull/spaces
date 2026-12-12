@@ -142,6 +142,9 @@ func (c change) report(root string, m manifest, opt options) {
 			c.status = "updated"
 		}
 	}
+	if c.status == "created" || c.status == "updated" {
+		opt.out.changed = true
+	}
 	item := map[string]string{"status": c.status, "path": c.path}
 	line := c.status + " " + c.path
 	if c.status == "conflict" {
@@ -154,14 +157,14 @@ func (c change) report(root string, m manifest, opt options) {
 	opt.emit(item, line)
 }
 
-func synchronize(root string, m manifest, s *state, changes []change, directoriesOnly bool) error {
-	for _, c := range changes {
+func synchronize(root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {
+	for i, c := range changes {
 		if directoriesOnly && c.status != "missing" {
 			continue
 		}
 		info, err := checked(root, c.path)
 		if err != nil {
-			return err
+			return changes[:i], err
 		}
 		path := filepath.Join(root, c.path)
 		switch c.status {
@@ -173,24 +176,24 @@ func synchronize(root string, m manifest, s *state, changes []change, directorie
 			}
 		case "update":
 			if info == nil || !info.Mode().IsRegular() {
-				return fmt.Errorf("file changed during synchronization: %s", path)
+				return changes[:i], fmt.Errorf("file changed during synchronization: %s", path)
 			}
 			var data []byte
 			data, err = os.ReadFile(path)
 			if err != nil {
-				return err
+				return changes[:i], err
 			}
 			if s.Files[c.path] != digest(data) {
-				return fmt.Errorf("file changed during synchronization: %s", path)
+				return changes[:i], fmt.Errorf("file changed during synchronization: %s", path)
 			}
 			err = replace(path, []byte(m.Files[c.path]), info.Mode().Perm())
 		}
 		if err != nil {
-			return err
+			return changes[:i], err
 		}
 	}
 	if directoriesOnly {
-		return nil
+		return changes, nil
 	}
 	if len(m.Files) > 0 || s.Files != nil {
 		s.Files = map[string]string{}
@@ -198,5 +201,5 @@ func synchronize(root string, m manifest, s *state, changes []change, directorie
 			s.Files[path] = digest([]byte(text))
 		}
 	}
-	return s.save()
+	return changes, s.save()
 }

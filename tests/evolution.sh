@@ -77,7 +77,7 @@ echo preserve > occupied/note
 for target in "annex/calls" occupied; do
   jq --arg path "$target" 'del(.layout.spaces) | .layout.meetings=$path' space.json > next && mv next space.json
   if "$bin" migration generate Impossible --json > result; then exit 1; fi
-  jq -e --arg path "$target" '.errorCode=="migration_endpoint" and (.error | contains($path))' result
+  jq -e --arg path "$target" '.errorCode=="migration_endpoint" and .details.resource=="meetings" and .details.from=="meetings" and .details.to==$path and .recovery=="review_endpoints" and (.error | contains($path))' result
   cmp original .spaces/snapshot.json
   [[ ! -e .spaces/migrations && ! -e annex/calls && -s occupied/note ]]
 done

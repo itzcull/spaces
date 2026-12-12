@@ -191,7 +191,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 			return fmt.Errorf("cannot generate migration: %w", err)
 		}
 		if len(pending) == 0 {
-			return fail(migrationEndpoint, "destination already occupied: %s; restore the source before generating a move", t.Operations[0].To)
+			return &endpointConflict{t.Operations[0], fmt.Errorf("destination already occupied; restore the source before generating a move")}
 		}
 	}
 	dir := filepath.Join(root, versionsDir)
@@ -202,6 +202,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if err := createFile(path, pretty(t)); err != nil {
 		return err
 	}
+	o.out.changed = true
 	if !t.Draft {
 		if err := replace(filepath.Join(root, snapshotPath), pretty(m.Config), 0644); err != nil {
 			return fmt.Errorf("snapshot not updated; review %s: %w", path, err)
@@ -214,7 +215,10 @@ func (o options) generate(root string, m manifest, s *state) error {
 // Match the entire layout at one version boundary. A later move can consume an earlier destination.
 func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]move, error) {
 	current := map[string]string{}
-	type endpoint struct{ resource, path string }
+	type endpoint struct {
+		op   operation
+		path string
+	}
 	endpoints := map[string]endpoint{}
 	for _, t := range m.Versions {
 		for _, op := range t.Operations {
@@ -222,28 +226,28 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 				current[op.Resource] = op.From
 			}
 			for _, p := range []string{op.From, op.To} {
-				if other, ok := endpoints[pathKey(p)]; ok && (other.resource != op.Resource || other.path != p) {
+				if other, ok := endpoints[pathKey(p)]; ok && (other.op.Resource != op.Resource || other.path != p) {
 					return nil, fmt.Errorf("ambiguous ownership of %s", p)
 				}
-				endpoints[pathKey(p)] = endpoint{op.Resource, p}
+				endpoints[pathKey(p)] = endpoint{op, p}
 			}
 		}
 	}
 	observed := map[string]string{}
 	for _, e := range endpoints {
-		path, key := e.path, e.resource
+		path, key := e.path, e.op.Resource
 		info, err := checked(root, path)
 		if err != nil {
-			return nil, fail(migrationEndpoint, "%s: %w", path, err)
+			return nil, &endpointConflict{e.op, err}
 		}
 		if info == nil {
 			continue
 		}
 		if !info.IsDir() {
-			return nil, fail(migrationEndpoint, "expected a directory at %s", path)
+			return nil, &endpointConflict{e.op, fmt.Errorf("expected a directory at %s", path)}
 		}
 		if observed[key] != "" {
-			return nil, fail(migrationEndpoint, "conflicting migration endpoints: %s and %s", observed[key], path)
+			return nil, &endpointConflict{e.op, fmt.Errorf("conflicting migration endpoints: %s and %s", observed[key], path)}
 		}
 		observed[key] = path
 	}
@@ -277,7 +281,7 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 	for _, t := range m.Versions[match:] {
 		for _, op := range t.Operations {
 			if _, err := fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
-				return nil, fail(migrationEndpoint, "%s: %w", op.Resource, err)
+				return nil, &endpointConflict{op, err}
 			}
 		}
 	}

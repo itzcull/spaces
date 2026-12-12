@@ -34,7 +34,29 @@ func fail(code failureCode, format string, args ...any) error {
 	return &failure{code: code, cause: fmt.Errorf(format, args...)}
 }
 
+type pathConflict struct{ path string }
+
+func (e *pathConflict) Error() string { return "conflicting resource: " + e.path }
+
+type endpointConflict struct {
+	move  operation
+	cause error
+}
+
+func (e *endpointConflict) Error() string {
+	return fmt.Sprintf("%s -> %s: %v", e.move.From, e.move.To, e.cause)
+}
+func (e *endpointConflict) Unwrap() error { return e.cause }
+
 func failureCodeOf(err error) failureCode {
+	var conflict *pathConflict
+	if errors.As(err, &conflict) {
+		return resourceConflict
+	}
+	var endpoint *endpointConflict
+	if errors.As(err, &endpoint) {
+		return migrationEndpoint
+	}
 	var f *failure
 	if errors.As(err, &f) {
 		return f.code
@@ -42,9 +64,41 @@ func failureCodeOf(err error) failureCode {
 	return ""
 }
 
-func (r *result) fail(err error) {
+var recoveryActions = map[failureCode]string{
+	resourceConflict: "review_local_changes", migrationEndpoint: "review_endpoints",
+	migrationHistory: "review_history", rollbackBlocked: "preserve_edits",
+	invalidDecision: "review_decision_ids", invalidDecisionLink: "review_decision_links",
+	invalidSelector: "correct_selector", lockBusy: "wait_and_recheck",
+	repoClone: "verify_remote_branch", repoIgnoredConflict: "preserve_ignored_file", skillFetch: "verify_skill_source",
+}
+
+func (r *result) finish(code int, err error) {
+	r.Code = code
+	r.Outcome = "success"
+	if code == 1 {
+		r.Outcome = "drift"
+	}
+	if err == nil {
+		return
+	}
 	r.Code = 2
+	r.Outcome = "failure"
+	if r.changed {
+		r.Outcome = "partial"
+	}
+	var conflict *pathConflict
+	var endpoint *endpointConflict
+	switch {
+	case errors.As(err, &conflict):
+		r.Details = map[string]string{"path": conflict.path}
+	case errors.As(err, &endpoint):
+		r.Details = endpoint.move
+	}
 	r.Error = err.Error()
 	r.ErrorCode = failureCodeOf(err)
+	r.Recovery = recoveryActions[r.ErrorCode]
+	if r.Recovery == "" {
+		r.Recovery = "inspect_failure"
+	}
 	r.Retryable = r.ErrorCode == lockBusy
 }

@@ -24,13 +24,17 @@ jq -e '.items[] | select(.root|endswith("/domains/eng")) | any(.items[]; .path==
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
 echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md
 if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '.errorCode=="resource_conflict"' failure
+jq -e '.outcome=="failure" and .errorCode=="resource_conflict" and .details.path==".agents/skills/spaces-cli/SKILL.md" and .recovery=="review_local_changes"' failure
 [[ ! -d domains/eng/spaces/tools ]]
 cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SKILL.md
 "$bin" sync --recursive
 "$bin" list --recursive --json | jq -e '.items|length==4'
 "$bin" check --recursive
-"$bin" doctor --json | jq -e '.code==0'
+"$bin" doctor --json | jq -e '.code==0 and .outcome=="success"'
+rmdir domains/eng/scratch
+if "$bin" check --recursive --json > drift; then exit 1; fi
+jq -e '.outcome=="drift" and .items[1].outcome=="drift"' drift
+"$bin" sync --recursive
 if "$bin" decision list --recursive; then exit 1; fi
 git init -qb main "$tmp/stage"
 echo original > "$tmp/stage/note"
@@ -39,7 +43,7 @@ git -C "$tmp/stage" -c user.name=test -c user.email=test@example.com commit -qm 
 "$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/sales/space.json
 rmdir domains/sales/repos
 if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '.errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error|contains("not processed:")|not) and
+jq -e '.outcome=="partial" and .items[0].outcome=="success" and .items[-1].outcome=="partial" and .errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error|contains("not processed:")|not) and
   (.items[-1] | .errorCode=="repo_clone" and any(.items[]; .path=="repos" and .status=="created"))' failure
 [[ -d domains/sales/repos && ! -e domains/sales/repos/stage ]]
 "$bin" repo remove stage --config domains/sales/space.json

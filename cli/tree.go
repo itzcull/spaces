@@ -123,6 +123,7 @@ func (o options) tree(roots []node) (int, error) {
 			continue
 		}
 		if n.Missing && o.command == "plan" {
+			step.out.finish(0, nil)
 			if err := step.previewChild(n); err != nil {
 				return 0, err
 			}
@@ -135,9 +136,9 @@ func (o options) tree(roots []node) (int, error) {
 			step.command = "init"
 		}
 		resultCode, err := step.execute(n.Path, n.item)
-		step.out.Code = resultCode
+		step.out.finish(resultCode, err)
+		o.out.changed = o.out.changed || step.out.changed
 		if err != nil {
-			step.out.fail(err)
 			o.emit(step.out, "failed "+n.Path)
 			for _, next := range nodes[i+1:] {
 				o.out.NotProcessed = append(o.out.NotProcessed, next.Path)
