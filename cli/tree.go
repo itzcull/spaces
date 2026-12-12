@@ -139,11 +139,13 @@ func (o options) tree(roots []node) (int, error) {
 		if err != nil {
 			step.out.fail(err)
 			o.emit(step.out, "failed "+n.Path)
-			var remaining []string
 			for _, next := range nodes[i+1:] {
-				remaining = append(remaining, next.Path)
+				o.out.NotProcessed = append(o.out.NotProcessed, next.Path)
 			}
-			return 0, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(remaining, ", "))
+			if len(o.out.NotProcessed) == 0 {
+				return 0, fmt.Errorf("%s: %w", n.Path, err)
+			}
+			return 0, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(o.out.NotProcessed, ", "))
 		}
 		if o.json {
 			o.out.Items = append(o.out.Items, step.out)

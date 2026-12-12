@@ -8,6 +8,8 @@ import (
 type failureCode string
 
 const (
+	repoClone           failureCode = "repo_clone"
+	repoIgnoredConflict failureCode = "repo_ignored_conflict"
 	skillFetch          failureCode = "skill_fetch"
 	migrationEndpoint   failureCode = "migration_endpoint"
 	invalidDecision     failureCode = "invalid_decision"

@@ -44,6 +44,8 @@ func (o options) repoEdit(root string, m manifest) error {
 
 type checkout struct {
 	repository
+	createdParent  bool
+	ConflictPath   string `json:"conflictPath,omitempty"`
 	Name           string `json:"name"`
 	Path           string `json:"path"`
 	Status         string `json:"status,omitempty"`
@@ -106,14 +108,52 @@ func (p checkout) status(root string) string {
 	return "diverged"
 }
 
+// Git status omits ignored files. Keep merge --no-overwrite-ignore as the final guard.
+func ignoredConflict(dir, target string) (string, error) {
+	ignored, err := git(dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard")
+	if err != nil || ignored == "" {
+		return "", err
+	}
+	incoming, err := git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=AMT", "-z", "HEAD", target, "--")
+	if err != nil {
+		return "", err
+	}
+	paths := map[string]bool{}
+	for p := range strings.SplitSeq(incoming, "\x00") {
+		if p == "" {
+			continue
+		}
+		paths[p] = true
+		for parent := filepath.Dir(p); parent != "."; parent = filepath.Dir(parent) {
+			if _, ok := paths[parent]; !ok {
+				paths[parent] = false
+			}
+		}
+	}
+	for path := range strings.SplitSeq(ignored, "\x00") {
+		if _, ok := paths[path]; ok {
+			return path, nil
+		}
+		for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
+			if paths[parent] {
+				return path, nil
+			}
+		}
+	}
+	return "", nil
+}
+
 func (p *checkout) sync(root string) (string, error) {
 	current := p.status(root)
 	dest := filepath.Join(root, p.Path)
 	switch current {
 	case "missing":
 		parent := filepath.Dir(dest)
-		if err := os.MkdirAll(parent, os.ModePerm); err != nil {
-			return "", err
+		if _, err := os.Lstat(parent); os.IsNotExist(err) {
+			if err := os.MkdirAll(parent, os.ModePerm); err != nil {
+				return "", err
+			}
+			p.createdParent = true
 		}
 		stage, err := os.MkdirTemp(parent, ".clone-*")
 		if err != nil {
@@ -121,7 +161,7 @@ func (p *checkout) sync(root string) (string, error) {
 		}
 		defer os.RemoveAll(stage)
 		if _, err = git(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
-			return "", err
+			return "", fail(repoClone, "cannot clone branch %s; check the branch and remote: %w", p.Branch, err)
 		}
 		if b, err := git(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
 			return "", fmt.Errorf("not a branch: %s", p.Branch)
@@ -142,6 +182,13 @@ func (p *checkout) sync(root string) (string, error) {
 			if err != nil {
 				return "", err
 			}
+			conflict, err := ignoredConflict(dest, after)
+			if err != nil {
+				return "", err
+			}
+			if conflict != "" {
+				return "", fail(repoIgnoredConflict, "preserve ignored file %q outside the checkout before retrying", conflict)
+			}
 			if _, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
 				return "", err
 			}
@@ -160,13 +207,31 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 	var plan []checkout
 	for _, name := range sortedKeys(c.Repos) {
 		p := checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
+		if o.directoriesOnly {
+			p.Status = "deferred"
+			o.emit(p, "deferred "+p.Path+" (repository not checked)")
+			continue
+		}
 		if o.command == "repo list" {
 			o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
 			continue
 		}
 		p.Status = p.status(root)
+		if p.Status == "behind" && (!apply || o.preflight) {
+			conflict, err := ignoredConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch)
+			if err != nil {
+				return true, err
+			}
+			if conflict != "" {
+				if o.preflight {
+					return true, fail(repoIgnoredConflict, "%s: preserve ignored file %q before retrying", p.Path, conflict)
+				}
+				p.Status = "blocked"
+				p.ConflictPath = conflict
+			}
+		}
 		switch p.Status {
-		case "missing", "behind":
+		case "missing", "behind", "blocked":
 			drift = true
 		case "occupied", "unsafe", "wrong-remote", "inaccessible":
 			drift = true
@@ -179,6 +244,9 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 	for _, p := range plan {
 		if apply {
 			result, err := p.sync(root)
+			if p.createdParent && (err != nil || o.command == "repo sync") {
+				change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
+			}
 			if err != nil {
 				return true, fmt.Errorf("%s: %w", p.Path, err)
 			}
@@ -198,6 +266,8 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
 			line := p.Status + " " + p.Path
 			switch {
+			case p.ConflictPath != "":
+				line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
 			case p.MayFastForward:
 				line += " (offline preview; sync may fast-forward)"
 			case p.Skipped:

@@ -31,6 +31,17 @@ cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SK
 "$bin" check --recursive
 "$bin" doctor --json | jq -e '.code==0'
 if "$bin" decision list --recursive; then exit 1; fi
+git init -qb main "$tmp/stage"
+echo original > "$tmp/stage/note"
+git -C "$tmp/stage" add note
+git -C "$tmp/stage" -c user.name=test -c user.email=test@example.com commit -qm first
+"$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/sales/space.json
+rmdir domains/sales/repos
+if "$bin" sync --recursive --json > failure; then exit 1; fi
+jq -e '.errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error|contains("not processed:")|not) and
+  (.items[-1] | .errorCode=="repo_clone" and any(.items[]; .path=="repos" and .status=="created"))' failure
+[[ -d domains/sales/repos && ! -e domains/sales/repos/stage ]]
+"$bin" repo remove stage --config domains/sales/space.json
 mv domains/eng "$tmp/real"
 ln -s "$tmp/real" domains/eng
 if "$bin" sync --recursive; then exit 1; fi

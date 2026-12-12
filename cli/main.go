@@ -74,14 +74,15 @@ func supportsFlag(command, name string) bool {
 }
 
 type result struct {
-	ErrorCode failureCode `json:"errorCode,omitempty"`
-	Retryable bool        `json:"retryable,omitempty"`
-	Code      int         `json:"code"`
-	Error     string      `json:"error,omitempty"`
-	Root      string      `json:"root,omitempty"`
-	Source    string      `json:"source,omitempty"`
-	Data      any         `json:"data,omitempty"`
-	Items     []any       `json:"items"`
+	NotProcessed []string    `json:"notProcessed,omitempty"`
+	ErrorCode    failureCode `json:"errorCode,omitempty"`
+	Retryable    bool        `json:"retryable,omitempty"`
+	Code         int         `json:"code"`
+	Error        string      `json:"error,omitempty"`
+	Root         string      `json:"root,omitempty"`
+	Source       string      `json:"source,omitempty"`
+	Data         any         `json:"data,omitempty"`
+	Items        []any       `json:"items"`
 }
 type options struct {
 	dryRun                      bool
@@ -509,7 +510,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		return 0, err
 	}
 	repoDrift := false
-	includeRepos := m.Config != nil && !skillsOnly && !opt.directoriesOnly && opt.command != "migrate"
+	includeRepos := m.Config != nil && !skillsOnly && opt.command != "migrate"
 	changes, err := inspectTree(root, m, state)
 	changes = append(changes, m.PendingSkills...)
 	if err != nil {
@@ -529,7 +530,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			return 0, state.migrate(root, pending)
 		}
 		if includeRepos {
-			if _, err := opt.repositories(root, m.Config, true); err != nil {
+			if _, err := opt.repositories(root, m.Config, !opt.directoriesOnly); err != nil {
 				return 0, err
 			}
 		}

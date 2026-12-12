@@ -22,6 +22,8 @@ commit
 "$bin" repo list --json | jq -e '.items[0].branch=="main"'
 "$bin" plan | grep 'clone repos/project'
 [[ ! -d repos ]]
+PATH=/nonexistent "$bin" sync --directories-only --json | jq -e 'any(.items[]; .path=="repos/project" and .status=="deferred")'
+[[ ! -d repos/project ]]
 "$bin" sync
 grep first repos/project/note
 echo second > "$remote/note"
@@ -32,6 +34,18 @@ after=$(git -C "$remote" rev-parse HEAD)
 [[ $(git -C repos/project rev-parse origin/main) == "$before" ]]
 "$bin" repo sync --json | jq -e --arg old "$before" --arg new "$after" 'any(.items[]; .status=="advanced" and .before==$old and .after==$new)'
 grep second repos/project/note
+echo cache > repos/project/.git/info/exclude
+echo private > repos/project/cache
+echo public > "$remote/cache"
+commit
+if "$bin" repo sync --json > failure; then exit 1; fi
+jq -e '.errorCode=="repo_ignored_conflict" and (.error|contains("cache"))' failure
+"$bin" plan --json | jq -e 'any(.items[]; .status=="blocked" and .conflictPath=="cache")'
+grep private repos/project/cache
+[[ $(git -C repos/project rev-parse HEAD) == "$after" ]]
+mv repos/project/cache "$tmp/private"
+"$bin" repo sync
+grep public repos/project/cache
 git -C repos/project switch -qc feature
 echo third > "$remote/note"
 commit
