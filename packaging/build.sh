@@ -14,6 +14,10 @@ mkdir -- "$2"
 dist=$(cd "$2" && pwd -P)
 cd "$(dirname "$0")/.."
 version=$(<cli/version.txt)
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]; then
+  echo "Invalid version in cli/version.txt" >&2
+  exit 2
+fi
 name="spaces-$version-$target"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -23,5 +27,10 @@ trap 'rm -rf "$tmp"' EXIT
     go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$tmp/spaces" .
 )
 COPYFILE_DISABLE=1 tar -czf "$dist/$name.tar.gz" -C "$tmp" spaces
+
+if [[ $target == darwin-arm64 ]]; then
+  hash=$(shasum -a 256 "$dist/$name.tar.gz" | cut -d ' ' -f1)
+  sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$hash/g" packaging/spaces.rb.in > "$dist/spaces.rb"
+fi
 
 (cd "$dist" && shasum -a 256 ./* > SHA256SUMS)

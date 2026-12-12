@@ -15,6 +15,10 @@ shasum -a 256 -c SHA256SUMS
 [[ $(tar -tzf "$archive") == spaces ]]
 tar -xzf "$archive" -C "$tmp"
 [[ -x $tmp/spaces ]]
+if [[ $target == darwin-arm64 ]]; then
+  ruby -c spaces.rb
+  grep -Fq "$(shasum -a 256 "$archive" | cut -d ' ' -f1)" spaces.rb
+fi
 go version -m "$tmp/spaces" > "$tmp/build"
 grep -q "GOOS=${target%-*}$" "$tmp/build"
 grep -q "GOARCH=${target#*-}$" "$tmp/build"

@@ -1,0 +1,18 @@
+class Spaces < Formula
+  desc "Manage declarative agent workspaces"
+  homepage "https://github.com/itzcull/spaces"
+  url "file://#{__dir__}/spaces-@VERSION@-darwin-arm64.tar.gz"
+  version "@VERSION@"
+  sha256 "@SHA256@"
+
+  depends_on :macos
+  depends_on arch: :arm64
+
+  def install
+    bin.install "spaces"
+  end
+
+  test do
+    assert_equal "spaces #{version}", shell_output("#{bin}/spaces --version").strip
+  end
+end
