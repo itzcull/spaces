@@ -253,7 +253,7 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 		}
 		plan = append(plan, p)
 	}
-	for _, p := range plan {
+	for i, p := range plan {
 		if apply {
 			result, err := p.sync(root)
 			if result == "advanced" || result == "cloned" && err == nil || p.createdParent {
@@ -263,6 +263,12 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 				change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
 			}
 			if err != nil {
+				p.Status = "failed"
+				o.emit(p, "failed "+p.Path)
+				for _, later := range plan[i+1:] {
+					later.Status = "not_processed"
+					o.emit(later, "not processed "+later.Path)
+				}
 				return true, fmt.Errorf("%s: %w", p.Path, err)
 			}
 			p.Status = result

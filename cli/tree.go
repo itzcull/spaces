@@ -170,6 +170,8 @@ func (o options) tree(roots []node) (int, error) {
 			}
 			probe := options{registry: o.registry, command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
 			if _, err := probe.execute(n.Path, n.item); err != nil {
+				o.out.Root = n.Path
+				o.out.Phase = "preflight"
 				return 0, fmt.Errorf("preflight %s: %w", n.Path, err)
 			}
 		}
@@ -183,7 +185,9 @@ func (o options) tree(roots []node) (int, error) {
 			fmt.Println(n.Path)
 		}
 		if n.Missing && o.command == "check" {
-			o.emit(n, "missing child "+n.Path)
+			step.out.finish(1, nil)
+			step.out.Items = append(step.out.Items, n)
+			o.emit(step.out, "missing child "+n.Path)
 			code = 1
 			continue
 		}
@@ -204,6 +208,8 @@ func (o options) tree(roots []node) (int, error) {
 		step.out.finish(resultCode, err)
 		o.out.changed = o.out.changed || step.out.changed
 		if err != nil {
+			o.out.Root = n.Path
+			o.out.Phase = "execution"
 			o.emit(step.out, "failed "+n.Path)
 			for _, next := range nodes[i+1:] {
 				o.out.NotProcessed = append(o.out.NotProcessed, next.Path)

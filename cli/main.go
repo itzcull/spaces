@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -39,7 +40,7 @@ var commands = map[string]string{
 	"check":              "Report drift without writing (exit 1 for drift)",
 	"plan":               "Preview changes; --diff includes managed text",
 	"init":               "Create a new space at PATH",
-	"adopt":              "Record a baseline without moving existing content",
+	"adopt":              "Record a baseline without moving content; --config replaces inference, even with only a name",
 	"sync":               "Provision declared resources without moving knowledge",
 	"migrate":            "Apply pending moves explicitly",
 	"rollback":           "Undo the latest eligible local migration",
@@ -74,6 +75,7 @@ func supportsFlag(command, name string) bool {
 }
 
 type result struct {
+	Phase        string `json:"phase,omitempty"`
 	Outcome      string `json:"outcome"`
 	Recovery     string `json:"recovery,omitempty"`
 	Details      any    `json:"details,omitempty"`
@@ -168,8 +170,13 @@ func (o *options) run(args []string) (int, error) {
 			if arg == "--" {
 				break
 			}
-			if arg == "--json" || arg == "--json=true" {
+			if arg == "--json" {
 				o.json = true
+			}
+			if v, ok := strings.CutPrefix(arg, "--json="); ok {
+				if b, e := strconv.ParseBool(v); e == nil {
+					o.json = b
+				}
 			}
 		}
 		return 0, err
@@ -348,6 +355,15 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if m.Config != nil {
 			if err := m.Config.validateSources(root); err != nil {
 				return 0, err
+			}
+		}
+		if m.Config != nil {
+			if prior, err := baseline(root); err != nil {
+				return 0, err
+			} else if prior != nil && prior.Conventions.Decisions != m.Config.Conventions.Decisions {
+				if _, err := m.Config.decisions(root); err != nil {
+					return 0, err
+				}
 			}
 		}
 		opt.data("valid")

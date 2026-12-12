@@ -26,13 +26,15 @@ jq -e '.items[] | select((.root // "")|endswith("/domains/eng")) |
   ([.items[]|select(.path|startswith(".agents/skills/")) | select(.diff|contains("SKILL.md"))]|length)==3 and
   any(.items[]; .path=="space.json") and any(.items[]; .path==".spaces/snapshot.json")' preview
 [[ ! -e domains/eng ]]
+if "$bin" check --recursive --json > absent;then exit 1;fi
+jq -e '.items[1].code==1 and .items[1].outcome=="drift" and .items[1].items[0].missing' absent
 "$bin" sync --recursive --json > receipt
 jq -e '.items[] | select(.root|endswith("/domains/eng")) | any(.items[]; .path=="space.json" and .status=="created") and any(.items[]; .path==".spaces/snapshot.json" and .status=="created")' receipt
 [[ -f domains/eng/space.json ]]
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
 echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md
 if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '.outcome=="failure" and .errorCode=="resource_conflict" and .details.path==".agents/skills/spaces-cli/SKILL.md" and .recovery=="review_local_changes"' failure
+jq -e '.phase=="preflight" and (.root|endswith("domains/sales")) and .outcome=="failure" and .errorCode=="resource_conflict" and .details.path==".agents/skills/spaces-cli/SKILL.md" and .recovery=="review_local_changes"' failure
 [[ ! -d domains/eng/spaces/tools ]]
 cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SKILL.md
 "$bin" sync --recursive
@@ -52,7 +54,7 @@ git -C "$tmp/stage" -c user.name=test -c user.email=test@example.com commit -qm 
 rmdir domains/sales/repos
 if "$bin" sync --recursive --json > failure; then exit 1; fi
 jq -e '.outcome=="partial" and .items[0].outcome=="success" and .items[-1].outcome=="partial" and .errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error|contains("not processed:")|not) and
-  (.items[-1] | .errorCode=="repo_clone" and any(.items[]; .path=="repos" and .status=="created"))' failure
+  (.items[-1] | .errorCode=="repo_clone" and any(.items[];.path=="repos/stage" and .status=="failed") and any(.items[]; .path=="repos" and .status=="created"))' failure
 [[ -d domains/sales/repos && ! -e domains/sales/repos/stage ]]
 "$bin" repo remove stage --config domains/sales/space.json
 "$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/eng/space.json

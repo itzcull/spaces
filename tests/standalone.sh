@@ -64,6 +64,10 @@ rejectSelector() {
 rejectSelector --config ./relay/space.json --config=./registered/space.json
 rejectSelector --config= --config ./relay/space.json
 rejectSelector --space relay --space relay
+for flag in --json=1 --json=TRUE; do
+  if "$bin" check --space relay --space relay "$flag" > result; then exit 1; fi
+  jq -e '.errorCode=="invalid_selector"' result
+done
 rejectSelector --space= --space relay
 [[ ! -e relay/decisions/002-ambiguous.md && ! -e registered/decisions/001-ambiguous.md ]]
 "$bin" decision create --config ./relay/space.json --json -- '--config' | jq -e '.data.title=="--config"'

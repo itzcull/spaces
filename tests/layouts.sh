@@ -13,6 +13,11 @@ if "$bin" init "$tmp/design room" 2>problem; then exit 1; fi
 grep 'design room.*--config' problem
 "$bin" init "$tmp/new"
 [[ -d "$tmp/new/spaces" && -f "$tmp/new/.spaces/snapshot.json" ]]
+mkdir -p spaces
+touch spaces/east
+echo '{"version":1,"name":"study","spaces":{"east":{}}}' > "$tmp/proposal"
+if "$bin" adopt . --config "$tmp/proposal" --dry-run; then exit 1; fi
+rm spaces/east
 mkdir -p knowledge/meetings knowledge/decisions
 echo keep > knowledge/meetings/a
 "$bin" adopt --help > help
