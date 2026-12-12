@@ -13,7 +13,7 @@ import (
 )
 
 var commands = map[string]string{
-	"doctor":             "Diagnose readiness and recovery without changes",
+	"doctor":             "Diagnose this root only; use check --recursive for descendants",
 	"migration create":   "NAME Scaffold a manual transition",
 	"migration generate": "NAME Write a reviewable layout transition",
 	"migration list":     "List versions and local recovery status",

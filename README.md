@@ -25,8 +25,9 @@ spaces decision create "Use Go"
 spaces decision show 001
 ```
 
-For an existing directory **without** a declaration, use `spaces adopt PATH`.
-Review the mappings, declaration and snapshot. Run `spaces plan PATH --diff`.
+For an existing directory **without** a declaration, preview the mappings
+with `spaces adopt PATH --dry-run`. If they match your layout, run
+`spaces adopt PATH`. Review the declaration and snapshot. Run `spaces plan PATH --diff`.
 If you approve the changes, run `spaces sync PATH` and `spaces check PATH`.
 For an existing space.json, skip adoption. Review any code or skills before
 trusting a space. Use Git for Git sources. Local operations need no agent,

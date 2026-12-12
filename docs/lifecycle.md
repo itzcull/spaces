@@ -3,10 +3,14 @@
 ## Establish a baseline
 
 For a new space, run init. For an existing directory without space.json,
-run adopt. It looks for conventional folders at the root and under context
-and knowledge. If more than one location matches, supply an explicit
-[configuration](declaration.md) using `spaces adopt PATH --config INPUT`.
-Adoption records intent. It does not move knowledge or install skills.
+run `spaces adopt PATH --dry-run`. Check each mapping. An inferred path
+matches a folder at the root or under context or knowledge. A default
+path does not confirm that your knowledge is there.
+
+If a mapping is wrong or ambiguous, supply a reviewed [configuration](declaration.md)
+with `spaces adopt PATH --config INPUT --dry-run`. The preview labels explicit
+mappings as configured. To record the baseline, repeat the command without
+`--dry-run`. Adoption does not move knowledge or install skills.
 
 For v1, commit space.json and .spaces/snapshot.json. The snapshot contains
 resolved defaults. Keep credentials, local machine paths and private
@@ -32,7 +36,11 @@ spaces migration plan
 
 Substitute the actual version. Review the generated snapshot and
 .spaces/migrations/001-organize-meetings.json. Review relative Markdown
-links manually. The scan covers inline links, not every markup syntax.
+links manually. Both plan commands report the file, line and column of
+affected inline links, including angle-bracket and percent-encoded paths.
+The scan does not cover every markup syntax. It does not rewrite links.
+If a source contains a child space, keep the original mapping. Manage
+the child separately.
 If the plan is correct and you approve it, run:
 
 ```sh
@@ -56,8 +64,13 @@ A missing, inconsistent or unfinished version blocks execution.
 
 ## Restore or roll back
 
-Use `spaces doctor` and `spaces migration list`. If an operation was
-interrupted, preserve the declaration, versions and private journal.
+Use `spaces doctor` and `spaces migration list`. A value of `rollback=true`
+means the latest local move passed the rollback checks at inspection time.
+If later edits block rollback, inspect `rollbackReason` in the JSON result.
+The edits can block rollback even when `spaces check` finds no drift.
+
+If an operation was interrupted, preserve the declaration, versions and
+private journal.
 After reviewing the local changes, use `spaces migration rollback` to
 reverse completed steps in one local version. If a destination changed,
 stop. Compare it to the backup. Do not overwrite later work or delete state.
