@@ -77,8 +77,9 @@ func loadState(root string) (*state, error) {
 	stat := info.Sys().(*syscall.Stat_t)
 	// The previous Darwin and Linux packages recorded no nanosecond birth time.
 	identity := fmt.Sprintf("[%s, %d, %d, null]", quoted(root), stat.Dev, stat.Ino)
-	s.path = filepath.Join(base, "spaces", digest([]byte(identity))+".json")
-	data, err := os.ReadFile(s.path)
+	path := filepath.Join(base, "spaces", digest([]byte(identity))+".json")
+	s.path = path
+	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return s, nil
 	}
@@ -86,7 +87,7 @@ func loadState(root string) (*state, error) {
 		return nil, err
 	}
 	if err = json.Unmarshal(data, &s); err != nil || s == nil {
-		return nil, fmt.Errorf("invalid state: %s", s.path)
+		return nil, fmt.Errorf("invalid state: %s", path)
 	}
 	return s, nil
 }

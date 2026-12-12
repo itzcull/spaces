@@ -66,6 +66,19 @@ for name, mode in [('script', 0o755), ('guide', 0o644)]:
     assert path.read_text() == 'b' and path.stat().st_mode & 0o777 == mode
 PY
 
+(
+  export XDG_STATE_HOME="$tmp/invalid-state"
+  mkdir "$tmp/invalid"
+  echo '{"files":{"guide":"old"}}' > "$tmp/invalid/space.json"
+  expect 0 sync "$tmp/invalid"
+  records=("$XDG_STATE_HOME"/spaces/*.json)
+  printf 'null' > "${records[0]}"
+  echo '{"files":{"guide":"new"}}' > "$tmp/invalid/space.json"
+  expect 2 sync "$tmp/invalid"
+  grep -Fq "invalid state: ${records[0]}" "$tmp/err"
+  [[ $(<"$tmp/invalid/guide") == old && $(<"${records[0]}") == null ]]
+)
+
 mkdir "$tmp/aliases"
 echo '{"directories":["first"],"files":{"Café":"one","CAFE\u0301":"two"}}' > "$tmp/aliases/space.json"
 expect 2 sync "$tmp/aliases"
