@@ -50,7 +50,11 @@ func canonical(path string) (string, error) {
 }
 
 func resolveTarget(registry map[string]registration, target string) (string, registration, error) {
-	item, named := registry[target]
+	var item registration
+	var named bool
+	if !filepath.IsAbs(target) {
+		item, named = registry[target]
+	}
 	if named {
 		target = item.Root
 	}

@@ -203,7 +203,13 @@ func (o *options) run(args []string) (int, error) {
 		o.target = rest[0]
 	}
 	if o.configPath != "" && len(rest) == 0 {
-		o.target = filepath.Dir(o.configPath)
+		// A configuration directory is a path, even if its basename is registered.
+		path, err := filepath.Abs(o.configPath)
+		if err != nil {
+			return 0, err
+		}
+		o.configPath = path
+		o.target = filepath.Dir(path)
 	}
 	if *space != "" {
 		o.target = *space

@@ -33,3 +33,13 @@ printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layou
 "$bin" config show --space remote --json | jq -e '.data.layout.meetings=="notes"'
 echo '{}' > "$tmp/host/space.json"
 if "$bin" sync remote; then exit 1; fi
+# A relative config parent can also be the name of a different registered space.
+cd "$tmp"
+"$bin" init ./registered
+"$bin" init ./relay
+printf '{"relay":{"root":"%s"}}' "$tmp/registered" > "$SPACES_REGISTRY"
+"$bin" decision create Local --config ./relay/space.json --json >result
+[[ -f relay/decisions/001-local.md && ! -e registered/decisions/001-local.md ]]
+"$bin" config show --config "$tmp/relay/space.json" --json >absolute
+jq -s -e '.[0].root==.[1].root and .[0].source==.[1].source' result absolute
+"$bin" config show --space relay --json | jq -e '.data.name=="registered"'
