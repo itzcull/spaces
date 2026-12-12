@@ -27,3 +27,6 @@ reject '{"skills":{"note":"abc"},"files":{".agents/skills/note/SKILL.md":"x"}}'
 resolve '{}' | jq -e '.directories == ["repos","scratch"]' >/dev/null
 resolve '{"templates":["maintenance"]}' | jq -e '.files["policies/space.md"] and .files[".agents/skills/space-maintenance/SKILL.md"]' >/dev/null
 reject '{"templates":["maintenance"],"policies":{"space":"overwrite"}}'
+resolve '{"migrations":[[{"from":"old","to":"new"}]]}' | jq -e '.migrations[0][0].to == "new"' >/dev/null
+reject '{"migrations":[[]]}'
+reject '{"migrations":[[{"from":"../old","to":"new"}]]}'

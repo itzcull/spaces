@@ -7,7 +7,14 @@ let
       && builtins.match "[^[:cntrl:]]+" part != null) (lib.splitString "/" path);
   relative = types.addCheck types.str safe;
   templates = import ./templates.nix;
+  move = types.submodule {
+    options = {
+      from = mkOption { type = relative; };
+      to = mkOption { type = relative; };
+    };
+  };
   options = {
+    migrations = mkOption { type = types.listOf (types.nonEmptyListOf move); default = []; };
     templates = mkOption { type = types.listOf name; default = []; };
     directories = mkOption { type = types.listOf relative; default = []; };
     files = mkOption { type = types.attrsOf types.str; default = {}; };
