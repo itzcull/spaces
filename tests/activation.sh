@@ -21,6 +21,7 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
           };
           programs.spaces.instances = {
             sample = { root = "example"; declaration.directories = [ "reports" ]; };
+            modern = { root = "modern"; declaration = { version = 1; name = "modern"; layout.repos = "code"; }; };
             local.root = "checkout";
             absent.root = "absent";
           };
@@ -35,6 +36,7 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
 mkdir "$tmp/checkout"
 echo '{"templates":["maintenance"]}' > "$tmp/checkout/space.json"
 "$activate"
+[[ -d $tmp/modern/code && ! -d $tmp/modern/.agents && ! -d $tmp/modern/.spaces ]]
 [[ -d $tmp/example/reports && ! -e $tmp/absent && ! -e $tmp/checkout/policies/space.md ]]
 "$activate" sync local
 [[ -f $tmp/checkout/policies/space.md ]]

@@ -25,3 +25,11 @@ for invalid in '{"version":2}' '{"version":1,"name":"a","name":"b"}' '{"version"
   if "$bin" config validate --json >result; then exit 1; fi
   jq -e '.code==2 and .error!=null' result
 done
+mkdir "$tmp/host"
+export SPACES_REGISTRY="$tmp/hosts"
+printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layout":{"meetings":"notes"}}}}' "$tmp/host" > "$SPACES_REGISTRY"
+"$bin" sync --space remote --directories-only
+[[ -d "$tmp/host/notes" && ! -d "$tmp/host/.agents" ]]
+"$bin" config show --space remote --json | jq -e '.data.layout.meetings=="notes"'
+echo '{}' > "$tmp/host/space.json"
+if "$bin" sync remote; then exit 1; fi

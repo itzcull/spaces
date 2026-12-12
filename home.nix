@@ -16,7 +16,7 @@ let
   registry = lib.mapAttrs (_: item: {
     home = config.home.homeDirectory;
     root = "${config.home.homeDirectory}/${item.root}";
-    manifest = if item.declaration == null then null else spaces.resolve item.declaration;
+    inherit (item) declaration;
   }) cfg.instances;
   roots = map (item: lib.toLower item.root) (builtins.attrValues cfg.instances);
   uniqueRoot = root: lib.all (other: !(lib.hasPrefix (root + "/") other)) roots;
@@ -42,7 +42,7 @@ in {
         let
           command = "run ${package}/bin/spaces sync ${lib.escapeShellArg key} --directories-only";
           root = lib.escapeShellArg item.root;
-        in if item.manifest != null then command + "\n" else ''
+        in if item.declaration != null then command + "\n" else ''
           if [[ -e ${root}/space.json ]]; then
             ${command}
           else

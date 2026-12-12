@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,9 +10,10 @@ import (
 )
 
 type registration struct {
-	Root     string    `json:"root"`
-	Home     string    `json:"home"`
-	Manifest *manifest `json:"manifest"`
+	Declaration json.RawMessage `json:"declaration"`
+	Root        string          `json:"root"`
+	Home        string          `json:"home"`
+	Manifest    *manifest       `json:"manifest"`
 }
 
 type manifest struct {
@@ -99,6 +101,16 @@ func resolveTarget(registry map[string]registration, target string) (string, reg
 }
 
 func loadManifest(root string, item registration, opt options) (manifest, error) {
+	if len(item.Declaration) > 0 && string(item.Declaration) != "null" {
+		if item.Manifest != nil {
+			return manifest{}, errors.New("multiple host declarations")
+		}
+		m, err := resolve(item.Declaration)
+		if err != nil {
+			return m, fmt.Errorf("host declaration: %w", err)
+		}
+		item.Manifest = &m
+	}
 	local := filepath.Join(root, "space.json")
 	if opt.configPath != "" && opt.command != "init" && opt.command != "adopt" {
 		if filepath.Base(opt.configPath) != "space.json" {

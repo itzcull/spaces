@@ -129,7 +129,7 @@ func (o *options) run(args []string) (int, error) {
 		return 0, err
 	}
 	if *version {
-		o.data("spaces 0.2.0")
+		o.data("spaces 0.6.0-dev")
 		return 0, nil
 	}
 	o.command = flags.Arg(0)
