@@ -62,4 +62,5 @@ def synchronize(root, manifest, state, changes):
             replace(path, files[relative].encode(), path.stat().st_mode & 0o777)
     if files or "files" in state.data:
         state.data["files"] = {key: digest(text.encode()) for key, text in files.items()}
+    if "files" in state.data or state.data.get("history"):
         state.save()

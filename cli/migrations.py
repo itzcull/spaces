@@ -53,6 +53,8 @@ def move_exclusively(source, target):
 
 
 def migrate(root, pending, state):
+    if not pending and state.data["history"]:
+        state.save()
     for _, moves in pending:
         before = [fingerprint(checked(root, move["from"])) for move in moves]
         entry = {"moves": moves, "before": before, "incomplete": True}
@@ -69,6 +71,9 @@ def migrate(root, pending, state):
 
 def rollback(root, manifest, state):
     history = state.data.get("history", [])
+    # A later version may have arrived via Git since the last local migration.
+    if history and not history[-1].get("incomplete"):
+        pending_versions(root, manifest, state)
     if not history or "before" not in history[-1]:
         raise ValueError("No local migration to undo")
     validate_moves(manifest)
@@ -108,17 +113,19 @@ def pending_versions(root, manifest, state):
     verify_history(versions, history)
     pending = []
     for number, moves in enumerate(versions, 1):
-        if number <= len(history):
-            continue
         completed = []
         for move in moves:
             source = checked(root, move["from"])
             target = checked(root, move["to"])
             if source.exists() == target.exists():
                 raise ValueError(f"Expected exactly one of {source} and {target}")
+            if source.exists() and number <= len(history):
+                raise ValueError(f"Layout differs from applied v{number}; review the restored paths")
             if source.exists():
                 fingerprint(source)
             completed.append(target.exists())
+        if number <= len(history):
+            continue
         if all(completed) and not pending:
             history.append({"moves": moves})
         elif any(completed):

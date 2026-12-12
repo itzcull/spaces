@@ -60,3 +60,28 @@ if [[ $EUID != 0 ]]; then
   expect 0 rollback "$root"
   [[ -f $root/old/a && -f $root/file && ! -e $root/new/notes ]]
 fi
+
+for action in sync migrate rollback; do
+  project="$tmp/history-$action"
+  mkdir "$project"
+  echo first > "$project/old"
+  echo '{"templates":[],"migrations":[[{"from":"old","to":"v1"}]]}' > "$project/space.json"
+  expect 0 migrate "$project"
+
+  mv "$project/v1" "$project/old"
+  expect 2 check "$project"
+  mv "$project/old" "$project/v1"
+
+  cp "$project/space.json" "$tmp/v1"
+  echo '{"templates":[],"migrations":[[{"from":"old","to":"v1"}],[{"from":"other","to":"v2"}]]}' > "$project/space.json"
+  echo second > "$project/v2"
+  if [[ $action != rollback ]]; then
+    expect 0 "$action" "$project"
+  fi
+  expect 2 rollback "$project"
+  [[ -f $project/v1 && -f $project/v2 && ! -e $project/old ]]
+  if [[ $action != rollback ]]; then
+    cp "$tmp/v1" "$project/space.json"
+    expect 2 check "$project"
+  fi
+done
