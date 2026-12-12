@@ -74,14 +74,14 @@ func supportsFlag(command, name string) bool {
 }
 
 type result struct {
-	ErrorCode string `json:"errorCode,omitempty"`
-	Retryable bool   `json:"retryable,omitempty"`
-	Code      int    `json:"code"`
-	Error     string `json:"error,omitempty"`
-	Root      string `json:"root,omitempty"`
-	Source    string `json:"source,omitempty"`
-	Data      any    `json:"data,omitempty"`
-	Items     []any  `json:"items"`
+	ErrorCode failureCode `json:"errorCode,omitempty"`
+	Retryable bool        `json:"retryable,omitempty"`
+	Code      int         `json:"code"`
+	Error     string      `json:"error,omitempty"`
+	Root      string      `json:"root,omitempty"`
+	Source    string      `json:"source,omitempty"`
+	Data      any         `json:"data,omitempty"`
+	Items     []any       `json:"items"`
 }
 type options struct {
 	dryRun                      bool
@@ -119,8 +119,8 @@ func main() {
 	o := options{out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	if err != nil {
-		code = 2
-		o.out.Error = err.Error()
+		o.out.fail(err)
+		code = o.out.Code
 		if !o.json {
 			fmt.Fprintln(os.Stderr, "spaces:", err)
 		}
@@ -130,6 +130,16 @@ func main() {
 		_ = json.NewEncoder(os.Stdout).Encode(o.out)
 	}
 	os.Exit(code)
+}
+
+func selector(target *string) func(string) error {
+	return func(value string) error {
+		if value == "" || *target != "" {
+			return fail(invalidSelector, "provide one nonempty selector; do not repeat --config or --space")
+		}
+		*target = value
+		return nil
+	}
 }
 
 func (o *options) run(args []string) (int, error) {
@@ -143,8 +153,9 @@ func (o *options) run(args []string) (int, error) {
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
-	flags.StringVar(&o.configPath, "config", "", "Explicit declaration path")
-	space := flags.String("space", "", "Registered name")
+	var space string
+	flags.Func("config", "Explicit declaration `path`", selector(&o.configPath))
+	flags.Func("space", "Registered `name`", selector(&space))
 	flags.StringArrayVar(&o.templates, "template", nil, "Legacy template for init or adopt (repeatable)")
 	flags.BoolVar(&o.directoriesOnly, "directories-only", false, "Create missing directories only")
 	flags.BoolVar(&o.dryRun, "dry-run", false, "Preview adoption without writing files")
@@ -207,9 +218,6 @@ func (o *options) run(args []string) (int, error) {
 	if flagErr != nil {
 		return 0, flagErr
 	}
-	if flags.Changed("config") && o.configPath == "" || flags.Changed("space") && *space == "" {
-		return 0, errors.New("provide a nonempty --config path or --space name")
-	}
 	if o.recursive && (o.directoriesOnly || o.fresh) || o.fresh && o.directoriesOnly {
 		return 0, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
@@ -226,12 +234,12 @@ func (o *options) run(args []string) (int, error) {
 		o.args = rest
 		rest = nil
 	}
-	if o.configPath != "" && (o.command == "init" || o.command == "adopt") && (len(rest) == 0 || *space != "") {
-		return 0, fmt.Errorf("use spaces %s TARGET --config INPUT with a positional name or path, not --space", o.command)
+	if o.configPath != "" && (o.command == "init" || o.command == "adopt") && (len(rest) == 0 || space != "") {
+		return 0, fail(invalidSelector, "use spaces %s TARGET --config INPUT with a positional name or path, not --space", o.command)
 	}
 	o.target = "."
-	if len(rest) > 1 || (*space != "" && (len(rest) > 0 || o.configPath != "")) || o.configPath != "" && len(rest) > 0 && o.command != "init" && o.command != "adopt" {
-		return 0, errors.New("conflicting selectors or extra arguments")
+	if len(rest) > 1 || (space != "" && (len(rest) > 0 || o.configPath != "")) || o.configPath != "" && len(rest) > 0 && o.command != "init" && o.command != "adopt" {
+		return 0, fail(invalidSelector, "conflicting selectors or extra arguments")
 	}
 	if len(rest) > 0 {
 		o.target = rest[0]
@@ -245,8 +253,8 @@ func (o *options) run(args []string) (int, error) {
 		o.configPath = path
 		o.target = filepath.Dir(path)
 	}
-	if *space != "" {
-		o.target = *space
+	if space != "" {
+		o.target = space
 	}
 	registry := map[string]registration{}
 	if path := os.Getenv("SPACES_REGISTRY"); path != "" {
@@ -258,10 +266,10 @@ func (o *options) run(args []string) (int, error) {
 			return 0, fmt.Errorf("invalid registry: %s", path)
 		}
 	}
-	if *space != "" && registry[*space].Root == "" {
-		return 0, fmt.Errorf("unknown space %s", *space)
+	if space != "" && registry[space].Root == "" {
+		return 0, fail(invalidSelector, "unknown space %s", space)
 	}
-	if o.command == "list" && o.recursive && len(rest) == 0 && *space == "" && o.configPath == "" && len(registry) > 0 {
+	if o.command == "list" && o.recursive && len(rest) == 0 && space == "" && o.configPath == "" && len(registry) > 0 {
 		var roots []node
 		for _, name := range sortedKeys(registry) {
 			root, item, err := resolveTarget(registry, name)
@@ -343,9 +351,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 		defer unix.Close(fd)
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			if errors.Is(err, unix.EWOULDBLOCK) {
-				opt.out.ErrorCode = "lock_busy"
-				opt.out.Retryable = true
-				return 0, fmt.Errorf("space is busy: %s; retry after the current operation finishes", root)
+				return 0, fail(lockBusy, "space is busy: %s; retry after the current operation finishes", root)
 			}
 			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}

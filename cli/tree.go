@@ -137,8 +137,7 @@ func (o options) tree(roots []node) (int, error) {
 		resultCode, err := step.execute(n.Path, n.item)
 		step.out.Code = resultCode
 		if err != nil {
-			step.out.Code = 2
-			step.out.Error = err.Error()
+			step.out.fail(err)
 			o.emit(step.out, "failed "+n.Path)
 			var remaining []string
 			for _, next := range nodes[i+1:] {

@@ -57,3 +57,13 @@ printf '{"relay":{"root":"%s"}}' "$tmp/registered" > "$SPACES_REGISTRY"
 "$bin" config show --config "$tmp/relay/space.json" --json >absolute
 jq -s -e '.[0].root==.[1].root and .[0].source==.[1].source' result absolute
 "$bin" config show --space relay --json | jq -e '.data.name=="registered"'
+rejectSelector() {
+  if "$bin" decision create Ambiguous "$@" --json > result; then exit 1; else [[ $? == 2 ]]; fi
+  jq -e '.errorCode=="invalid_selector" and .root==null' result
+}
+rejectSelector --config ./relay/space.json --config=./registered/space.json
+rejectSelector --config= --config ./relay/space.json
+rejectSelector --space relay --space relay
+rejectSelector --space= --space relay
+[[ ! -e relay/decisions/002-ambiguous.md && ! -e registered/decisions/001-ambiguous.md ]]
+"$bin" decision create --config ./relay/space.json --json -- '--config' | jq -e '.data.title=="--config"'
