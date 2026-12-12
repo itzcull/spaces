@@ -19,11 +19,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def replace(path, data):
+def replace(path, data, mode=0o600):
     with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
         try:
             temp.write(data)
             temp.flush()
+            os.fchmod(temp.fileno(), mode)
             os.fsync(temp.fileno())
             os.replace(temp.name, path)
         finally:

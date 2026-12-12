@@ -50,3 +50,18 @@ expect 0 migrate "$tmp/undo"
 mkdir "$tmp/undo/nested/.git"
 expect 2 rollback "$tmp/undo"
 [[ -f $tmp/undo/new ]]
+
+mkdir "$tmp/modes"
+echo '{"files":{"script":"a","guide":"a"}}' > "$tmp/modes/space.json"
+expect 0 sync "$tmp/modes"
+chmod 755 "$tmp/modes/script"
+chmod 644 "$tmp/modes/guide"
+echo '{"files":{"script":"b","guide":"b"}}' > "$tmp/modes/space.json"
+expect 0 sync "$tmp/modes"
+python3 - "$tmp/modes" <<'PY'
+from pathlib import Path
+import sys
+for name, mode in [('script', 0o755), ('guide', 0o644)]:
+    path = Path(sys.argv[1]) / name
+    assert path.read_text() == 'b' and path.stat().st_mode & 0o777 == mode
+PY

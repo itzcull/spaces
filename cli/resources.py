@@ -59,7 +59,7 @@ def synchronize(root, manifest, state, changes):
         elif action == "update":
             if digest(path.read_bytes()) != state.data["files"][relative]:
                 raise ValueError(f"File changed during synchronization: {path}")
-            replace(path, files[relative].encode())
+            replace(path, files[relative].encode(), path.stat().st_mode & 0o777)
     if files or "files" in state.data:
         state.data["files"] = {key: digest(text.encode()) for key, text in files.items()}
         state.save()
