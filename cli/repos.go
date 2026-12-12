@@ -44,9 +44,13 @@ func (o options) repoEdit(root string, m manifest) error {
 
 type checkout struct {
 	repository
-	Name   string `json:"name"`
-	Path   string `json:"path"`
-	Status string `json:"status,omitempty"`
+	Name           string `json:"name"`
+	Path           string `json:"path"`
+	Status         string `json:"status,omitempty"`
+	MayFastForward bool   `json:"mayFastForward,omitempty"`
+	Skipped        bool   `json:"skipped,omitempty"`
+	Before         string `json:"before,omitempty"`
+	After          string `json:"after,omitempty"`
 }
 
 func (p checkout) status(root string) string {
@@ -102,7 +106,7 @@ func (p checkout) status(root string) string {
 	return "diverged"
 }
 
-func (p checkout) sync(root string) (string, error) {
+func (p *checkout) sync(root string) (string, error) {
 	current := p.status(root)
 	dest := filepath.Join(root, p.Path)
 	switch current {
@@ -130,8 +134,19 @@ func (p checkout) sync(root string) (string, error) {
 		}
 		current = p.status(root)
 		if current == "behind" {
-			_, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", "refs/remotes/origin/"+p.Branch)
-			return "advanced", err
+			before, err := git(dest, "rev-parse", "--verify", "HEAD")
+			if err != nil {
+				return "", err
+			}
+			after, err := git(dest, "rev-parse", "--verify", "refs/remotes/origin/"+p.Branch)
+			if err != nil {
+				return "", err
+			}
+			if _, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
+				return "", err
+			}
+			p.Before, p.After = before, after
+			return "advanced", nil
 		}
 	}
 	return current, nil
@@ -168,16 +183,29 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 				return true, fmt.Errorf("%s: %w", p.Path, err)
 			}
 			p.Status = result
+			p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
 		} else if o.command == "plan" {
 			switch p.Status {
 			case "missing":
 				p.Status = "clone"
 			case "behind":
 				p.Status = "fast-forward"
+			case "unknown", "clean":
+				p.Status = "fetch"
+				p.MayFastForward = true
 			}
 		}
 		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
-			o.emit(p, p.Status+" "+p.Path)
+			line := p.Status + " " + p.Path
+			switch {
+			case p.MayFastForward:
+				line += " (offline preview; sync may fast-forward)"
+			case p.Skipped:
+				line += " (skipped)"
+			case p.Status == "advanced":
+				line += " " + p.Before + " -> " + p.After
+			}
+			o.emit(p, line)
 		}
 	}
 	return drift, nil

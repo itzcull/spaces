@@ -26,7 +26,11 @@ commit
 grep first repos/project/note
 echo second > "$remote/note"
 commit
-"$bin" repo sync
+before=$(git -C repos/project rev-parse HEAD)
+after=$(git -C "$remote" rev-parse HEAD)
+"$bin" plan --json | jq -e 'any(.items[]; .path=="repos/project" and .status=="fetch" and .mayFastForward)'
+[[ $(git -C repos/project rev-parse origin/main) == "$before" ]]
+"$bin" repo sync --json | jq -e --arg old "$before" --arg new "$after" 'any(.items[]; .status=="advanced" and .before==$old and .after==$new)'
 grep second repos/project/note
 git -C repos/project switch -qc feature
 echo third > "$remote/note"
@@ -36,7 +40,7 @@ grep second repos/project/note
 git -C repos/project switch -q main
 echo mine > repos/project/local
 "$bin" repo status | grep dirty
-"$bin" sync
+"$bin" sync --json | jq -e 'any(.items[]; .status=="dirty" and .skipped)'
 grep second repos/project/note
 rm repos/project/local
 git -C repos/project switch -q --detach
