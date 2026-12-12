@@ -5,6 +5,16 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 
+def read_object(path):
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, ValueError) as error:
+        raise ValueError(f"Cannot read {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"Expected a JSON object in {path}")
+    return value
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -24,7 +34,7 @@ class State:
     def __init__(self, root):
         base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
         self.path = base / "spaces" / (digest(os.fsencode(root)) + ".json")
-        self.data = json.loads(self.path.read_text()) if self.path.exists() else {}
+        self.data = read_object(self.path) if self.path.exists() else {}
 
     def save(self):
         data = json.dumps(self.data, sort_keys=True).encode()

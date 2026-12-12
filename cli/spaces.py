@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from resources import inspect_tree, synchronize
-from state import State
+from state import State, read_object
 from migrations import migrate, pending_versions, rollback
 
 
@@ -22,7 +22,10 @@ def resolve(declaration):
     result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
     if result.returncode:
         raise ValueError("Invalid declaration")
-    return json.loads(result.stdout)
+    try:
+        return json.loads(result.stdout)
+    except ValueError as error:
+        raise ValueError("Nix returned an invalid space manifest") from error
 
 
 def load(root, item):
@@ -35,7 +38,7 @@ def load(root, item):
         return item["manifest"]
     if not local.is_file():
         raise ValueError(f"No declaration at {local}; use init or adopt")
-    return resolve(json.loads(local.read_text()))
+    return resolve(read_object(local))
 
 
 def main():
@@ -47,7 +50,7 @@ def main():
     args = parser.parse_args()
     if args.template and args.command not in ("init", "adopt"):
         parser.error("--template requires init or adopt")
-    registry = json.loads(Path(os.environ["SPACES_REGISTRY"]).read_text())
+    registry = read_object(Path(os.environ["SPACES_REGISTRY"]))
     if args.command == "list":
         for name, item in registry.items():
             print(name, item["root"])

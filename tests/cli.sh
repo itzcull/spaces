@@ -64,3 +64,6 @@ fcntl.flock(directory, fcntl.LOCK_EX)
 result = subprocess.run([sys.executable, "-B", "cli/spaces.py", "sync", sys.argv[1]], timeout=5)
 assert result.returncode == 2
 PY
+echo 'not JSON' > "$tmp/existing/space.json"
+expect 2 check "$tmp/existing"
+grep -q 'space.json' "$tmp/err"
