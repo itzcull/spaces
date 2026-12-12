@@ -117,10 +117,17 @@ func (o options) tree(roots []node) (int, error) {
 		if !o.json {
 			fmt.Println(n.Path)
 		}
-		if n.Missing && o.command != "sync" {
+		if n.Missing && o.command == "check" {
 			o.emit(n, "missing child "+n.Path)
-			if o.command == "check" {
-				code = 1
+			code = 1
+			continue
+		}
+		if n.Missing && o.command == "plan" {
+			if err := step.previewChild(n); err != nil {
+				return 0, err
+			}
+			if o.json {
+				o.out.Items = append(o.out.Items, step.out)
 			}
 			continue
 		}
@@ -145,6 +152,25 @@ func (o options) tree(roots []node) (int, error) {
 		code = max(code, resultCode)
 	}
 	return code, nil
+}
+
+func (o options) previewChild(n node) error {
+	data, err := o.initialDeclaration(n.Path)
+	if err != nil {
+		return err
+	}
+	m, err := resolve(data)
+	if err != nil {
+		return err
+	}
+	o.emit(n, "missing child "+n.Path)
+	// Init writes the declaration and snapshot before syncing the managed resources.
+	metadata := manifest{Files: map[string]string{"space.json": string(data), snapshotPath: string(pretty(m.Config))}}
+	for _, path := range []string{"space.json", snapshotPath} {
+		change{status: "create", path: path}.report(n.Path, metadata, o)
+	}
+	_, err = o.apply(n.Path, m)
+	return err
 }
 
 func (o options) doctor(root string, item registration) (int, error) {

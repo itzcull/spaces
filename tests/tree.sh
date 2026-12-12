@@ -12,7 +12,12 @@ cd "$tmp/study"
 echo '{"version":1,"name":"study","spaces":{"eng":{},"sales":{}},"layout":{"spaces":"domains"}}' > space.json
 "$bin" sync
 [[ ! -e domains/eng ]]
-"$bin" plan --recursive | grep 'domains/eng'
+"$bin" plan --recursive --diff --json > preview
+jq -e '.items[] | select((.root // "")|endswith("/domains/eng")) |
+  ([.items[]|select(.status=="mkdir")]|length)==5 and
+  ([.items[]|select(.path|startswith(".agents/skills/")) | select(.diff|contains("SKILL.md"))]|length)==3 and
+  any(.items[]; .path=="space.json") and any(.items[]; .path==".spaces/snapshot.json")' preview
+[[ ! -e domains/eng ]]
 "$bin" sync --recursive
 [[ -f domains/eng/space.json ]]
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
