@@ -32,3 +32,5 @@ expect 1 check study
 mkdir "$root/repos" "$root/scratch"
 expect 0 check study
 rmdir "$root/scratch"
+spaces plan study | grep -q '^mkdir scratch'
+[[ ! -e $root/scratch && ! -e $XDG_STATE_HOME ]]

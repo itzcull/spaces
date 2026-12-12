@@ -38,7 +38,7 @@ def load(root, item):
 def main():
     parser = argparse.ArgumentParser(prog="spaces", description="Maintain agent spaces")
     parser.add_argument("--version", action="version", version="spaces 0.1.0")
-    parser.add_argument("command", choices=["list", "inspect", "check"])
+    parser.add_argument("command", choices=["list", "inspect", "check", "plan"])
     parser.add_argument("target", nargs="?", default=".")
     args = parser.parse_args()
     registry = json.loads(Path(os.environ["SPACES_REGISTRY"]).read_text())
@@ -55,6 +55,8 @@ def main():
     manifest = load(root, item)
     changes = inspect_tree(root, manifest)
     for status, path in changes:
+        if args.command == "plan" and status == "missing":
+            status = "mkdir"
         print(status, path)
     if args.command == "check":
         return int(bool(changes))
