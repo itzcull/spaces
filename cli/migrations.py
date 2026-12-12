@@ -3,9 +3,8 @@ import hashlib
 import os
 import sys
 import json
-from pathlib import Path
 
-from resources import checked
+from resources import checked, path_key
 
 
 def fingerprint(path):
@@ -25,12 +24,12 @@ def validate_moves(manifest):
     for moves in manifest["migrations"]:
         for move in moves:
             for relative in (move["from"], move["to"]):
-                path = Path(relative.casefold())
+                path = path_key(relative)
                 if any(path.is_relative_to(other) or other.is_relative_to(path)
                        for other in paths):
                     raise ValueError(f"Overlapping move at {relative}")
                 for key in [*manifest["files"], *manifest["directories"]]:
-                    managed = Path(key.casefold())
+                    managed = path_key(key)
                     if managed.is_relative_to(path) or (key in manifest["files"]
                                                          and path.is_relative_to(managed)):
                         raise ValueError(f"Move overlaps managed resource: {key}")

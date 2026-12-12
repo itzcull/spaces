@@ -65,3 +65,11 @@ for name, mode in [('script', 0o755), ('guide', 0o644)]:
     path = Path(sys.argv[1]) / name
     assert path.read_text() == 'b' and path.stat().st_mode & 0o777 == mode
 PY
+
+mkdir "$tmp/aliases"
+echo '{"directories":["first"],"files":{"Café":"one","CAFE\u0301":"two"}}' > "$tmp/aliases/space.json"
+expect 2 sync "$tmp/aliases"
+[[ ! -d $tmp/aliases/first && ! -e $tmp/aliases/Café ]]
+echo '{"directories":["first","CAFÉ/note"],"files":{"café":"one"}}' > "$tmp/aliases/space.json"
+expect 2 sync "$tmp/aliases"
+[[ ! -d $tmp/aliases/first ]]

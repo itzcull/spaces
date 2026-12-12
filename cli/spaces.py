@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from resources import checked, inspect_tree, synchronize
+from resources import checked, inspect_tree, synchronize, validate_resources
 from state import State, read_object
 from migrations import migrate, pending_versions, rollback
 
@@ -92,6 +92,7 @@ def main():
             raise ValueError("Space already declared by host")
         declaration = {"templates": args.template or ["base"]}
         manifest = resolve(declaration)
+        validate_resources(manifest)
         if args.command == "init":
             root.mkdir(parents=True)
         elif not root.is_dir():
@@ -102,6 +103,7 @@ def main():
             return 0
     else:
         manifest = load(root, item)
+        validate_resources(manifest)
     if args.command == "sync" and item.get("manifest") is not None and not root.exists():
         root.mkdir(parents=True)
     if args.command in ("init", "sync", "migrate", "rollback"):

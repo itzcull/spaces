@@ -1,6 +1,21 @@
 import os
+from pathlib import Path
+import unicodedata
 
 from state import digest, replace
+
+
+def path_key(relative):
+    return Path(unicodedata.normalize("NFD", relative.casefold()))
+
+
+def validate_resources(manifest):
+    # Nix lowercases ASCII only. Mac volumes can also equate Unicode spellings.
+    paths = [*manifest["files"], *manifest["directories"]]
+    keys = {path_key(path) for path in paths}
+    parents = {parent for key in keys for parent in key.parents}
+    if len(keys) != len(paths) or any(path_key(file) in parents for file in manifest["files"]):
+        raise ValueError("Conflicting resource paths after Unicode normalization")
 
 
 def checked(root, relative):
