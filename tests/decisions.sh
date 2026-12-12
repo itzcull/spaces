@@ -29,5 +29,14 @@ grep Custom context/choices/d-001.md
 "$bin" decision create Next
 "$bin" decision supersede 001 --with 002
 "$bin" decision list --json | jq -e '.items[0].status=="Superseded"'
+"$bin" decision create Concurrent > "$tmp/one" 2>&1 &
+first=$!
+"$bin" decision create Concurrent > "$tmp/two" 2>&1 &
+second=$!
+for pid in "$first" "$second"; do
+  wait "$pid" || [[ $? == 2 ]]
+done
+"$bin" decision list --json | jq -e '(.items|length)>=3 and (.items|length)<=4'
+grep First context/choices/d-001.md
 cp context/choices/d-001.md context/choices/copy.md
 if "$bin" decision create Another; then exit 1; fi

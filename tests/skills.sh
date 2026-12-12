@@ -43,4 +43,8 @@ echo later > "$tmp/remote/SKILL.md"
 git -C "$tmp/remote" -c user.name=Test -c user.email=example@example.com commit -qam changed
 "$bin" skill sync
 grep pinned .agents/skills/remote/SKILL.md
+jq 'del(.conventions.decisions.skill)' space.json > next && mv next space.json
+"$bin" sync
+grep 'spaces decision create' .agents/skills/spaces-decisions/SKILL.md
+[[ -e .agents/skills/spaces-decisions/refs/a ]]
 "$bin" check

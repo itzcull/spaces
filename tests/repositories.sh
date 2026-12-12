@@ -38,6 +38,20 @@ echo mine > repos/project/local
 "$bin" repo status | grep dirty
 "$bin" sync
 grep second repos/project/note
+rm repos/project/local
+git -C repos/project switch -q --detach
+"$bin" repo sync | grep detached
+git -C repos/project switch -q main
+git -C repos/project remote set-url origin "file://$tmp/other"
+if "$bin" repo sync; then exit 1; fi
+git -C repos/project remote set-url origin "file://$remote"
+echo mine > repos/project/local
+git -C repos/project add local
+git -C repos/project -c user.name=test -c user.email=test@example.com commit -qm local
+head=$(git -C repos/project rev-parse HEAD)
+git -C repos/project fetch -q
+"$bin" repo sync | grep diverged
+[[ $(git -C repos/project rev-parse HEAD) == "$head" ]]
 "$bin" repo remove project
 grep mine repos/project/local
 "$bin" repo list --json | jq -e '.items==[]'
