@@ -25,6 +25,11 @@ for invalid in '{"version":2}' '{"version":1,"name":"a","name":"b"}' '{"version"
   if "$bin" config validate --json >result; then exit 1; fi
   jq -e '.code==2 and .error!=null' result
 done
+for args in '--bad-flag --json' '--json --bad-flag'; do
+  # shellcheck disable=SC2086
+  if "$bin" check $args > result; then exit 1; else [[ $? == 2 ]]; fi
+  jq -se 'length==1 and .[0].code==2 and (.[0].error | contains("bad-flag"))' result
+done
 mkdir "$tmp/host"
 export SPACES_REGISTRY="$tmp/hosts"
 printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layout":{"meetings":"notes"}}}}' "$tmp/host" > "$SPACES_REGISTRY"

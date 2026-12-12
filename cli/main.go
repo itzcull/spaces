@@ -49,12 +49,14 @@ var commands = map[string]string{
 }
 
 type result struct {
-	Code   int    `json:"code"`
-	Error  string `json:"error,omitempty"`
-	Root   string `json:"root,omitempty"`
-	Source string `json:"source,omitempty"`
-	Data   any    `json:"data,omitempty"`
-	Items  []any  `json:"items"`
+	ErrorCode string `json:"errorCode,omitempty"`
+	Retryable bool   `json:"retryable,omitempty"`
+	Code      int    `json:"code"`
+	Error     string `json:"error,omitempty"`
+	Root      string `json:"root,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Data      any    `json:"data,omitempty"`
+	Items     []any  `json:"items"`
 }
 type options struct {
 	recursive, preflight        bool
@@ -89,11 +91,6 @@ func (o options) data(v any) {
 
 func main() {
 	o := options{out: &result{Items: []any{}}}
-	for _, a := range os.Args[1:] {
-		if a == "--json" || a == "--json=true" {
-			o.json = true
-		}
-	}
 	code, err := o.run(os.Args[1:])
 	if err != nil {
 		code = 2
@@ -126,6 +123,15 @@ func (o *options) run(args []string) (int, error) {
 	flags.BoolVar(&o.directoriesOnly, "directories-only", false, "Create missing directories only")
 	flags.BoolVar(&o.diff, "diff", false, "Preview proposed managed text")
 	if err := flags.Parse(args); err != nil {
+		// Parsing stops at the first invalid flag, which can precede --json.
+		for _, arg := range args {
+			if arg == "--" {
+				break
+			}
+			if arg == "--json" || arg == "--json=true" {
+				o.json = true
+			}
+		}
 		return 0, err
 	}
 	if *version {
@@ -293,6 +299,11 @@ func (opt options) execute(root string, item registration) (int, error) {
 		}
 		defer unix.Close(fd)
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+			if errors.Is(err, unix.EWOULDBLOCK) {
+				opt.out.ErrorCode = "lock_busy"
+				opt.out.Retryable = true
+				return 0, fmt.Errorf("space is busy: %s; retry after the current operation finishes", root)
+			}
 			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}
 	}

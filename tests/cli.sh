@@ -58,11 +58,13 @@ printf '{"external":{"root":"%s/link/space","home":"%s","manifest":{"directories
 expect 2 sync external
 [[ ! -d $tmp/outside/space ]]
 python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
-import fcntl, os, subprocess, sys
+import fcntl, json, os, subprocess, sys
 directory = os.open(sys.argv[1], os.O_RDONLY)
 fcntl.flock(directory, fcntl.LOCK_EX)
-result = subprocess.run([sys.argv[2], "sync", sys.argv[1]], timeout=5)
+result = subprocess.run([sys.argv[2], "sync", sys.argv[1], "--json"], capture_output=True, timeout=5)
 assert result.returncode == 2
+failure = json.loads(result.stdout)
+assert failure["errorCode"] == "lock_busy" and failure["retryable"]
 PY
 echo 'not JSON' > "$tmp/existing/space.json"
 expect 2 check "$tmp/existing"
