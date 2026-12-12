@@ -31,5 +31,5 @@ let
       cfg = (lib.evalModules {
         modules = [ { inherit options; } { config = declaration; } ] ++ map template selected;
       }).config;
-    in validate cfg;
+    in validate (cfg // { directories = lib.unique cfg.directories; });
 in { inherit resolve; }

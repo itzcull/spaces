@@ -19,3 +19,5 @@ reject '{"files":{"notes":"x"},"directories":["notes/sub"]}'
 reject '{"files":{"notes":"x","notes/sub":"y"}}'
 resolve '{"templates":["domain"]}' | jq -e '.directories | index("meetings")' >/dev/null
 reject '{"templates":["missing"]}'
+resolve '{"templates":["domain","knowledge"],"directories":["meetings"]}' |
+  jq -e '(.directories | length) == 8 and (.directories | index("knowledge/journal"))' >/dev/null
