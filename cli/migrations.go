@@ -206,6 +206,36 @@ func (s *state) migrate(root string, pending [][]move) error {
 	return nil
 }
 
+func (h entry) reverseMoves(root string) ([]move, error) {
+	if len(h.Before) != len(h.Moves) {
+		return nil, errors.New("invalid migration record")
+	}
+	var reverse []move
+	for i, step := range h.Moves {
+		moved, err := step.applied(root)
+		if err != nil {
+			return nil, err
+		}
+		path := step.To
+		if !moved && h.Incomplete {
+			path = step.From
+		}
+		hash, err := fingerprint(filepath.Join(root, path))
+		if err != nil {
+			return nil, err
+		}
+		if hash != h.Before[i] {
+			return nil, fmt.Errorf("cannot restore %s: paths or contents changed", step.From)
+		}
+		if moved {
+			reverse = append(reverse, move{From: step.To, To: step.From})
+		}
+	}
+
+	slices.Reverse(reverse)
+	return reverse, nil
+}
+
 func (s *state) rollback(root string, m manifest) error {
 	if len(s.History) > 0 && !s.History[len(s.History)-1].Incomplete {
 		// A newer version may have arrived through Git.
@@ -219,36 +249,14 @@ func (s *state) rollback(root string, m manifest) error {
 	if last < 0 || len(s.History[last].Before) == 0 {
 		return errors.New("no local migration to undo")
 	}
-	h := s.History[last]
-	if len(h.Before) != len(h.Moves) {
-		return errors.New("invalid migration record")
-	}
-	var reverse []move
-	for i, step := range h.Moves {
-		moved, err := step.applied(root)
-		if err != nil {
-			return err
-		}
-		path := step.To
-		if !moved && h.Incomplete {
-			path = step.From
-		}
-		hash, err := fingerprint(filepath.Join(root, path))
-		if err != nil {
-			return err
-		}
-		if hash != h.Before[i] {
-			return fmt.Errorf("cannot restore %s: paths or contents changed", step.From)
-		}
-		if moved {
-			reverse = append(reverse, move{From: step.To, To: step.From})
-		}
+	reverse, err := s.History[last].reverseMoves(root)
+	if err != nil {
+		return err
 	}
 	s.History[last].Incomplete = true
 	if err := s.save(); err != nil {
 		return err
 	}
-	slices.Reverse(reverse)
 	for _, move := range reverse {
 		if err := move.apply(root); err != nil {
 			return err

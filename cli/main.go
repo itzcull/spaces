@@ -355,7 +355,7 @@ func (opt options) execute(root string, item registration) (int, error) {
 			switch opt.command {
 			case "sync", "migrate", "repo sync", "decision create", "decision supersede":
 				return 0, errors.New("layout changed; generate and review a migration first")
-			case "check":
+			case "check", "doctor":
 				return 1, nil
 			}
 		}
@@ -408,6 +408,14 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	pending, err := state.pendingVersions(root, m)
 	if err != nil {
 		return 0, err
+	}
+	if opt.command == "doctor" && len(state.History) > 0 {
+		last := state.History[len(state.History)-1]
+		if len(last.Before) > 0 {
+			if _, err := last.reverseMoves(root); err != nil {
+				opt.emit(map[string]string{"path": root, "status": "rollback blocked: " + err.Error(), "action": "preserve later edits and review migration list"}, "rollback blocked: "+err.Error())
+			}
+		}
 	}
 	for i, moves := range pending {
 		for _, move := range moves {
@@ -465,7 +473,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			return 0, err
 		}
 	}
-	if opt.command == "check" && (repoDrift || len(changes) > 0 || len(pending) > 0) {
+	if (opt.command == "check" || opt.command == "doctor") && (repoDrift || len(changes) > 0 || len(pending) > 0) {
 		return 1, nil
 	}
 	return 0, nil

@@ -151,7 +151,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
 	}
-	probe := options{command: "check", configPath: o.configPath, json: true, out: &result{}}
+	probe := options{command: "doctor", configPath: o.configPath, json: true, out: &result{}}
 	m, err := loadManifest(root, item, probe)
 	if err != nil {
 		report(root, "error", err.Error(), "review the declaration")
@@ -196,7 +196,13 @@ func (o options) doctor(root string, item registration) (int, error) {
 	for _, value := range probe.out.Items {
 		switch v := value.(type) {
 		case map[string]string:
-			report(v["path"], "warning", v["status"], "review plan and local changes")
+			action := v["action"]
+			if action == "" {
+				action = "review plan and local changes"
+			} else {
+				code = 1
+			}
+			report(v["path"], "warning", v["status"], action)
 		case checkout:
 			report(v.Path, "warning", v.Status, "inspect repo status")
 		default:
@@ -204,7 +210,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 		}
 	}
 	if code == 0 && len(probe.out.Items) == 0 {
-		report(root, "ok", "ready", "no action required")
+		report(root, "ok", "ready (this root only)", "use check --recursive to verify child spaces")
 	}
 	return code, nil
 }

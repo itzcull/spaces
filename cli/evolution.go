@@ -286,12 +286,21 @@ func (o options) history(root string, m manifest, s *state) error {
 		}
 		status := "pending"
 		undo := false
+		var reason string
 		if i < len(s.History) {
 			h := s.History[i]
 			status = "external"
 			if len(h.Before) > 0 {
 				status = "applied"
-				undo = i == len(s.History)-1
+				if i == len(s.History)-1 {
+					if m.draft() {
+						reason = "unfinished migration draft"
+					} else if _, err := h.reverseMoves(root); err != nil {
+						reason = err.Error()
+					} else {
+						undo = true
+					}
+				}
 			}
 			if h.Incomplete {
 				status = "interrupted"
@@ -309,6 +318,10 @@ func (o options) history(root string, m manifest, s *state) error {
 		}
 		item := map[string]any{"version": i + 1, "name": name, "status": status, "rollback": undo}
 		line := fmt.Sprintf("%03d %s %s rollback=%t", i+1, name, status, undo)
+		if reason != "" {
+			item["rollbackReason"] = reason
+			line += ": " + reason
+		}
 		if selected != 0 {
 			item["transition"] = details
 			line += "\n" + string(pretty(details))

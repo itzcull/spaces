@@ -36,8 +36,15 @@ cp -R "$PWD" "$tmp/copy"
 "$bin" migration apply
 "$bin" check
 if "$bin" migration rollback "$tmp/copy"; then exit 1; fi
+"$bin" migration list --json | jq -e '.items[-1].rollback and (.items[0].rollback|not)'
 echo edit > notes/a.md
+"$bin" migration show 2 --json | jq -e '.items[0] | .rollback==false and (.rollbackReason|contains("changed"))'
+"$bin" migration list | grep 'rollback=false.*changed'
+if "$bin" doctor --json > report; then exit 1; else [[ $? == 1 ]]; fi
+jq -e 'any(.items[]; .severity=="warning" and (.reason|contains("rollback blocked")))' report
+"$bin" check
 if "$bin" rollback; then exit 1; fi
+grep edit notes/a.md
 "$bin" migration create 'Review'
 if "$bin" migration apply; then exit 1; fi
 [[ -s notes/a.md ]]
