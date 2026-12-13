@@ -56,7 +56,7 @@ func (c *config) meetingFilename(date, title string) (string, error) {
 }
 
 func (c *config) validateSources(root string, service Service) error {
-	if _, err := c.decisionTemplate(root, service.Templates); err != nil {
+	if _, err := c.decisionTemplate(service.Files, root, service.Templates); err != nil {
 		return err
 	}
 	sources, err := c.sources()

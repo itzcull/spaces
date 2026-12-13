@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/itzcull/spaces/internal/app"
 	"io/fs"
+	"time"
 )
 
 type Sources interface {
@@ -13,6 +14,7 @@ type Sources interface {
 }
 
 type Service struct {
+	Now       func() time.Time
 	Sources   Sources
 	Locks     app.RootLocker
 	Journals  app.Journals

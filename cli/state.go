@@ -3,10 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/itzcull/spaces/internal/app"
-	"github.com/itzcull/spaces/internal/workspace"
 )
 
 type state struct {
@@ -50,12 +48,4 @@ func (s *state) save() error {
 		return err
 	}
 	return s.journal.Save(data, len(s.History) == 0 && s.Files == nil && s.PendingLink == nil)
-}
-
-func createFile(path string, data []byte) error {
-	return workspace.Local{}.CreateFile(path, data)
-}
-
-func replace(path string, data []byte, mode os.FileMode) error {
-	return workspace.Local{}.Replace(path, data, mode)
 }

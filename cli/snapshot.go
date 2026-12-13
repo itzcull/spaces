@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,8 +83,8 @@ func saveBaseline(files Files, root string, c *config) error {
 	return files.CreateFile(path, pretty(c))
 }
 
-func baseline(root string) (*config, error) {
-	info, err := checked(root, snapshotPath)
+func baseline(files Files, root string) (*config, error) {
+	info, err := files.Checked(root, snapshotPath)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +94,7 @@ func baseline(root string) (*config, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("invalid snapshot")
 	}
-	data, err := os.ReadFile(filepath.Join(root, snapshotPath))
+	data, err := files.ReadFile(filepath.Join(root, snapshotPath))
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +148,7 @@ func changesBetween(a, b *config) ([]difference, error) {
 }
 
 func (o options) compare(root string, c *config) (bool, error) {
-	previous, err := baseline(root)
+	previous, err := baseline(o.Files, root)
 	if err != nil {
 		return false, err
 	}
@@ -165,12 +164,12 @@ func (o options) compare(root string, c *config) (bool, error) {
 			if c.Layout[key] == key {
 				continue
 			}
-			info, err := checked(root, key)
+			info, err := o.Files.Checked(root, key)
 			if err == nil && info == nil {
 				continue
 			}
 			if err == nil && info.IsDir() {
-				if entries, e := os.ReadDir(filepath.Join(root, key)); e == nil && len(entries) == 0 {
+				if entries, e := o.Files.ReadDir(filepath.Join(root, key)); e == nil && len(entries) == 0 {
 					continue
 				}
 			}

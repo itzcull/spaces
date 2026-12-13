@@ -83,12 +83,12 @@ func (t transition) validate(previous map[string]string) error {
 	return nil
 }
 
-func (m *manifest) loadTransitions(root string) error {
-	info, err := checked(root, versionsDir)
+func (m *manifest) loadTransitions(store Files, root string) error {
+	info, err := store.Checked(root, versionsDir)
 	if err != nil || info == nil {
 		return err
 	}
-	files, err := os.ReadDir(filepath.Join(root, versionsDir))
+	files, err := store.ReadDir(filepath.Join(root, versionsDir))
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (m *manifest) loadTransitions(root string) error {
 		if !file.Type().IsRegular() {
 			return fmt.Errorf("unsafe migration: %s", file.Name())
 		}
-		b, err := os.ReadFile(filepath.Join(root, versionsDir, file.Name()))
+		b, err := store.ReadFile(filepath.Join(root, versionsDir, file.Name()))
 		if err != nil {
 			return err
 		}
@@ -126,7 +126,7 @@ func (m *manifest) loadTransitions(root string) error {
 		previous = t.After
 	}
 	if previous != nil && !m.draft() {
-		snapshot, err := baseline(root)
+		snapshot, err := baseline(store, root)
 		if err != nil {
 			return err
 		}
@@ -147,7 +147,7 @@ func (m *manifest) addTransition(t transition) {
 }
 
 func (o options) generate(root string, m manifest, s *state) error {
-	prior, err := baseline(root)
+	prior, err := baseline(o.Files, root)
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 			return nil
 		}
 	}
-	if err := m.Config.validateDecisionChange(root, prior); err != nil {
+	if err := m.Config.validateDecisionChange(o.Files, root, prior); err != nil {
 		return err
 	}
 	if err := t.validate(previous); err != nil {
@@ -206,16 +206,16 @@ func (o options) generate(root string, m manifest, s *state) error {
 		}
 	}
 	dir := filepath.Join(root, versionsDir)
-	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
+	if err := o.Files.EnsureDir(dir); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, t.filename())
-	if err := createFile(path, pretty(t)); err != nil {
+	if err := o.Files.CreateFile(path, pretty(t)); err != nil {
 		return err
 	}
 	o.out.changed = true
 	if !t.Draft {
-		if err := replace(filepath.Join(root, snapshotPath), pretty(m.Config), 0644); err != nil {
+		if err := o.Files.Replace(filepath.Join(root, snapshotPath), pretty(m.Config), 0644); err != nil {
 			return fmt.Errorf("snapshot not updated; review %s: %w", path, err)
 		}
 	}

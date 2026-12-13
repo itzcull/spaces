@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/itzcull/spaces/internal/app"
 	"github.com/itzcull/spaces/internal/git"
@@ -146,7 +147,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{Service: Service{Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Now: time.Now, Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {
@@ -401,11 +402,11 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 			if err := m.Config.validateSources(root, opt.Service); err != nil {
 				return 0, err
 			}
-			prior, err := baseline(root)
+			prior, err := baseline(opt.Files, root)
 			if err != nil {
 				return 0, err
 			}
-			if err := m.Config.validateDecisionChange(root, prior); err != nil {
+			if err := m.Config.validateDecisionChange(opt.Files, root, prior); err != nil {
 				return 0, err
 			}
 		}
@@ -461,14 +462,14 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		return 0, opt.skillEdit(root, m)
 	}
 	if m.Config != nil {
-		if err := m.loadTransitions(root); err != nil {
+		if err := m.loadTransitions(opt.Files, root); err != nil {
 			return 0, fail(migrationHistory, "%w", err)
 		}
 		if err := opt.protectChildren(root, m); err != nil {
 			return 0, err
 		}
 		if opt.command == "sync" || opt.preflight {
-			if _, err := m.Config.decisionTemplate(root, opt.Templates); err != nil {
+			if _, err := m.Config.decisionTemplate(opt.Files, root, opt.Templates); err != nil {
 				return 0, err
 			}
 		}
@@ -527,7 +528,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		if _, err := opt.loadState(root); err != nil {
 			return 0, err
 		}
-		records, err := m.Config.decisions(root)
+		records, err := m.Config.decisions(opt.Files, root)
 		if err != nil {
 			return 0, err
 		}

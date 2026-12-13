@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/itzcull/spaces/internal/resource"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -23,7 +23,7 @@ type decision struct {
 	Supersedes  string `json:"supersedes,omitempty"`
 	Replacement string `json:"supersededBy,omitempty"`
 	Text        string `json:"text,omitempty"`
-	mode        os.FileMode
+	mode        fs.FileMode
 }
 
 var header = regexp.MustCompile(`^---\r?\nDecision: ([0-9]+)\r?\nTitle: ([^\r\n]+)\r?\nDate: ([0-9-]+)\r?\nStatus: (Proposed|Accepted|Superseded)\r?\nSupersedes: ([0-9]*)\r?\nSuperseded by: ([0-9]*)\r?\n---\r?\n`)
@@ -35,7 +35,7 @@ func slug(title string) string {
 	return strings.Trim(separator.ReplaceAllString(strings.ToLower(norm.NFC.String(title)), "-"), "-")
 }
 
-func (c *config) decisionTemplate(root string, templates Templates) (string, error) {
+func (c *config) decisionTemplate(files Files, root string, templates Templates) (string, error) {
 	source := c.Conventions.Decisions.Template
 	if source == "builtin:decision" {
 		return templates.Decision, nil
@@ -44,11 +44,11 @@ func (c *config) decisionTemplate(root string, templates Templates) (string, err
 	if !resource.SafePath(p) {
 		return "", fmt.Errorf("unsafe decision template")
 	}
-	info, err := checked(root, p)
+	info, err := files.Checked(root, p)
 	if err != nil || info == nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("missing or unsafe decision template: %s", p)
 	}
-	b, err := os.ReadFile(filepath.Join(root, p))
+	b, err := files.ReadFile(filepath.Join(root, p))
 	if err != nil {
 		return "", err
 	}
@@ -80,26 +80,26 @@ func decisionPattern(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile("^" + tokens.Replace(regexp.QuoteMeta(pattern)) + "$")
 }
 
-func (c *config) decisions(root string) (map[int]decision, error) {
-	prior, err := baseline(root)
+func (c *config) decisions(files Files, root string) (map[int]decision, error) {
+	prior, err := baseline(files, root)
 	if err != nil {
 		return nil, err
 	}
-	return c.readDecisions(root, c.Layout["decisions"], prior)
+	return c.readDecisions(files, root, c.Layout["decisions"], prior)
 }
 
 // A snapshot replacement discards the previous filename pattern. Check both
 // interpretations while the records still live at the old location.
-func (c *config) validateDecisionChange(root string, prior *config) error {
+func (c *config) validateDecisionChange(files Files, root string, prior *config) error {
 	if prior == nil || prior.Conventions.Decisions == c.Conventions.Decisions {
 		return nil
 	}
 	dir := prior.Layout["decisions"]
-	before, err := prior.readDecisions(root, dir, nil)
+	before, err := prior.readDecisions(files, root, dir, nil)
 	if err != nil {
 		return err
 	}
-	after, err := c.readDecisions(root, dir, nil)
+	after, err := c.readDecisions(files, root, dir, nil)
 	if err != nil {
 		return fail(invalidDecision, "new filename rules cannot identify existing records; preserve the old rules or review filenames: %w", err)
 	}
@@ -108,11 +108,11 @@ func (c *config) validateDecisionChange(root string, prior *config) error {
 			return fail(invalidDecision, "new rules would hide or renumber %s; preserve the old rules or add a verified header", before[id].Path)
 		}
 	}
-	_, err = c.readDecisions(root, dir, prior)
+	_, err = c.readDecisions(files, root, dir, prior)
 	return err
 }
 
-func (c *config) readDecisions(root, dir string, prior *config) (map[int]decision, error) {
+func (c *config) readDecisions(files Files, root, dir string, prior *config) (map[int]decision, error) {
 	filename := c.Conventions.Decisions.Filename
 	pattern, err := decisionPattern(filename)
 	if err != nil {
@@ -127,11 +127,11 @@ func (c *config) readDecisions(root, dir string, prior *config) (map[int]decisio
 		return nil, err
 	}
 	records := map[int]decision{}
-	info, err := checked(root, dir)
+	info, err := files.Checked(root, dir)
 	if err != nil || info == nil {
 		return records, err
 	}
-	entries, err := os.ReadDir(filepath.Join(root, dir))
+	entries, err := files.ReadDir(filepath.Join(root, dir))
 	if err != nil {
 		return nil, err
 	}
@@ -146,11 +146,11 @@ func (c *config) readDecisions(root, dir string, prior *config) (map[int]decisio
 		if resource.PathKey("./"+p) == resource.PathKey(c.Conventions.Decisions.Template) {
 			continue
 		}
-		info, err := checked(root, p)
+		info, err := files.Checked(root, p)
 		if err != nil || info == nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("unsafe decision: %s", p)
 		}
-		data, err := os.ReadFile(filepath.Join(root, p))
+		data, err := files.ReadFile(filepath.Join(root, p))
 		if err != nil {
 			return nil, err
 		}
@@ -259,7 +259,7 @@ func (d decision) linkDigest(text string) string {
 
 func (o options) decision(root string, c *config, journal *state) error {
 	dir := c.Layout["decisions"]
-	records, err := c.decisions(root)
+	records, err := c.decisions(o.Files, root)
 	if err != nil {
 		return err
 	}
@@ -292,20 +292,20 @@ func (o options) decision(root string, c *config, journal *state) error {
 		if next <= 0 {
 			return fmt.Errorf("decision number exhausted")
 		}
-		body, err := c.decisionTemplate(root, o.Templates)
+		body, err := c.decisionTemplate(o.Files, root, o.Templates)
 		if err != nil {
 			return err
 		}
-		d := decision{ID: fmt.Sprintf("%03d", next), Title: title, Date: time.Now().Format(time.DateOnly), Status: "Proposed"}
+		d := decision{ID: fmt.Sprintf("%03d", next), Title: title, Date: o.Now().Format(time.DateOnly), Status: "Proposed"}
 		render := d.substitutions()
 		d.Path = filepath.Join(dir, render.Replace(c.Conventions.Decisions.Filename))
-		if _, err := checked(root, d.Path); err != nil {
+		if _, err := o.Files.Checked(root, d.Path); err != nil {
 			return err
 		}
-		if err := os.MkdirAll(filepath.Join(root, dir), os.ModePerm); err != nil {
+		if err := o.Files.EnsureDir(filepath.Join(root, dir)); err != nil {
 			return err
 		}
-		if err := createFile(filepath.Join(root, d.Path), []byte(d.render(render.Replace(body)))); err != nil {
+		if err := o.Files.CreateFile(filepath.Join(root, d.Path), []byte(d.render(render.Replace(body)))); err != nil {
 			return err
 		}
 		o.emit(d, d.ID+" "+d.Path)
@@ -333,50 +333,19 @@ func (o options) decision(root string, c *config, journal *state) error {
 	if err != nil {
 		return fail(invalidDecision, "invalid replacement number")
 	}
-	next, ok := records[num]
-	if !ok || num == n {
-		return fmt.Errorf("specify a distinct existing decision with --with")
-	}
-	if old.Status == "Legacy" || next.Status == "Legacy" {
-		return fmt.Errorf("preserve legacy decisions; review and add metadata before linking")
-	}
-	if journal.PendingLink == nil {
-		if old.Replacement == next.ID && next.Supersedes == old.ID {
-			return nil
-		}
-		if old.Status == "Superseded" || next.Status == "Superseded" || old.Replacement != "" || next.Supersedes != "" {
-			return fail(invalidDecisionLink, "conflicting or circular replacement")
-		}
-	} else if journal.PendingLink.Old != old.ID || journal.PendingLink.New != next.ID {
-		return journal.PendingLink.interrupted()
-	}
-	old.Status = "Superseded"
-	old.Replacement = next.ID
-	next.Supersedes = old.ID
-	records[n], records[num] = old, next
-	if err := verifyDecisionLinks(records); err != nil {
+	pair, link, err := planLink(records, n, num, journal.PendingLink)
+	if err != nil || link == nil {
 		return err
 	}
-	link := decisionLink{Old: old.ID, New: next.ID}
-	pair := [2]decision{old, next}
-	for i, d := range pair {
-		link.Before[i] = d.linkDigest(d.Text)
-		link.After[i] = d.linkDigest(d.linkedText())
-		if saved := journal.PendingLink; saved != nil {
-			if link.After[i] != saved.After[i] || link.Before[i] != saved.Before[i] && link.Before[i] != saved.After[i] {
-				return fail(invalidDecisionLink, "decision changed during recovery; preserve edits and compare %s to the backup", d.Path)
-			}
-		}
-	}
 	if journal.PendingLink == nil {
-		journal.PendingLink = &link
+		journal.PendingLink = link
 		if err := journal.save(); err != nil {
 			return err
 		}
 	}
 	for _, d := range pair {
 		path := filepath.Join(root, d.Path)
-		data, err := os.ReadFile(path)
+		data, err := o.Files.ReadFile(path)
 		if err != nil || string(data) != d.Text {
 			return fail(invalidDecisionLink, "decision changed: %s; %w", d.Path, link.interrupted())
 		}
@@ -384,7 +353,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		if target == d.Text {
 			continue
 		}
-		if err := replace(path, []byte(target), d.mode); err != nil {
+		if err := o.Files.Replace(path, []byte(target), d.mode); err != nil {
 			return fail(invalidDecisionLink, "%s: %w; %w", d.Path, err, link.interrupted())
 		}
 		o.out.changed = true
@@ -393,6 +362,46 @@ func (o options) decision(root string, c *config, journal *state) error {
 	if err := journal.save(); err != nil {
 		return fail(invalidDecisionLink, "%w; %w", err, link.interrupted())
 	}
-	o.data(old.ID + " superseded by " + next.ID)
+	o.data(link.Old + " superseded by " + link.New)
 	return nil
+}
+
+func planLink(records map[int]decision, n, num int, pending *decisionLink) ([2]decision, *decisionLink, error) {
+	old := records[n]
+	next, ok := records[num]
+	if !ok || num == n {
+		return [2]decision{}, nil, fmt.Errorf("specify a distinct existing decision with --with")
+	}
+	if old.Status == "Legacy" || next.Status == "Legacy" {
+		return [2]decision{}, nil, fmt.Errorf("preserve legacy decisions; review and add metadata before linking")
+	}
+	if pending == nil {
+		if old.Replacement == next.ID && next.Supersedes == old.ID {
+			return [2]decision{}, nil, nil
+		}
+		if old.Status == "Superseded" || next.Status == "Superseded" || old.Replacement != "" || next.Supersedes != "" {
+			return [2]decision{}, nil, fail(invalidDecisionLink, "conflicting or circular replacement")
+		}
+	} else if pending.Old != old.ID || pending.New != next.ID {
+		return [2]decision{}, nil, pending.interrupted()
+	}
+	old.Status = "Superseded"
+	old.Replacement = next.ID
+	next.Supersedes = old.ID
+	records[n], records[num] = old, next
+	if err := verifyDecisionLinks(records); err != nil {
+		return [2]decision{}, nil, err
+	}
+	link := decisionLink{Old: old.ID, New: next.ID}
+	pair := [2]decision{old, next}
+	for i, d := range pair {
+		link.Before[i] = d.linkDigest(d.Text)
+		link.After[i] = d.linkDigest(d.linkedText())
+		if saved := pending; saved != nil {
+			if link.After[i] != saved.After[i] || link.Before[i] != saved.Before[i] && link.Before[i] != saved.After[i] {
+				return [2]decision{}, nil, fail(invalidDecisionLink, "decision changed during recovery; preserve edits and compare %s to the backup", d.Path)
+			}
+		}
+	}
+	return pair, &link, nil
 }

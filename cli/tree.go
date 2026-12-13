@@ -285,7 +285,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 				missing = true
 			}
 		}
-		if _, err := c.decisionTemplate(root, o.Templates); err != nil {
+		if _, err := c.decisionTemplate(o.Files, root, o.Templates); err != nil {
 			report(root, "error", err.Error(), "check conventions.decisions.template")
 			return 0, err
 		}
