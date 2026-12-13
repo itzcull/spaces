@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 target=${1:?Expected linux-amd64 or linux-arm64}
 dist=${2:?Expected package directory}
 version=$(<cli/version.txt)
+package_version=$(printf '%s' "$version" | tr '-' '~')
 case "$target" in
   linux-amd64) rpm_arch=x86_64 ;;
   linux-arm64) rpm_arch=aarch64 ;;
@@ -40,5 +41,5 @@ for format in deb rpm; do
     esac
     test ! -e /usr/bin/spaces
     sha256sum -c before
-  ' test "$format" "$version" "${version/-/~}" "$rpm_arch" < "$dist/spaces-$version-$target.$format"
+  ' test "$format" "$version" "$package_version" "$rpm_arch" < "$dist/spaces-$version-$target.$format"
 done
