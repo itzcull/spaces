@@ -5,7 +5,10 @@ The framework does not manage accounts or credentials.
 
 ## Start a space
 
-From a trusted checkout, use Go 1.26 or later to build one executable:
+[Install Spaces](docs/install.md) with Homebrew on Apple Silicon, APT or DNF
+on Linux, or Nix on either platform. Each target also has a portable archive.
+
+Alternatively, use Go 1.26 or later to build one executable from a trusted checkout:
 
 ```sh
 (cd cli && go build -o ../spaces .)
