@@ -31,6 +31,16 @@ COPYFILE_DISABLE=1 tar -czf "$dist/$name.tar.gz" -C "$tmp" spaces
 if [[ $target == darwin-arm64 ]]; then
   hash=$(shasum -a 256 "$dist/$name.tar.gz" | cut -d ' ' -f1)
   sed -e "s/@VERSION@/$version/g" -e "s/@SHA256@/$hash/g" packaging/spaces.rb.in > "$dist/spaces.rb"
+else
+  config="$PWD/packaging/nfpm.yaml"
+  GOBIN="$tmp" go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.1
+  (
+    cd "$tmp"
+    export SPACES_ARCH=${target#linux-} SPACES_VERSION="$version"
+    for format in deb rpm; do
+      ./nfpm package --config "$config" --packager "$format" --target "$dist/$name.$format"
+    done
+  )
 fi
 
 (cd "$dist" && shasum -a 256 ./* > SHA256SUMS)

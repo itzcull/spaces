@@ -12,12 +12,16 @@ unset SPACES_REGISTRY
 
 cd "$dist"
 shasum -a 256 -c SHA256SUMS
-[[ $(tar -tzf "$archive") == spaces ]]
+test "$(tar -tzf "$archive")" = spaces
 tar -xzf "$archive" -C "$tmp"
-[[ -x $tmp/spaces ]]
+test -x "$tmp/spaces"
 if [[ $target == darwin-arm64 ]]; then
   ruby -c spaces.rb
   grep -Fq "$(shasum -a 256 "$archive" | cut -d ' ' -f1)" spaces.rb
+else
+  for format in deb rpm; do
+    test -s "spaces-$version-$target.$format" || { echo "Missing $format package" >&2; exit 1; }
+  done
 fi
 go version -m "$tmp/spaces" > "$tmp/build"
 grep -q "GOOS=${target%-*}$" "$tmp/build"
@@ -25,7 +29,7 @@ grep -q "GOARCH=${target#*-}$" "$tmp/build"
 grep -q 'CGO_ENABLED=0$' "$tmp/build"
 
 if [[ $target == "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" ]]; then
-  [[ $("$tmp/spaces" --version) == "spaces $version" ]]
+  test "$("$tmp/spaces" --version)" = "spaces $version"
   "$tmp/spaces" init "$tmp/study" >/dev/null
   "$tmp/spaces" check "$tmp/study"
 fi
