@@ -31,7 +31,7 @@ jobs:
           uname -sm
           test "$(uname -m)" = "${{ matrix.arch }}"
           (cd cli && go vet ./... && go test ./... && test -z "$(gofmt -l .)")
-          for suite in cli ownership migrations standalone layouts skills repositories decisions evolution guards remount tree; do
+          for suite in cli ownership migrations declarations standalone layouts skills repositories decisions evolution guards remount tree; do
             echo "::group::$suite"
             bash "tests/$suite.sh"
             echo "::endgroup::"

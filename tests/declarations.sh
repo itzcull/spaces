@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-export NIX_PATH="nixpkgs=$(nix eval --impure --offline --raw --expr '(builtins.getFlake (toString ./.)).inputs.nixpkgs.outPath')"
+source "$(dirname "$0")/harness.sh"
+unset SPACES_REGISTRY
+mkdir "$tmp/study"
 resolve() {
-  nix-instantiate --eval --strict --json --argstr input "$1" resolve.nix
+  printf '%s\n' "$1" > "$tmp/study/space.json"
+  spaces config show "$tmp/study" --json | jq -e '.data'
 }
 reject() {
-  if resolve "$1" >/dev/null 2>&1; then echo "Accepted $1" >&2; exit 1; fi
+  printf '%s\n' "$1" > "$tmp/study/space.json"
+  expect 2 config validate "$tmp/study" --json
+  jq -e '.code == 2 and .error != null' "$tmp/out" >/dev/null
 }
 resolve '{"directories":["work"],"templates":[]}' | jq -e '.directories == ["work"]' >/dev/null
 reject '{"directories":"work"}'

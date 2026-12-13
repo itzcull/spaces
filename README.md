@@ -107,8 +107,9 @@ To check upgrade and rollback with a previous build, run
 Use `bash tests/standalone.sh` for the offline CLI. The layouts, skills,
 repositories, decisions, evolution, guards, remount and tree scripts in
 [tests](tests/) cover v1 behavior. They use Bash, Go, jq and local Git.
-Run the cli, migrations, ownership, declarations, home and activation
-scripts with Nix available. Run `bash tests/compatibility.sh CANDIDATE PREVIOUS`
+The cli, migrations, ownership and declarations scripts also run without Nix.
+The home and activation scripts require Nix.
+Run `bash tests/compatibility.sh CANDIDATE PREVIOUS`
 with absolute executable paths. Use `bash tests/linux.sh` with a local
 Alpine Docker image to exercise Linux moves without mounting user files.
 
