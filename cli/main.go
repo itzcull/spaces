@@ -628,8 +628,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			}
 		}
 		if opt.preflight {
-			_, err := opt.preflightRepositories(root, m.Config)
-			return 0, err
+			return 0, opt.preflightRepositories(root, m.Config)
 		}
 		if opt.command == "migrate" {
 			completed, err := state.migrate(root, pending)

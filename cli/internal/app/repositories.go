@@ -69,6 +69,9 @@ func (e *PreflightError) Unwrap() error { return e.Cause }
 type CheckoutResult struct {
 	Name string
 	repository.Observation
+	CreatedParent bool
+	Skipped       bool
+	Before, After string
 }
 
 func PreflightRepositories(declared map[string]Checkout, inspector CheckoutInspector) ([]CheckoutResult, error) {

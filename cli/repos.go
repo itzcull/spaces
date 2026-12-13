@@ -53,7 +53,6 @@ type checkout struct {
 	Tracked   bool `json:"tracked,omitempty"`
 	Untracked bool `json:"untracked,omitempty"`
 	repository
-	createdParent  bool
 	ConflictPath   string `json:"conflictPath,omitempty"`
 	Name           string `json:"name"`
 	Path           string `json:"path"`
@@ -64,63 +63,14 @@ type checkout struct {
 	After          string `json:"after,omitempty"`
 }
 
-func (p checkout) target() app.Checkout {
-	return app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
-}
-
-func (p *checkout) status(root string) string {
-	observed := (git.Checkouts{Root: root}).Status(p.target())
-	p.Tracked, p.Untracked = observed.Tracked, observed.Untracked
-	return observed.Status
-}
-
-func (p *checkout) sync(root string) (string, error) {
-	current := p.status(root)
-	dest := filepath.Join(root, p.Path)
-	switch current {
-	case "missing":
-		created, err := (git.Checkouts{Root: root}).Clone(p.target())
-		p.createdParent = created
-		return "cloned", err
-	case "clean", "behind", "unknown":
-		ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
-		if _, err := git.Run(dest, "fetch", "--no-tags", "origin", ref); err != nil {
-			return "", fail(repoFetch, "cannot fetch %s; check access to origin and the configured branch: %w", p.Path, err)
-		}
-		current = p.status(root)
-		if current == "behind" {
-			before, err := git.Run(dest, "rev-parse", "--verify", "HEAD")
-			if err != nil {
-				return "", err
-			}
-			after, err := git.Run(dest, "rev-parse", "--verify", "refs/remotes/origin/"+p.Branch)
-			if err != nil {
-				return "", err
-			}
-			p.ConflictPath, err = git.UpdateConflict(dest, after)
-			if err != nil {
-				return "", err
-			}
-			if p.ConflictPath != "" {
-				return "", &app.UpdateConflict{Path: p.Path, ConflictPath: p.ConflictPath}
-			}
-			if _, err := git.Run(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
-				return "", err
-			}
-			p.Before, p.After = before, after
-			return "advanced", nil
-		}
-	}
-	return current, nil
-}
-
 func (c *config) declaredCheckouts() map[string]app.Checkout {
 	if c == nil {
 		return nil
 	}
 	declared := make(map[string]app.Checkout, len(c.Repos))
 	for name := range c.Repos {
-		declared[name] = c.checkout(name).target()
+		p := c.checkout(name)
+		declared[name] = app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
 	}
 	return declared
 }
@@ -164,19 +114,9 @@ func (o options) listRepositories(c *config) {
 	}
 }
 
-func (o options) preflightRepositories(root string, c *config) ([]checkout, error) {
-	results, err := app.PreflightRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
-	if err != nil {
-		return nil, err
-	}
-	var plan []checkout
-	for _, result := range results {
-		p := c.checkout(result.Name)
-		p.Status = result.Status
-		p.Tracked, p.Untracked = result.Tracked, result.Untracked
-		plan = append(plan, p)
-	}
-	return plan, nil
+func (o options) preflightRepositories(root string, c *config) error {
+	_, err := app.PreflightRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	return err
 }
 
 func (o options) syncRepositories(root string, c *config) error {
@@ -184,32 +124,28 @@ func (o options) syncRepositories(root string, c *config) error {
 		o.listRepositories(c)
 		return nil
 	}
-	plan, err := o.preflightRepositories(root, c)
-	if err != nil {
-		return err
-	}
-	for i, p := range plan {
-		result, err := p.sync(root)
-		if result == "advanced" || result == "cloned" && err == nil || p.createdParent {
+	results, err := app.SyncRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	for _, result := range results {
+		p := c.checkout(result.Name)
+		p.Status, p.ConflictPath = result.Status, result.ConflictPath
+		p.Tracked, p.Untracked = result.Tracked, result.Untracked
+		p.Before, p.After, p.Skipped = result.Before, result.After, result.Skipped
+		if result.CreatedParent || p.Status == "cloned" || p.Status == "advanced" {
 			o.out.changed = true
 		}
-		if p.createdParent && (err != nil || o.command == "repo sync") {
+		if result.CreatedParent && (p.Status == "failed" || o.command == "repo sync") {
 			change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
 		}
-		if err != nil {
-			p.Status = "failed"
+		switch p.Status {
+		case "failed":
 			o.emit(p, "failed "+p.Path)
-			for _, later := range plan[i+1:] {
-				later.Status = "not_processed"
-				o.emit(later, "not processed "+later.Path)
-			}
-			return fmt.Errorf("%s: %w", p.Path, err)
+		case "not_processed":
+			o.emit(p, "not processed "+p.Path)
+		default:
+			o.reportCheckout(p)
 		}
-		p.Status = result
-		p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
-		o.reportCheckout(p)
 	}
-	return nil
+	return err
 }
 
 func (o options) reportCheckout(p checkout) {

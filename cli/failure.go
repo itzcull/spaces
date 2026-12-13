@@ -57,6 +57,10 @@ func failureCodeOf(err error) failureCode {
 	if errors.As(err, &child) {
 		return childConflict
 	}
+	var fetch *app.FetchError
+	if errors.As(err, &fetch) {
+		return repoFetch
+	}
 	var clone *app.CloneError
 	if errors.As(err, &clone) {
 		return repoClone

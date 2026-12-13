@@ -84,7 +84,7 @@ func (c Checkouts) Inspect(p app.Checkout) (repository.Observation, error) {
 	if observed.Status != "behind" {
 		return observed, nil
 	}
-	path, err := UpdateConflict(filepath.Join(c.Root, p.Path), "refs/remotes/origin/"+p.Branch)
+	path, err := updateConflict(filepath.Join(c.Root, p.Path), "refs/remotes/origin/"+p.Branch)
 	observed.ConflictPath = path
 	return observed, err
 }
@@ -134,7 +134,36 @@ func spaceMarker(dir, target string) (string, error) {
 	return "", nil
 }
 
-func UpdateConflict(dir, target string) (string, error) {
+func (c Checkouts) Fetch(p app.Checkout) error {
+	ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
+	_, err := Run(filepath.Join(c.Root, p.Path), "fetch", "--no-tags", "origin", ref)
+	return err
+}
+
+func (c Checkouts) FastForward(p app.Checkout) (string, string, error) {
+	dir := filepath.Join(c.Root, p.Path)
+	before, err := Run(dir, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return "", "", err
+	}
+	after, err := Run(dir, "rev-parse", "--verify", "refs/remotes/origin/"+p.Branch)
+	if err != nil {
+		return "", "", err
+	}
+	conflict, err := updateConflict(dir, after)
+	if err != nil {
+		return "", "", err
+	}
+	if conflict != "" {
+		return "", "", &app.UpdateConflict{Path: p.Path, ConflictPath: conflict}
+	}
+	if _, err := Run(dir, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
+		return "", "", err
+	}
+	return before, after, nil
+}
+
+func updateConflict(dir, target string) (string, error) {
 	marker, err := spaceMarker(dir, target)
 	if err != nil || marker != "" {
 		return marker, err
