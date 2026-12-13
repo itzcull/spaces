@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"fmt"
+
+	"github.com/itzcull/spaces/internal/app"
 )
 
 type failureCode string
@@ -36,15 +38,6 @@ func fail(code failureCode, format string, args ...any) error {
 	return &failure{code: code, cause: fmt.Errorf(format, args...)}
 }
 
-type ignoredFileConflict struct {
-	Path         string `json:"path"`
-	ConflictPath string `json:"conflictPath"`
-}
-
-func (e *ignoredFileConflict) Error() string {
-	return fmt.Sprintf("%s: preserve ignored file %q outside the checkout before retrying", e.Path, e.ConflictPath)
-}
-
 type pathConflict struct{ path string }
 
 func (e *pathConflict) Error() string { return "conflicting resource: " + e.path }
@@ -64,8 +57,11 @@ func failureCodeOf(err error) failureCode {
 	if errors.As(err, &child) {
 		return childConflict
 	}
-	var ignored *ignoredFileConflict
-	if errors.As(err, &ignored) {
+	var update *app.UpdateConflict
+	if errors.As(err, &update) {
+		if update.IsChildSpace() {
+			return childConflict
+		}
 		return repoIgnoredConflict
 	}
 	var conflict *pathConflict
@@ -108,14 +104,18 @@ func (r *result) finish(code int, err error) {
 	}
 	var conflict *pathConflict
 	var endpoint *endpointConflict
-	var ignored *ignoredFileConflict
+	var preflight *app.PreflightError
+	if r.Phase == "" && errors.As(err, &preflight) {
+		r.Phase = "preflight"
+	}
+	var update *app.UpdateConflict
 	var child *childLocationError
 	switch {
 	case errors.As(err, &child):
 		r.Root = child.path
 		r.Details = map[string]string{"path": child.path}
-	case errors.As(err, &ignored):
-		r.Details = ignored
+	case errors.As(err, &update) && !update.IsChildSpace():
+		r.Details = map[string]string{"path": update.Path, "conflictPath": update.ConflictPath}
 	case errors.As(err, &conflict):
 		r.Details = map[string]string{"path": conflict.path}
 	case errors.As(err, &endpoint):

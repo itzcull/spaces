@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -15,6 +16,20 @@ func (local localCheckouts) Inspect(checkout app.Checkout) (repository.Observati
 		return observed, nil
 	}
 	return repository.Observation{Status: "missing"}, nil
+}
+
+func TestPreflightRejectsTheWholeBatchWhenTheLastCheckoutHasAConflict(t *testing.T) {
+	declared := map[string]app.Checkout{
+		"api":   {Path: "projects/api"},
+		"tools": {Path: "projects/tools"},
+	}
+	local := localCheckouts{"projects/tools": {Status: "behind", ConflictPath: "cache"}}
+
+	plan, err := app.PreflightRepositories(declared, local)
+	var conflict *app.UpdateConflict
+	if len(plan) != 0 || !errors.As(err, &conflict) || conflict.Path != "projects/tools" || conflict.ConflictPath != "cache" {
+		t.Fatalf("expected no work and a conflict with projects/tools/cache, got %v, %v", plan, err)
+	}
 }
 
 func TestPlanReportsEveryCheckoutInNameOrderEvenWhenAnUpdateIsBlocked(t *testing.T) {

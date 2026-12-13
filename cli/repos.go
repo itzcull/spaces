@@ -75,16 +75,6 @@ func (p *checkout) status(root string) string {
 	return observed.Status
 }
 
-func (p checkout) conflict() error {
-	if strings.EqualFold(p.ConflictPath, "space.json") {
-		return fail(childConflict, "%s contains %s at the target revision; manage it as a separate space", p.Path, p.ConflictPath)
-	}
-	if p.ConflictPath != "" {
-		return &ignoredFileConflict{p.Path, p.ConflictPath}
-	}
-	return nil
-}
-
 func (p *checkout) sync(root string) (string, error) {
 	current := p.status(root)
 	dest := filepath.Join(root, p.Path)
@@ -133,8 +123,8 @@ func (p *checkout) sync(root string) (string, error) {
 			if err != nil {
 				return "", err
 			}
-			if err := p.conflict(); err != nil {
-				return "", err
+			if p.ConflictPath != "" {
+				return "", &app.UpdateConflict{Path: p.Path, ConflictPath: p.ConflictPath}
 			}
 			if _, err := git.Run(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
 				return "", err
@@ -146,12 +136,19 @@ func (p *checkout) sync(root string) (string, error) {
 	return current, nil
 }
 
-func (o options) previewRepositories(root string, c *config) (bool, error) {
+func (c *config) declaredCheckouts() map[string]app.Checkout {
+	if c == nil {
+		return nil
+	}
 	declared := make(map[string]app.Checkout, len(c.Repos))
 	for name := range c.Repos {
 		declared[name] = c.checkout(name).target()
 	}
-	findings, err := app.PlanRepositories(declared, git.Checkouts{Root: root})
+	return declared
+}
+
+func (o options) previewRepositories(root string, c *config) (bool, error) {
+	findings, err := app.PlanRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
 	if err != nil {
 		o.out.Phase = "preflight"
 		return true, err
@@ -190,26 +187,15 @@ func (o options) listRepositories(c *config) {
 }
 
 func (o options) preflightRepositories(root string, c *config) ([]checkout, error) {
-	if c == nil {
-		return nil, nil
+	results, err := app.PreflightRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	if err != nil {
+		return nil, err
 	}
 	var plan []checkout
-	for _, name := range sortedKeys(c.Repos) {
-		p := c.checkout(name)
-		observed, err := (git.Checkouts{Root: root}).Inspect(p.target())
-		p.Status, p.ConflictPath = observed.Status, observed.ConflictPath
-		p.Tracked, p.Untracked = observed.Tracked, observed.Untracked
-		if err == nil {
-			err = p.conflict()
-		}
-		if err != nil {
-			o.out.Phase = "preflight"
-			return nil, err
-		}
-		switch p.Status {
-		case "occupied", "unsafe", "wrong-remote", "inaccessible":
-			return nil, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
-		}
+	for _, result := range results {
+		p := c.checkout(result.Name)
+		p.Status = result.Status
+		p.Tracked, p.Untracked = result.Tracked, result.Untracked
 		plan = append(plan, p)
 	}
 	return plan, nil
