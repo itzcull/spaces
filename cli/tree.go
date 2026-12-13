@@ -1,8 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ func (o options) protectChildren(root string, m manifest) error {
 		if entry.Manifest == nil && (len(entry.Declaration) == 0 || string(entry.Declaration) == "null") {
 			continue
 		}
-		child, err := canonical(entry.Root)
+		child, err := o.Locations.Canonical(entry.Root)
 		if err != nil {
 			return err
 		}
@@ -68,25 +69,25 @@ type node struct {
 	configPath string
 }
 
-func (n node) children(c *config) ([]node, error) {
+func (n node) children(files Files, c *config) ([]node, error) {
 	var children []node
 	if c == nil || len(c.Spaces) == 0 {
 		return nil, nil
 	}
 	base := c.Layout["spaces"]
-	if _, err := checked(n.Path, base); err != nil {
+	if _, err := files.Checked(n.Path, base); err != nil {
 		return nil, err
 	}
 	for _, key := range sortedKeys(c.Spaces) {
 		child := node{Name: key, Parent: n.Path, Path: filepath.Join(n.Path, base, key)}
-		info, err := os.Lstat(child.Path)
+		info, err := files.Lookup(child.Path)
 		switch {
-		case os.IsNotExist(err):
+		case errors.Is(err, fs.ErrNotExist):
 			child.Missing = true
 		case err != nil || !info.IsDir():
 			return nil, &childLocationError{child.Path, fmt.Errorf("unsafe child location: %s", child.Path)}
 		default:
-			file, err := os.Lstat(filepath.Join(child.Path, "space.json"))
+			file, err := files.Lookup(filepath.Join(child.Path, "space.json"))
 			if err != nil || !file.Mode().IsRegular() {
 				return nil, &childLocationError{child.Path, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)}
 			}
@@ -99,7 +100,7 @@ func (n node) children(c *config) ([]node, error) {
 func (o options) tree(roots []node) (int, error) {
 	var nodes []node
 	seen := map[string]bool{}
-	var physical []os.FileInfo
+	var physical []fs.FileInfo
 	var visit func(node) error
 	visit = func(n node) error {
 		key := pathKey(n.Path)
@@ -108,7 +109,7 @@ func (o options) tree(roots []node) (int, error) {
 		}
 		seen[key] = true
 		if n.Parent != "" {
-			_, registered, err := resolveTarget(o.registry, n.Path)
+			_, registered, err := o.resolveTarget(o.registry, n.Path)
 			if err != nil {
 				return err
 			}
@@ -117,12 +118,12 @@ func (o options) tree(roots []node) (int, error) {
 			}
 		}
 		if !n.Missing {
-			info, err := os.Stat(n.Path)
+			info, err := o.Locations.Stat(n.Path)
 			if err != nil {
 				return err
 			}
 			for _, prior := range physical {
-				if os.SameFile(prior, info) {
+				if o.Locations.SameFile(prior, info) {
 					return fmt.Errorf("repeated physical space %s", n.Path)
 				}
 			}
@@ -145,7 +146,7 @@ func (o options) tree(roots []node) (int, error) {
 			n.Name = filepath.Base(n.Path)
 		}
 		nodes = append(nodes, n)
-		children, err := n.children(m.Config)
+		children, err := n.children(o.Files, m.Config)
 		if err != nil {
 			return err
 		}
@@ -275,7 +276,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 		return 0, err
 	}
 	if c := m.Config; c != nil {
-		children, err := (node{Path: root}).children(c)
+		children, err := (node{Path: root}).children(o.Files, c)
 		if err != nil {
 			report(root, "error", err.Error(), "review child ownership")
 			return 0, err

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/spf13/pflag"
 	"golang.org/x/sys/unix"
 )
@@ -143,7 +144,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{Service: Service{Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {
@@ -289,7 +290,7 @@ func (o *options) run(args []string) (int, error) {
 	}
 	if o.configPath != "" && len(rest) == 0 {
 		// A configuration directory is a path, even if its basename is registered.
-		path, err := filepath.Abs(o.configPath)
+		path, err := o.Locations.Absolute(o.configPath)
 		if err != nil {
 			return 0, err
 		}
@@ -300,11 +301,11 @@ func (o *options) run(args []string) (int, error) {
 		o.target = space
 	}
 	registry := map[string]registration{}
-	if path := os.Getenv("SPACES_REGISTRY"); path != "" {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return 0, err
-		}
+	path, data, err := o.Locations.Registry()
+	if err != nil {
+		return 0, err
+	}
+	if path != "" {
 		if json.Unmarshal(data, &registry) != nil || registry == nil {
 			return 0, fmt.Errorf("invalid registry: %s", path)
 		}
@@ -316,7 +317,7 @@ func (o *options) run(args []string) (int, error) {
 	if o.command == "list" && o.recursive && len(rest) == 0 && space == "" && o.configPath == "" && len(registry) > 0 {
 		var roots []node
 		for _, name := range sortedKeys(registry) {
-			root, item, err := resolveTarget(registry, name)
+			root, item, err := o.resolveTarget(registry, name)
 			if err != nil {
 				return 0, err
 			}
@@ -334,7 +335,7 @@ func (o *options) run(args []string) (int, error) {
 		}
 		return 0, nil
 	}
-	root, item, err := resolveTarget(registry, o.target)
+	root, item, err := o.resolveTarget(registry, o.target)
 	if err != nil {
 		return 0, err
 	}

@@ -24,11 +24,11 @@ func (o options) initialDeclaration(root string) ([]byte, error) {
 		if len(o.templates) > 0 {
 			return nil, fmt.Errorf("choose --config or --template")
 		}
-		info, e := os.Lstat(o.configPath)
+		info, e := o.Files.Lookup(o.configPath)
 		if e != nil || !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("expected regular input: %s", o.configPath)
 		}
-		return os.ReadFile(o.configPath)
+		return o.Files.ReadFile(o.configPath)
 	}
 	if len(o.templates) > 0 {
 		return pretty(map[string][]string{"templates": o.templates}), nil
@@ -38,7 +38,7 @@ func (o options) initialDeclaration(root string) ([]byte, error) {
 		for _, key := range []string{"decisions", "meetings", "scratch", "repos", "spaces"} {
 			for _, base := range []string{"", "knowledge", "context"} {
 				path := filepath.Join(base, key)
-				info, err := checked(root, path)
+				info, err := o.Files.Checked(root, path)
 				if err != nil {
 					return nil, err
 				}
@@ -76,12 +76,12 @@ func (o options) adoptionLayout(data []byte, c *config) error {
 	return nil
 }
 
-func saveBaseline(root string, c *config) error {
+func saveBaseline(files Files, root string, c *config) error {
 	path := filepath.Join(root, snapshotPath)
-	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+	if err := files.EnsureDir(filepath.Dir(path)); err != nil {
 		return err
 	}
-	return createFile(path, pretty(c))
+	return files.CreateFile(path, pretty(c))
 }
 
 func baseline(root string) (*config, error) {

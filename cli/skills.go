@@ -13,11 +13,6 @@ import (
 	"github.com/itzcull/spaces/internal/git"
 )
 
-type Service struct {
-	Templates Templates
-	Bundles   fs.FS
-}
-
 var revision = regexp.MustCompile("^[a-f0-9]{40}$")
 
 const skillRoot = ".agents/skills/"

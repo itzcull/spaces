@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"path/filepath"
 )
 
@@ -33,23 +33,7 @@ type move struct {
 	To         string `json:"to"`
 }
 
-// A registered root can be missing before the first sync.
-func canonical(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if !os.IsNotExist(err) {
-		return resolved, err
-	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		return "", fmt.Errorf("unresolved path: %s", path)
-	}
-	parent, err := canonical(filepath.Dir(path))
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(parent, filepath.Base(path)), nil
-}
-
-func resolveTarget(registry map[string]registration, target string) (string, registration, error) {
+func (opt Service) resolveTarget(registry map[string]registration, target string) (string, registration, error) {
 	var item registration
 	var named bool
 	if !filepath.IsAbs(target) {
@@ -61,33 +45,33 @@ func resolveTarget(registry map[string]registration, target string) (string, reg
 	if target == "" {
 		return "", item, errors.New("empty space root")
 	}
-	path, err := filepath.Abs(target)
+	path, err := opt.Locations.Absolute(target)
 	if err != nil {
 		return "", item, err
 	}
-	info, err := os.Lstat(path)
-	if err != nil && !os.IsNotExist(err) {
+	info, err := opt.Files.Lookup(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", item, err
 	}
-	if info != nil && (info.Mode()&os.ModeSymlink != 0 || !info.IsDir()) {
+	if info != nil && (info.Mode()&fs.ModeSymlink != 0 || !info.IsDir()) {
 		return "", item, fmt.Errorf("expected a directory, not a link or file: %s", path)
 	}
-	root, err := canonical(path)
+	root, err := opt.Locations.Canonical(path)
 	if err != nil {
 		return "", item, err
 	}
 	if !named {
 		for _, entry := range registry {
-			registered, err := canonical(entry.Root)
-			other, statErr := os.Stat(entry.Root)
-			if (err == nil && registered == root) || (info != nil && statErr == nil && os.SameFile(info, other)) {
+			registered, err := opt.Locations.Canonical(entry.Root)
+			other, statErr := opt.Locations.Stat(entry.Root)
+			if (err == nil && registered == root) || (info != nil && statErr == nil && opt.Locations.SameFile(info, other)) {
 				item = entry
 				break
 			}
 		}
 	}
 	if item.Home != "" {
-		home, err := canonical(item.Home)
+		home, err := opt.Locations.Canonical(item.Home)
 		if err != nil {
 			return "", item, err
 		}
@@ -95,7 +79,7 @@ func resolveTarget(registry map[string]registration, target string) (string, reg
 		if err != nil || !filepath.IsLocal(rel) {
 			return "", item, fmt.Errorf("invalid host path: %s", item.Root)
 		}
-		registered, err := canonical(item.Root)
+		registered, err := opt.Locations.Canonical(item.Root)
 		if err != nil || registered != filepath.Join(home, rel) {
 			return "", item, fmt.Errorf("refusing linked host path: %s", item.Root)
 		}
@@ -118,18 +102,18 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 	local := filepath.Join(root, "space.json")
 	explicit := opt.configPath != "" && opt.command != "init" && opt.command != "adopt"
 	if explicit {
-		if _, err := os.Lstat(opt.configPath); err != nil {
+		if _, err := opt.Files.Lookup(opt.configPath); err != nil {
 			return manifest{}, err
 		}
 		if filepath.Base(opt.configPath) != "space.json" {
-			if _, e := os.Lstat(local); !os.IsNotExist(e) {
+			if _, e := opt.Files.Lookup(local); !errors.Is(e, fs.ErrNotExist) {
 				return manifest{}, fmt.Errorf("both external and checkout declare this space")
 			}
 		}
 		local = opt.configPath
 	}
-	info, err := os.Lstat(local)
-	if err != nil && (explicit || !os.IsNotExist(err)) {
+	info, err := opt.Files.Lookup(local)
+	if err != nil && (explicit || !errors.Is(err, fs.ErrNotExist)) {
 		return manifest{}, err
 	}
 	if info != nil && !info.Mode().IsRegular() {
@@ -143,7 +127,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return manifest{}, fmt.Errorf("declaration already exists: %s", local)
 		}
 		if opt.command == "adopt" {
-			if _, err := os.Stat(root); err != nil {
+			if _, err := opt.Locations.Stat(root); err != nil {
 				return manifest{}, fmt.Errorf("adopt requires an existing directory: %w", err)
 			}
 		}
@@ -167,28 +151,25 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return m, err
 		}
 		if opt.command == "init" {
-			if err = os.MkdirAll(filepath.Dir(root), os.ModePerm); err != nil {
-				return m, err
-			}
-			if err = os.Mkdir(root, os.ModePerm); err != nil {
+			if err = opt.Files.CreateRoot(root); err != nil {
 				return m, err
 			}
 		}
 		m.Source = local
 		if m.Config != nil {
-			if info, err := checked(root, snapshotPath); err != nil || info != nil {
+			if info, err := opt.Files.Checked(root, snapshotPath); err != nil || info != nil {
 				return m, fmt.Errorf("unsafe or existing %s", snapshotPath)
 			}
 		}
 		if opt.command == "adopt" {
 			if m.Config != nil {
 				for _, dir := range m.Directories {
-					info, err := checked(root, dir)
+					info, err := opt.Files.Checked(root, dir)
 					if err != nil || info != nil && !info.IsDir() {
 						return m, &pathConflict{dir}
 					}
 				}
-				if _, err := (node{Path: root}).children(m.Config); err != nil {
+				if _, err := (node{Path: root}).children(opt.Files, m.Config); err != nil {
 					return m, err
 				}
 				if err := opt.adoptionLayout(data, m.Config); err != nil {
@@ -203,12 +184,12 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 				return m, nil
 			}
 		}
-		if err = createFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
+		if err = opt.Files.CreateFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
 			return m, err
 		}
 		change{status: "created", path: "space.json"}.report(root, m, opt)
 		if m.Config != nil {
-			if err := saveBaseline(root, m.Config); err != nil {
+			if err := saveBaseline(opt.Files, root, m.Config); err != nil {
 				return m, err
 			}
 			change{status: "created", path: snapshotPath}.report(root, m, opt)
@@ -232,14 +213,14 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 					return m, err
 				}
 			}
-			return m, os.MkdirAll(root, os.ModePerm)
+			return m, opt.Files.EnsureDir(root)
 		}
 		return m, nil
 	}
 	if info == nil {
 		return manifest{}, fmt.Errorf("no declaration at %s; use init or adopt", local)
 	}
-	data, err := os.ReadFile(local)
+	data, err := opt.Files.ReadFile(local)
 	if err != nil {
 		return manifest{}, err
 	}
