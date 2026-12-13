@@ -17,6 +17,5 @@
       packages = eachHost (system: {
         default = import ./package.nix { pkgs = nixpkgs.legacyPackages.${system}; };
       });
-      lib = import ./lib.nix { inherit (nixpkgs) lib; };
     };
 }

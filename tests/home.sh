@@ -22,6 +22,11 @@ nix eval --offline --impure --json --expr '
     (builtins.all (system: check system { sample = valid; }) (builtins.attrNames flake.packages))
     (!(local { sample = valid; copy = valid; }))
     (!(local { sample = valid; nested.root = "dev/example/child"; }))
+    (!(local { "Bad Name" = valid; }))
     (!(local { sample.root = "../example"; }))
+    (!(local { sample.root = "/outside"; }))
+    (!(local { sample.root = "dev/.GIT/config"; }))
+    (!(local { sample.root = "dev/SPACE.JSON"; }))
+    (!(local { sample = valid; nested.root = "Dev/Example/child"; }))
   ]
 ' | jq -e 'all' >/dev/null

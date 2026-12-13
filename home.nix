@@ -1,7 +1,6 @@
 { config, lib, pkgs, ... }:
 let
   inherit (lib) types mkOption;
-  spaces = import ./lib.nix { inherit lib; };
   cfg = config.programs.spaces;
   instance = types.submodule {
     options = {
@@ -19,6 +18,11 @@ let
     inherit (item) declaration;
   }) cfg.instances;
   roots = map (item: lib.toLower item.root) (builtins.attrValues cfg.instances);
+  validName = (types.strMatching "[a-z][a-z0-9-]*").check;
+  safeRoot = root: lib.all (part:
+    !(builtins.elem part [ "" "." ".." ".git" "space.json" ])
+    && builtins.match "[^[:cntrl:]]+" part != null
+  ) (lib.splitString "/" root);
   uniqueRoot = root: lib.all (other: !(lib.hasPrefix (root + "/") other)) roots;
   package = import ./package.nix { inherit pkgs registry; };
 in {
@@ -31,8 +35,8 @@ in {
   config = lib.mkIf (cfg.instances != {}) {
     assertions = [
       {
-        assertion = lib.all spaces.name.check (builtins.attrNames registry)
-          && lib.all spaces.safe roots && lib.allUnique roots && lib.all uniqueRoot roots;
+        assertion = lib.all validName (builtins.attrNames registry)
+          && lib.all safeRoot roots && lib.allUnique roots && lib.all uniqueRoot roots;
         message = "Use simple space names and distinct, non-overlapping roots inside home.";
       }
     ];
