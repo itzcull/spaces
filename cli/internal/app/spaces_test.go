@@ -96,6 +96,21 @@ func TestPlanAndCheckLeaveTheSpaceUnchangedUntilSync(t *testing.T) {
 	}
 }
 
+func TestUnsupportedWriteModesCannotFallBackToAFullSync(t *testing.T) {
+	for _, request := range []app.Request{
+		{Command: "sync", DryRun: true},
+		{Command: "init", DirectoriesOnly: true},
+		{Command: "sync", Fresh: true, DirectoriesOnly: true},
+	} {
+		space := study()
+		request.Path = "study"
+		report := space.service().Run(request)
+		if report.Err == nil || report.Root != "" || len(space.MapFS) != 1 || space.journal != nil {
+			t.Errorf("expected to reject %+v before opening the space, got %+v", request, report)
+		}
+	}
+}
+
 func TestSyncPreservesAnEditMadeWhileCreatingAnotherResource(t *testing.T) {
 	space := study()
 	service := space.service()

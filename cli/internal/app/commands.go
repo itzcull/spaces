@@ -62,6 +62,12 @@ func (o execution) run() (bool, error) {
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
 	}
+	if o.DryRun && o.Command != "adopt" {
+		return false, errors.New("dry run requires adopt")
+	}
+	if (o.Fresh || o.DirectoriesOnly) && o.Command != "sync" {
+		return false, errors.New("fresh and directories-only require sync")
+	}
 	if o.Recursive && (o.DirectoriesOnly || o.Fresh) || o.Fresh && o.DirectoriesOnly {
 		return false, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
