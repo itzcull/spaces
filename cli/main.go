@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
+	"github.com/itzcull/spaces/internal/git"
 	"github.com/itzcull/spaces/internal/journal"
 	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/spf13/pflag"
@@ -145,7 +146,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{Service: Service{Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {

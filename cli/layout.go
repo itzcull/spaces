@@ -68,7 +68,7 @@ func (c *config) validateSources(root string, service Service) error {
 		if source.Ref != "" {
 			continue
 		}
-		if _, err := source.local(root, service.Bundles); err != nil {
+		if _, err := source.local(root, service); err != nil {
 			return fmt.Errorf("skill %s: %w", name, err)
 		}
 	}

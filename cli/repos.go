@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
-	"github.com/itzcull/spaces/internal/git"
 )
 
 func validBranch(b string) bool {
@@ -32,15 +31,11 @@ func (o options) repoEdit(root string, m manifest) error {
 	}
 	r := repository{URL: arg, Branch: o.branch}
 	if r.Branch == "" {
-		refs, err := git.Run(root, "ls-remote", "--symref", arg, "HEAD")
+		branch, err := o.Sources.DefaultBranch(root, arg)
 		if err != nil {
 			return err
 		}
-		ref, _, ok := strings.Cut(refs, "\tHEAD")
-		if !ok || !strings.HasPrefix(ref, "ref: refs/heads/") {
-			return fmt.Errorf("cannot resolve default branch; use --branch")
-		}
-		r.Branch = strings.TrimPrefix(ref, "ref: refs/heads/")
+		r.Branch = branch
 	}
 	for name, other := range m.Config.Repos {
 		if name != remoteName(arg) && other.URL == r.URL && other.Branch == r.Branch {
@@ -77,7 +72,7 @@ func (c *config) declaredCheckouts() map[string]app.Checkout {
 }
 
 func (o options) previewRepositories(root string, c *config) (bool, error) {
-	findings, err := app.PlanRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	findings, err := app.PlanRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	if err != nil {
 		o.out.Phase = "preflight"
 		return true, err
@@ -116,7 +111,7 @@ func (o options) listRepositories(c *config) {
 }
 
 func (o options) preflightRepositories(root string, c *config) error {
-	_, err := app.PreflightRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	_, err := app.PreflightRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	return err
 }
 
@@ -125,7 +120,7 @@ func (o options) syncRepositories(root string, c *config) error {
 		o.listRepositories(c)
 		return nil
 	}
-	results, err := app.SyncRepositories(c.declaredCheckouts(), git.Checkouts{Root: root})
+	results, err := app.SyncRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	for _, result := range results {
 		p := c.checkout(result.Name)
 		p.Status, p.ConflictPath = result.Status, result.ConflictPath

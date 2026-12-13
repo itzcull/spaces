@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -263,8 +262,6 @@ func (o options) previewChild(n node) error {
 	return err
 }
 
-func gitAvailable() bool { _, err := exec.LookPath("git"); return err == nil }
-
 func (o options) doctor(root string, item registration) (int, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
@@ -292,7 +289,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 			report(root, "error", err.Error(), "check conventions.decisions.template")
 			return 0, err
 		}
-		if len(c.Repos) > 0 && !gitAvailable() {
+		if len(c.Repos) > 0 && !o.Sources.Available() {
 			report(root, "error", "Git unavailable", "install Git for repo sync")
 			return 0, fmt.Errorf("install Git for repo sync")
 		}

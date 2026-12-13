@@ -2,16 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"github.com/itzcull/spaces/internal/git"
 )
 
 var revision = regexp.MustCompile("^[a-f0-9]{40}$")
@@ -90,118 +86,73 @@ func readBundle(tree fs.FS) (map[string]string, error) {
 	return files, nil
 }
 
-func (s skill) local(root string, bundles fs.FS) (map[string]string, error) {
+func (s skill) local(root string, service Service) (map[string]string, error) {
 	if strings.HasPrefix(s.Source, "builtin:") {
-		tree, err := fs.Sub(bundles, "skills/"+strings.TrimPrefix(s.Source, "builtin:"))
+		tree, err := fs.Sub(service.Bundles, "skills/"+strings.TrimPrefix(s.Source, "builtin:"))
 		if err != nil {
 			return nil, err
 		}
 		return readBundle(tree)
 	}
 	path := strings.TrimPrefix(s.Source, "./")
-	info, err := checked(root, path)
-	if err != nil || info == nil || !info.IsDir() {
-		return nil, fmt.Errorf("invalid local skill directory: %s", path)
+	tree, err := service.Files.SkillDirectory(root, path)
+	if err != nil {
+		return nil, err
 	}
-	return readBundle(os.DirFS(filepath.Join(root, path)))
+	return readBundle(tree)
 }
 
-func (s *skill) fetch() (files map[string]string, err error) {
-	dir, err := os.MkdirTemp("", "spaces-skill-*")
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		err = errors.Join(err, os.RemoveAll(dir))
-	}()
-	if _, err = git.Run(dir, "clone", "--bare", "--", s.Source, "."); err != nil {
-		return nil, err
-	}
-	pin, err := git.Run(dir, "rev-parse", "--verify", "--end-of-options", s.Ref+"^{commit}")
-	if err != nil {
-		return nil, err
-	}
-	s.Ref = pin
-	tree := pin
-	if s.Path != "" {
-		tree += ":" + s.Path
-	}
-	list, err := git.Run(dir, "ls-tree", "-rz", tree)
-	if err != nil {
-		return nil, err
-	}
-	files = map[string]string{}
-	for _, entry := range strings.Split(list, "\x00") {
-		if entry == "" {
-			continue
-		}
-		meta, path, _ := strings.Cut(entry, "\t")
-		parts := strings.Fields(meta)
-		if !resource.SafePath(path) || len(parts) != 3 || parts[1] != "blob" || parts[0] == "120000" {
-			return nil, fmt.Errorf("invalid Git skill asset %q", path)
-		}
-		body, err := git.Run(dir, "cat-file", "blob", parts[2])
-		if err != nil {
-			return nil, err
-		}
-		size, err := git.Run(dir, "cat-file", "-s", parts[2])
-		if err != nil {
-			return nil, err
-		}
-		if fmt.Sprint(len(body)) != size {
-			body += "\n"
-		}
-		files[path] = body
-	}
-	if strings.TrimSpace(files["SKILL.md"]) == "" {
-		return nil, fmt.Errorf("missing SKILL.md in Git skill")
-	}
-	return files, nil
-}
-
-func (o options) editDeclaration(m manifest, section, name string, value any) error {
-	if m.Source == "" {
-		return fmt.Errorf("edit the host declaration instead")
-	}
-	b, err := os.ReadFile(m.Source)
-	if err != nil {
-		return err
-	}
+func editedDeclaration(b []byte, section, name string, value any) ([]byte, error) {
 	var fields map[string]json.RawMessage
-	if err = decode(b, &fields); err != nil {
-		return err
+	if err := decode(b, &fields); err != nil {
+		return nil, err
 	}
 	entries := map[string]json.RawMessage{}
 	if fields[section] != nil {
-		if err = json.Unmarshal(fields[section], &entries); err != nil {
-			return err
+		if err := json.Unmarshal(fields[section], &entries); err != nil {
+			return nil, err
 		}
 	}
 	existing, ok := entries[name]
 	if value == nil {
 		if !ok {
-			return fmt.Errorf("unknown %s entry: %s; use %s list to see registered names", section, name, strings.TrimSuffix(section, "s"))
+			return nil, fmt.Errorf("unknown %s entry: %s; use %s list to see registered names", section, name, strings.TrimSuffix(section, "s"))
 		}
 		delete(entries, name)
 	} else {
 		if ok {
 			if jsonEqual(existing, pretty(value)) {
-				return nil
+				return nil, nil
 			}
-			return fmt.Errorf("conflicting %s entry: %s; review the existing declaration, then edit it or remove and re-add the entry", section, name)
+			return nil, fmt.Errorf("conflicting %s entry: %s; review the existing declaration, then edit it or remove and re-add the entry", section, name)
 		}
 		entries[name] = pretty(value)
 	}
 	fields[section] = pretty(entries)
 	next := pretty(fields)
 	if _, err := resolveConfig(next); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+func (o options) editDeclaration(m manifest, section, name string, value any) error {
+	if m.Source == "" {
+		return fmt.Errorf("edit the host declaration instead")
+	}
+	b, err := o.Files.ReadFile(m.Source)
+	if err != nil {
 		return err
 	}
-	info, err := os.Lstat(m.Source)
+	next, err := editedDeclaration(b, section, name, value)
+	if err != nil || next == nil {
+		return err
+	}
+	info, err := o.Files.Lookup(m.Source)
 	if err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("cannot edit %s", m.Source)
 	}
-	if err = replace(m.Source, next, info.Mode().Perm()); err != nil {
+	if err = o.Files.Replace(m.Source, next, info.Mode().Perm()); err != nil {
 		return err
 	}
 	line := "declared " + name
@@ -244,12 +195,12 @@ func (o options) skillEdit(root string, m manifest) error {
 		if o.ref == "" {
 			return fmt.Errorf("skills from Git require --ref")
 		}
-		_, err = s.fetch()
+		s.Ref, _, err = o.Sources.FetchSkill(s.Source, s.Ref, s.Path)
 	} else {
 		if !strings.HasPrefix(source, "./") || !resource.SafePath(source[2:]) || containsPath(".agents", resource.PathKey(source[2:])) {
 			return fmt.Errorf("use ./path or a Git URL")
 		}
-		_, err = s.local(root, o.Bundles)
+		_, err = s.local(root, o.Service)
 		if err != nil {
 			return fmt.Errorf("%s: %w", source, err)
 		}
@@ -260,7 +211,7 @@ func (o options) skillEdit(root string, m manifest) error {
 	return o.editDeclaration(m, "skills", name, s)
 }
 
-func (s *state) installedSkill(root, prefix string) (map[string]string, string, []change) {
+func (s *state) installedSkill(store Files, root, prefix string) (map[string]string, string, []change) {
 	files := map[string]string{}
 	var changes []change
 	status := "installed"
@@ -269,7 +220,7 @@ func (s *state) installedSkill(root, prefix string) (map[string]string, string, 
 		if !ok {
 			continue
 		}
-		info, err := checked(root, path)
+		info, err := store.Checked(root, path)
 		if err == nil && info == nil {
 			changes = append(changes, change{path: path, status: "skill-missing"})
 			if status == "installed" {
@@ -278,7 +229,7 @@ func (s *state) installedSkill(root, prefix string) (map[string]string, string, 
 			continue
 		}
 		if err == nil && info.Mode().IsRegular() {
-			b, e := os.ReadFile(filepath.Join(root, path))
+			b, e := store.ReadFile(filepath.Join(root, path))
 			if e == nil && resource.Digest(b) == s.Files[path] {
 				files[rel] = string(b)
 				continue
@@ -291,7 +242,7 @@ func (s *state) installedSkill(root, prefix string) (map[string]string, string, 
 		return nil, status, changes
 	}
 	if files["SKILL.md"] == "" {
-		if info, err := checked(root, prefix+"SKILL.md"); err == nil && info != nil && info.Mode().IsRegular() {
+		if info, err := store.Checked(root, prefix+"SKILL.md"); err == nil && info != nil && info.Mode().IsRegular() {
 			return nil, "unverified", nil
 		}
 		return nil, "missing", nil
@@ -320,7 +271,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		if source.Ref != "" {
 			pin := resource.Digest(pretty(source))
 			var changes []change
-			files, status, changes = s.installedSkill(root, prefix)
+			files, status, changes = s.installedSkill(o.Files, root, prefix)
 			if status == "installed" && s.Pins[name] != pin {
 				status = "pending"
 				files = nil
@@ -328,10 +279,10 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			if status != "installed" {
 				switch {
 				case o.command == "skill list":
-				case o.command == "doctor" && !gitAvailable():
+				case o.command == "doctor" && !o.Sources.Available():
 					return fmt.Errorf("install Git to verify skill %s", name)
 				case !o.directoriesOnly && (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync"):
-					files, err = source.fetch()
+					_, files, err = o.Sources.FetchSkill(source.Source, source.Ref, source.Path)
 					if err != nil {
 						return fail(skillFetch, "cannot fetch skill %s at %s: %w", name, source.Ref, err)
 					}
@@ -344,7 +295,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				}
 			}
 		} else {
-			files, err = source.local(root, o.Bundles)
+			files, err = source.local(root, o.Service)
 			delete(s.Pins, name)
 		}
 		if err != nil {
@@ -355,7 +306,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			path := prefix + p
 			m.Files[path] = text
 			if o.command == "skill list" && source.Ref == "" {
-				info, e := checked(root, path)
+				info, e := o.Files.Checked(root, path)
 				if e != nil || info != nil && !info.Mode().IsRegular() {
 					status = "conflict"
 					continue
@@ -366,7 +317,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 					}
 					continue
 				}
-				b, e := os.ReadFile(filepath.Join(root, path))
+				b, e := o.Files.ReadFile(filepath.Join(root, path))
 				if (e != nil || string(b) != text) && status != "conflict" {
 					status = "modified"
 				}
@@ -378,7 +329,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				if _, wanted := files[rel]; !owned || wanted {
 					continue
 				}
-				if info, e := checked(root, path); e == nil && info != nil {
+				if info, e := o.Files.Checked(root, path); e == nil && info != nil {
 					o.emit(map[string]string{"path": path, "status": "retained"}, "retained "+path+" (not in the selected skill; review manually)")
 				}
 			}

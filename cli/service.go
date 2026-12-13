@@ -5,7 +5,15 @@ import (
 	"io/fs"
 )
 
+type Sources interface {
+	Available() bool
+	Checkouts(root string) app.CheckoutStore
+	DefaultBranch(root, url string) (string, error)
+	FetchSkill(url, ref, path string) (pin string, files map[string]string, err error)
+}
+
 type Service struct {
+	Sources   Sources
 	Locks     app.RootLocker
 	Journals  app.Journals
 	Templates Templates
@@ -23,6 +31,7 @@ type Locations interface {
 }
 
 type Files interface {
+	SkillDirectory(root, path string) (fs.FS, error)
 	Lookup(string) (fs.FileInfo, error)
 	Checked(root, relative string) (fs.FileInfo, error)
 	ReadFile(string) ([]byte, error)
