@@ -10,9 +10,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/itzcull/spaces/internal/app"
+	"github.com/itzcull/spaces/internal/journal"
 	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/spf13/pflag"
-	"golang.org/x/sys/unix"
 )
 
 //go:embed version.txt
@@ -144,7 +145,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{Service: Service{Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {
@@ -412,20 +413,19 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 	}
 	switch opt.command {
 	case "migration create", "migration generate", "init", "sync", "migrate", "rollback", "decision create", "decision supersede", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
-		fd, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		unlock, err := opt.Locks.Lock(root)
+		if unlock != nil {
+			defer func() {
+				if err := unlock(); err != nil {
+					resultErr = errors.Join(resultErr, fmt.Errorf("close lock for %s: %w", root, err))
+				}
+			}()
+		}
+		if errors.Is(err, app.ErrBusy) {
+			return 0, fail(lockBusy, "space is busy: %s; retry after the current operation finishes", root)
+		}
 		if err != nil {
 			return 0, err
-		}
-		defer func() {
-			if err := unix.Close(fd); err != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("close lock for %s: %w", root, err))
-			}
-		}()
-		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-			if errors.Is(err, unix.EWOULDBLOCK) {
-				return 0, fail(lockBusy, "space is busy: %s; retry after the current operation finishes", root)
-			}
-			return 0, fmt.Errorf("lock %s: %w", root, err)
 		}
 	}
 	if m.Source == "" && (opt.command == "repo add" || opt.command == "repo remove" || opt.command == "skill add" || opt.command == "skill remove") {
@@ -474,7 +474,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		m.Fresh = opt.fresh
 	}
 	if opt.command == "migration list" || opt.command == "migration show" {
-		s, err := loadState(root)
+		s, err := opt.loadState(root)
 		if err != nil {
 			return 0, err
 		}
@@ -487,7 +487,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		if m.Config == nil {
 			return 0, errors.New("generation requires version 1")
 		}
-		s, err := loadState(root)
+		s, err := opt.loadState(root)
 		if err != nil {
 			return 0, err
 		}
@@ -523,7 +523,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 			opt.emit(map[string]string{"path": m.Config.Layout["decisions"], "status": "conflict"}, "conflict "+m.Config.Layout["decisions"])
 			return 1, nil
 		}
-		if _, err := loadState(root); err != nil {
+		if _, err := opt.loadState(root); err != nil {
 			return 0, err
 		}
 		records, err := m.Config.decisions(root)
@@ -540,7 +540,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		}
 		var journal *state
 		if opt.command == "decision create" || opt.command == "decision supersede" {
-			s, e := loadJournal(root)
+			s, e := opt.loadJournal(root)
 			if e != nil {
 				return 0, e
 			}
@@ -562,7 +562,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 }
 
 func (opt options) apply(root string, m manifest) (int, error) {
-	state, err := loadState(root)
+	state, err := opt.loadState(root)
 	if err != nil {
 		return 0, err
 	}

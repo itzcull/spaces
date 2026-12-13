@@ -1,8 +1,13 @@
 package main
 
-import "io/fs"
+import (
+	"github.com/itzcull/spaces/internal/app"
+	"io/fs"
+)
 
 type Service struct {
+	Locks     app.RootLocker
+	Journals  app.Journals
 	Templates Templates
 	Bundles   fs.FS
 	Locations Locations
