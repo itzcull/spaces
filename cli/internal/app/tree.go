@@ -99,7 +99,7 @@ func (n SpaceNode) children(files Files, c *config) ([]SpaceNode, error) {
 }
 
 func (o execution) forRoot(command, configPath string) execution {
-	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, ConfigPath: configPath}, out: &Report{}}
+	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, Target: Target{ConfigPath: configPath}}, out: &Report{}}
 }
 
 func (o execution) tree(roots []SpaceNode) (bool, error) {

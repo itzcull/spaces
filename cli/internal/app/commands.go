@@ -8,12 +8,29 @@ import (
 	"strings"
 )
 
+type Target struct {
+	Path, Space, ConfigPath string
+	Recursive               bool
+}
+
 type Request struct {
+	Target
 	Command                                       string
-	Target, Space, ConfigPath                     string
-	Recursive, DryRun, Fresh, DirectoriesOnly     bool
+	DryRun, Fresh, DirectoriesOnly                bool
 	TemplateNames                                 []string
 	Argument, Title, With, Branch, Ref, SkillPath string
+}
+
+func (svc Service) Plan(target Target) Report {
+	return svc.Run(Request{Command: "plan", Target: target})
+}
+
+func (svc Service) Check(target Target) Report {
+	return svc.Run(Request{Command: "check", Target: target})
+}
+
+func (svc Service) Sync(target Target) Report {
+	return svc.Run(Request{Command: "sync", Target: target})
 }
 
 type execution struct {
@@ -36,7 +53,12 @@ func (svc Service) Run(request Request) Report {
 
 func (o execution) run() (bool, error) {
 	switch o.Command {
-	case "doctor", "migration create", "migration generate", "migration list", "migration show", "migration plan", "meeting filename", "decision create", "decision list", "decision show", "decision supersede", "repo add", "repo remove", "repo list", "repo status", "repo sync", "skill add", "skill remove", "skill list", "skill sync", "list", "inspect", "check", "plan", "init", "adopt", "sync", "migrate", "rollback", "config show", "config validate", "config diff":
+	case "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
+		"meeting filename", "decision create", "decision list", "decision show", "decision supersede",
+		"repo add", "repo remove", "repo list", "repo status", "repo sync",
+		"skill add", "skill remove", "skill list", "skill sync",
+		"config show", "config validate", "config diff":
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
 	}
@@ -46,7 +68,7 @@ func (o execution) run() (bool, error) {
 	if o.Recursive && o.Command != "list" && o.Command != "sync" && o.Command != "check" && o.Command != "plan" {
 		return false, errors.New("unsupported recursive operation")
 	}
-	target, space := o.Target, o.Space
+	target, space := o.Path, o.Space
 	creating := o.Command == "init" || o.Command == "adopt"
 	if space != "" && (target != "" || o.ConfigPath != "") || o.ConfigPath != "" && creating != (target != "") {
 		return false, fail(InvalidSelector, "conflicting selectors or extra arguments")
@@ -54,7 +76,7 @@ func (o execution) run() (bool, error) {
 	if target == "" {
 		target = "."
 	}
-	if o.ConfigPath != "" && o.Target == "" {
+	if o.ConfigPath != "" && o.Path == "" {
 		// A configuration directory is a path, even if its basename is registered.
 		path, err := o.Locations.Absolute(o.ConfigPath)
 		if err != nil {
@@ -80,7 +102,7 @@ func (o execution) run() (bool, error) {
 	if space != "" && registry[space].Root == "" {
 		return false, fail(InvalidSelector, "unknown space %s", space)
 	}
-	if o.Command == "list" && o.Recursive && o.Target == "" && space == "" && o.ConfigPath == "" && len(registry) > 0 {
+	if o.Command == "list" && o.Recursive && o.Path == "" && space == "" && o.ConfigPath == "" && len(registry) > 0 {
 		var roots []SpaceNode
 		for _, name := range sortedKeys(registry) {
 			root, item, err := o.resolveTarget(registry, name)
@@ -92,7 +114,7 @@ func (o execution) run() (bool, error) {
 		return o.tree(roots)
 	}
 	if o.Command == "list" && !o.Recursive {
-		if target != "" && (space != "" || o.ConfigPath != "" || o.Target != "") {
+		if space != "" || o.ConfigPath != "" || o.Path != "" {
 			return false, fail(InvalidSelector, "list requires --recursive to select a root")
 		}
 		for _, name := range sortedKeys(registry) {

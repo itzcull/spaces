@@ -233,7 +233,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		if rest[0] == "" {
 			return nil, errors.New("empty space root")
 		}
-		o.Target = rest[0]
+		o.Path = rest[0]
 	}
 	o.Space = space
 	return nil, nil
