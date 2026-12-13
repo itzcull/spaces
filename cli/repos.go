@@ -21,15 +21,15 @@ func validBranch(b string) bool {
 	return resource.SafePath(b)
 }
 
-func (o options) repoEdit(root string, m manifest) error {
-	arg := o.args[0]
-	if o.command == "repo remove" {
+func (o execution) repoEdit(root string, m manifest) error {
+	arg := o.Argument
+	if o.Command == "repo remove" {
 		return o.editDeclaration(m, "repos", arg, nil)
 	}
 	if !remoteOK(arg) {
 		return fmt.Errorf("expected Git URL without credentials")
 	}
-	r := repository{URL: arg, Branch: o.branch}
+	r := repository{URL: arg, Branch: o.Branch}
 	if r.Branch == "" {
 		branch, err := o.Sources.DefaultBranch(root, arg)
 		if err != nil {
@@ -71,7 +71,7 @@ func (c *config) declaredCheckouts() map[string]app.Checkout {
 	return declared
 }
 
-func (o options) previewRepositories(root string, c *config) (bool, error) {
+func (o execution) previewRepositories(root string, c *config) (bool, error) {
 	findings, err := app.PlanRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	if err != nil {
 		o.out.Phase = "preflight"
@@ -85,7 +85,7 @@ func (o options) previewRepositories(root string, c *config) (bool, error) {
 			Status: finding.Status, ConflictPath: finding.ConflictPath,
 			Tracked: finding.Tracked, Untracked: finding.Untracked,
 		}
-		if o.command == "plan" && finding.Action != "" {
+		if o.Command == "plan" && finding.Action != "" {
 			p.Status = finding.Action
 			p.MayFastForward = finding.MayFastForward
 		}
@@ -98,10 +98,10 @@ func (c *config) checkout(name string) checkout {
 	return checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
 }
 
-func (o options) listRepositories(c *config) {
+func (o execution) listRepositories(c *config) {
 	for _, name := range sortedKeys(c.Repos) {
 		p := c.checkout(name)
-		if o.directoriesOnly {
+		if o.DirectoriesOnly {
 			p.Status = "deferred"
 			o.emit(p)
 			continue
@@ -110,13 +110,13 @@ func (o options) listRepositories(c *config) {
 	}
 }
 
-func (o options) preflightRepositories(root string, c *config) error {
+func (o execution) preflightRepositories(root string, c *config) error {
 	_, err := app.PreflightRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	return err
 }
 
-func (o options) syncRepositories(root string, c *config) error {
-	if o.directoriesOnly {
+func (o execution) syncRepositories(root string, c *config) error {
+	if o.DirectoriesOnly {
 		o.listRepositories(c)
 		return nil
 	}
@@ -129,7 +129,7 @@ func (o options) syncRepositories(root string, c *config) error {
 		if result.CreatedParent || p.Status == "cloned" || p.Status == "advanced" {
 			o.out.Changed = true
 		}
-		if result.CreatedParent && (p.Status == "failed" || o.command == "repo sync") {
+		if result.CreatedParent && (p.Status == "failed" || o.Command == "repo sync") {
 			change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
 		}
 		o.reportCheckout(p)
@@ -137,8 +137,8 @@ func (o options) syncRepositories(root string, c *config) error {
 	return err
 }
 
-func (o options) reportCheckout(p checkout) {
-	if p.Status == "clean" && o.command != "repo status" && o.command != "repo sync" {
+func (o execution) reportCheckout(p checkout) {
+	if p.Status == "clean" && o.Command != "repo status" && o.Command != "repo sync" {
 		return
 	}
 	o.emit(p)

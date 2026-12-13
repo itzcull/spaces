@@ -10,7 +10,7 @@ import (
 )
 
 // Host declarations have no space.json marker for filesystem checks to find.
-func (o options) protectChildren(root string, m manifest) error {
+func (o execution) protectChildren(root string, m manifest) error {
 	for _, entry := range o.registry {
 		if entry.Manifest == nil && (len(entry.Declaration) == 0 || string(entry.Declaration) == "null") {
 			continue
@@ -97,7 +97,11 @@ func (n node) children(files Files, c *config) ([]node, error) {
 	return children, nil
 }
 
-func (o options) tree(roots []node) (int, error) {
+func (o execution) forRoot(command, configPath string) execution {
+	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, ConfigPath: configPath}, out: &Report{}}
+}
+
+func (o execution) tree(roots []node) (bool, error) {
 	var nodes []node
 	seen := map[string]bool{}
 	var physical []fs.FileInfo
@@ -133,7 +137,7 @@ func (o options) tree(roots []node) (int, error) {
 			nodes = append(nodes, n)
 			return nil
 		}
-		m, err := loadManifest(n.Path, n.item, options{Service: o.Service, command: "inspect", configPath: n.configPath})
+		m, err := loadManifest(n.Path, n.item, o.forRoot("inspect", n.configPath))
 		if err != nil {
 			return err
 		}
@@ -166,52 +170,51 @@ func (o options) tree(roots []node) (int, error) {
 			if o.out.Root == "" {
 				o.out.Root = n.Path
 			}
-			return 0, err
+			return false, err
 		}
 	}
-	if o.command == "list" {
+	if o.Command == "list" {
 		for _, n := range nodes {
 			o.emit(n)
 		}
-		return 0, nil
+		return false, nil
 	}
-	if o.command == "sync" {
+	if o.Command == "sync" {
 		for _, n := range nodes {
 			if n.Missing {
 				continue
 			}
-			probe := options{Service: o.Service, registry: o.registry, command: "plan", configPath: n.configPath, preflight: true, out: &Report{}}
+			probe := o.forRoot("plan", n.configPath)
+			probe.preflight = true
 			if _, err := probe.execute(n.Path, n.item); err != nil {
 				o.out.Root = n.Path
 				o.out.Phase = "preflight"
-				return 0, fmt.Errorf("preflight %s: %w", n.Path, err)
+				return false, fmt.Errorf("preflight %s: %w", n.Path, err)
 			}
 		}
 	}
-	code := 0
+	drift := false
 	for i, n := range nodes {
-		step := o
-		step.configPath = n.configPath
-		step.out = &Report{Root: n.Path, Items: []any{}}
+		step := o.forRoot(o.Command, n.configPath)
+		step.out.Root = n.Path
 		o.emit(step.out)
-		if n.Missing && o.command == "check" {
+		if n.Missing && o.Command == "check" {
 			step.out.Drift = true
 			step.out.Items = append(step.out.Items, n)
-			code = 1
+			drift = true
 			continue
 		}
-		if n.Missing && o.command == "plan" {
-
+		if n.Missing && o.Command == "plan" {
 			if err := step.previewChild(n); err != nil {
-				return 0, err
+				return false, err
 			}
 			continue
 		}
 		if n.Missing {
-			step.command = "init"
+			step.Command = "init"
 		}
-		resultCode, err := step.execute(n.Path, n.item)
-		step.out.Drift, step.out.Err = resultCode == 1, err
+		stepDrift, err := step.execute(n.Path, n.item)
+		step.out.Drift, step.out.Err = stepDrift, err
 		o.out.Changed = o.out.Changed || step.out.Changed
 		if err != nil {
 			o.out.Root = n.Path
@@ -220,16 +223,16 @@ func (o options) tree(roots []node) (int, error) {
 				o.out.NotProcessed = append(o.out.NotProcessed, next.Path)
 			}
 			if len(o.out.NotProcessed) == 0 {
-				return 0, fmt.Errorf("%s: %w", n.Path, err)
+				return false, fmt.Errorf("%s: %w", n.Path, err)
 			}
-			return 0, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(o.out.NotProcessed, ", "))
+			return false, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(o.out.NotProcessed, ", "))
 		}
-		code = max(code, resultCode)
+		drift = drift || stepDrift
 	}
-	return code, nil
+	return drift, nil
 }
 
-func (o options) previewChild(n node) error {
+func (o execution) previewChild(n node) error {
 	data, err := o.initialDeclaration(n.Path)
 	if err != nil {
 		return err
@@ -248,22 +251,22 @@ func (o options) previewChild(n node) error {
 	return err
 }
 
-func (o options) doctor(root string, item registration) (int, error) {
+func (o execution) doctor(root string, item registration) (bool, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(Diagnostic{path, severity, reason, action})
 	}
 	missing := false
-	probe := options{Service: o.Service, registry: o.registry, command: "doctor", configPath: o.configPath, out: &Report{}}
+	probe := o.forRoot("doctor", o.ConfigPath)
 	m, err := loadManifest(root, item, probe)
 	if err != nil {
 		report(root, "error", err.Error(), "review the declaration")
-		return 0, err
+		return false, err
 	}
 	if c := m.Config; c != nil {
 		children, err := (node{Path: root}).children(o.Files, c)
 		if err != nil {
 			report(root, "error", err.Error(), "review child ownership")
-			return 0, err
+			return false, err
 		}
 		for _, child := range children {
 			if child.Missing {
@@ -273,14 +276,14 @@ func (o options) doctor(root string, item registration) (int, error) {
 		}
 		if _, err := c.decisionTemplate(o.Files, root, o.Templates); err != nil {
 			report(root, "error", err.Error(), "check conventions.decisions.template")
-			return 0, err
+			return false, err
 		}
 		if len(c.Repos) > 0 && !o.Sources.Available() {
 			report(root, "error", "Git unavailable", "install Git for repo sync")
-			return 0, fmt.Errorf("install Git for repo sync")
+			return false, fmt.Errorf("install Git for repo sync")
 		}
 	}
-	code, err := probe.execute(root, item)
+	drift, err := probe.execute(root, item)
 	if err != nil {
 		action := "review config validate and plan"
 		switch failureCodeOf(err) {
@@ -292,14 +295,14 @@ func (o options) doctor(root string, item registration) (int, error) {
 			action = "inspect migration list and review rollback before recovery"
 		}
 		report(root, "error", err.Error(), action)
-		return 0, err
+		return false, err
 	}
 	for _, value := range probe.out.Items {
 		switch v := value.(type) {
 		case ResourceFinding:
 			report(v.Path, "warning", v.Status, "review plan and local changes")
 		case Warning:
-			code = 1
+			drift = true
 			report(v.Path, "warning", v.Status, v.Action)
 		case checkout:
 			report(v.Path, "warning", v.Status, "inspect repo status")
@@ -308,10 +311,10 @@ func (o options) doctor(root string, item registration) (int, error) {
 		}
 	}
 	if missing {
-		code = 1
+		drift = true
 	}
-	if code == 0 && len(probe.out.Items) == 0 {
+	if !drift && len(probe.out.Items) == 0 {
 		report(root, "ok", "ready (this root only)", "use check --recursive to verify child spaces")
 	}
-	return code, nil
+	return drift, nil
 }

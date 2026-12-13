@@ -257,7 +257,7 @@ func (d decision) linkDigest(text string) string {
 	return resource.Digest([]byte(d.Path + "\x00" + text))
 }
 
-func (o options) decision(root string, c *config, journal *state) error {
+func (o execution) decision(root string, c *config, journal *state) error {
 	dir := c.Layout["decisions"]
 	records, err := c.decisions(o.Files, root)
 	if err != nil {
@@ -269,7 +269,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		}
 	}
 	ids := sortedKeys(records)
-	switch o.command {
+	switch o.Command {
 	case "decision list":
 		for _, id := range ids {
 			d := records[id]
@@ -278,7 +278,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		}
 		return nil
 	case "decision create":
-		title := strings.TrimSpace(o.args[0])
+		title := strings.TrimSpace(o.Argument)
 		if strings.ContainsAny(title, "/\\") {
 			return fmt.Errorf("decision title contains a slash; use a hyphen instead")
 		}
@@ -312,19 +312,19 @@ func (o options) decision(root string, c *config, journal *state) error {
 		o.out.Data = d
 		return nil
 	}
-	n, err := strconv.Atoi(o.args[0])
+	n, err := strconv.Atoi(o.Argument)
 	if err != nil {
 		return fail(invalidDecision, "invalid decision number")
 	}
 	old, ok := records[n]
 	if !ok {
-		return fail(invalidDecision, "unknown decision: %s; use decision list to find its ID", o.args[0])
+		return fail(invalidDecision, "unknown decision: %s; use decision list to find its ID", o.Argument)
 	}
-	if o.command == "decision show" {
+	if o.Command == "decision show" {
 		o.data(old)
 		return nil
 	}
-	num, err := strconv.Atoi(o.with)
+	num, err := strconv.Atoi(o.With)
 	if err != nil {
 		return fail(invalidDecision, "invalid replacement number")
 	}

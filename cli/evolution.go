@@ -145,7 +145,7 @@ func (m *manifest) addTransition(t transition) {
 	m.Versions = append(m.Versions, t)
 }
 
-func (o options) generate(root string, m manifest, s *state) error {
+func (o execution) generate(root string, m manifest, s *state) error {
 	prior, err := baseline(o.Files, root)
 	if err != nil {
 		return err
@@ -153,7 +153,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if prior == nil {
 		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
 	}
-	t := transition{Version: len(m.Versions) + 1, Name: o.args[0], Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.command == "migration create"}
+	t := transition{Version: len(m.Versions) + 1, Name: o.Argument, Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.Command == "migration create"}
 	if slug(t.Name) == "" {
 		return fmt.Errorf("provide a migration name")
 	}
@@ -322,12 +322,12 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 	return m.Migrations[match:], nil
 }
 
-func (o options) history(root string, m manifest, s *state) error {
+func (o execution) history(root string, m manifest, s *state) error {
 	selected := 0
-	if o.command == "migration show" {
-		selected, _ = strconv.Atoi(o.args[0])
+	if o.Command == "migration show" {
+		selected, _ = strconv.Atoi(o.Argument)
 		if selected < 1 || selected > len(m.Migrations) {
-			return fmt.Errorf("unknown migration %s", o.args[0])
+			return fmt.Errorf("unknown migration %s", o.Argument)
 		}
 	}
 	if err := s.verifyHistory(m); err != nil {
@@ -442,7 +442,7 @@ func localLink(destination string) string {
 	return path
 }
 
-func (o options) references(root string, c *config, pending [][]move) error {
+func (o execution) references(root string, c *config, pending [][]move) error {
 	moved := func(path string) string {
 		for _, steps := range pending {
 			for _, step := range steps {

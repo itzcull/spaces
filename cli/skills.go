@@ -136,7 +136,7 @@ func editedDeclaration(b []byte, section, name string, value any) ([]byte, error
 	return next, nil
 }
 
-func (o options) editDeclaration(m manifest, section, name string, value any) error {
+func (o execution) editDeclaration(m manifest, section, name string, value any) error {
 	if m.Source == "" {
 		return fmt.Errorf("edit the host declaration instead")
 	}
@@ -168,15 +168,15 @@ func jsonEqual(a, b []byte) bool {
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && string(pretty(x)) == string(pretty(y))
 }
 
-func (o options) skillEdit(root string, m manifest) error {
-	source := o.args[0]
-	if o.command == "skill remove" {
+func (o execution) skillEdit(root string, m manifest) error {
+	source := o.Argument
+	if o.Command == "skill remove" {
 		if protected(source) {
 			return fmt.Errorf("cannot remove built-in %s; only spaces-decisions can be replaced through conventions.decisions.skill", source)
 		}
 		return o.editDeclaration(m, "skills", source, nil)
 	}
-	s := skill{Source: source, Ref: o.ref, Path: o.skillPath}
+	s := skill{Source: source, Ref: o.Ref, Path: o.SkillPath}
 	if !strings.HasPrefix(source, "./") && !remoteOK(source) {
 		return fmt.Errorf("use ./path or a credential-free Git URL")
 	}
@@ -192,7 +192,7 @@ func (o options) skillEdit(root string, m manifest) error {
 	}
 	var err error
 	if remoteOK(source) {
-		if o.ref == "" {
+		if o.Ref == "" {
 			return fmt.Errorf("skills from Git require --ref")
 		}
 		s.Ref, _, err = o.Sources.FetchSkill(s.Source, s.Ref, s.Path)
@@ -250,7 +250,7 @@ func (s *state) installedSkill(store Files, root, prefix string) (map[string]str
 	return files, status, nil
 }
 
-func (o options) prepareSkills(root string, m *manifest, s *state) error {
+func (o execution) prepareSkills(root string, m *manifest, s *state) error {
 	sources, err := m.Config.sources()
 	if err != nil {
 		return err
@@ -278,10 +278,10 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			}
 			if status != "installed" {
 				switch {
-				case o.command == "skill list":
-				case o.command == "doctor" && !o.Sources.Available():
+				case o.Command == "skill list":
+				case o.Command == "doctor" && !o.Sources.Available():
 					return fmt.Errorf("install Git to verify skill %s", name)
-				case !o.directoriesOnly && (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync"):
+				case !o.DirectoriesOnly && (o.preflight || o.Command == "sync" || o.Command == "init" || o.Command == "skill sync"):
 					_, files, err = o.Sources.FetchSkill(source.Source, source.Ref, source.Path)
 					if err != nil {
 						return fail(skillFetch, "cannot fetch skill %s at %s: %w", name, source.Ref, err)
@@ -305,7 +305,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 			text := files[p]
 			path := prefix + p
 			m.Files[path] = text
-			if o.command == "skill list" && source.Ref == "" {
+			if o.Command == "skill list" && source.Ref == "" {
 				info, e := o.Files.Checked(root, path)
 				if e != nil || info != nil && !info.Mode().IsRegular() {
 					status = "conflict"
@@ -323,7 +323,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				}
 			}
 		}
-		if files != nil && !o.directoriesOnly && (o.command == "sync" || o.command == "skill sync" || o.command == "plan") {
+		if files != nil && !o.DirectoriesOnly && (o.Command == "sync" || o.Command == "skill sync" || o.Command == "plan") {
 			for _, path := range sortedKeys(s.Files) {
 				rel, owned := strings.CutPrefix(path, prefix)
 				if _, wanted := files[rel]; !owned || wanted {
@@ -334,7 +334,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				}
 			}
 		}
-		if o.command == "skill list" {
+		if o.Command == "skill list" {
 			o.emit(SkillFinding{name, source.Source, source.Ref, source.Path, status})
 		}
 	}

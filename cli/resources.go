@@ -70,12 +70,12 @@ func inspectTree(files Files, root string, m manifest, s *state) ([]change, erro
 	return changes, nil
 }
 
-func (c change) report(root string, m manifest, opt options) {
-	if opt.directoriesOnly && c.status != "missing" {
+func (c change) report(root string, m manifest, opt execution) {
+	if opt.DirectoriesOnly && c.status != "missing" {
 		opt.emit(ResourceFinding{Path: c.path, Status: "deferred", Action: c.status})
 		return
 	}
-	switch opt.command {
+	switch opt.Command {
 	case "plan":
 		if c.status == "missing" {
 			c.status = "mkdir"

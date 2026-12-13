@@ -121,7 +121,7 @@ func (o options) printData(report *Report) {
 			fmt.Printf("rolled back v%d\n", v.Version)
 		}
 	case decision:
-		if o.command == "decision show" {
+		if o.Command == "decision show" {
 			fmt.Println(v.ID, v.Path)
 			fmt.Println(v.Text)
 		}
@@ -130,7 +130,7 @@ func (o options) printData(report *Report) {
 	case string:
 		fmt.Println(v)
 	default:
-		if o.command == "adopt" && o.dryRun {
+		if o.Command == "adopt" && o.DryRun {
 			fmt.Println("Preview only:", report.Root)
 			return
 		}
@@ -167,7 +167,7 @@ func (o options) present(item any, root string) (any, string) {
 	case node:
 		line := v.Name + " " + v.Path
 		if v.Missing {
-			if o.command != "list" {
+			if o.Command != "list" {
 				line = "missing child " + v.Path
 			} else {
 				line += " missing"
@@ -179,7 +179,7 @@ func (o options) present(item any, root string) (any, string) {
 	case SkillFinding:
 		return map[string]string{"name": v.Name, "source": v.Source, "ref": v.Ref, "path": v.Path, "status": v.Status}, v.Name + " " + v.Source + " " + v.Ref + " " + v.Status
 	case decision:
-		if o.command == "decision create" {
+		if o.Command == "decision create" {
 			return v, v.ID + " " + v.Path
 		}
 		return v, strings.Join([]string{v.ID, v.Status, v.Title, v.Path}, " ")

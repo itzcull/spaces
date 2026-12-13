@@ -18,22 +18,22 @@ func pretty(v any) []byte {
 	return append(b, '\n')
 }
 
-func (o options) initialDeclaration(root string) ([]byte, error) {
-	if o.configPath != "" {
-		if len(o.templates) > 0 {
+func (o execution) initialDeclaration(root string) ([]byte, error) {
+	if o.ConfigPath != "" {
+		if len(o.TemplateNames) > 0 {
 			return nil, fmt.Errorf("choose --config or --template")
 		}
-		info, e := o.Files.Lookup(o.configPath)
+		info, e := o.Files.Lookup(o.ConfigPath)
 		if e != nil || !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("expected regular input: %s", o.configPath)
+			return nil, fmt.Errorf("expected regular input: %s", o.ConfigPath)
 		}
-		return o.Files.ReadFile(o.configPath)
+		return o.Files.ReadFile(o.ConfigPath)
 	}
-	if len(o.templates) > 0 {
-		return pretty(map[string][]string{"templates": o.templates}), nil
+	if len(o.TemplateNames) > 0 {
+		return pretty(map[string][]string{"templates": o.TemplateNames}), nil
 	}
 	layout := map[string]string{}
-	if o.command == "adopt" {
+	if o.Command == "adopt" {
 		for _, key := range []string{"decisions", "meetings", "scratch", "repos", "spaces"} {
 			for _, base := range []string{"", "knowledge", "context"} {
 				path := filepath.Join(base, key)
@@ -54,7 +54,7 @@ func (o options) initialDeclaration(root string) ([]byte, error) {
 	return pretty(map[string]any{"version": 1, "name": filepath.Base(root), "layout": layout}), nil
 }
 
-func (o options) adoptionLayout(data []byte, c *config) error {
+func (o execution) adoptionLayout(data []byte, c *config) error {
 	var input struct {
 		Layout map[string]string `json:"layout"`
 	}
@@ -65,7 +65,7 @@ func (o options) adoptionLayout(data []byte, c *config) error {
 		origin := "default"
 		if _, ok := input.Layout[key]; ok {
 			origin = "inferred"
-			if o.configPath != "" {
+			if o.ConfigPath != "" {
 				origin = "configured"
 			}
 		}
@@ -147,14 +147,14 @@ func changesBetween(a, b *config) ([]difference, error) {
 	return changes, nil
 }
 
-func (o options) compare(root string, c *config) (bool, error) {
+func (o execution) compare(root string, c *config) (bool, error) {
 	previous, err := baseline(o.Files, root)
 	if err != nil {
 		return false, err
 	}
 	if previous == nil {
 		var keys []string
-		switch o.command {
+		switch o.Command {
 		case "sync", "check", "doctor", "plan", "migration plan":
 			keys = []string{"meetings", "decisions", "spaces", "repos", "scratch"}
 		case "decision create", "decision supersede":
@@ -176,7 +176,7 @@ func (o options) compare(root string, c *config) (bool, error) {
 
 			return false, fail(migrationHistory, "missing %s: existing %s may conflict with %s; restore or establish the reviewed baseline", snapshotPath, key, c.Layout[key])
 		}
-		if o.command == "config diff" {
+		if o.Command == "config diff" {
 			return false, fmt.Errorf("missing %s; restore it or establish a reviewed baseline", snapshotPath)
 		}
 		return false, nil
@@ -191,17 +191,17 @@ func (o options) compare(root string, c *config) (bool, error) {
 		removed = removed || change.Kind == "unmanage"
 		if change.Kind == "relocate" {
 			moves = true
-		} else if o.command != "config diff" {
+		} else if o.Command != "config diff" {
 			continue
 		}
-		if strings.HasPrefix(o.command, "decision ") {
+		if strings.HasPrefix(o.Command, "decision ") {
 			continue
 		}
 		o.emit(change)
 	}
 	if added && removed {
 		moves = true
-		if o.command == "config diff" || o.command == "plan" {
+		if o.Command == "config diff" || o.Command == "plan" {
 			o.emit(AmbiguousChange{})
 		}
 	}
