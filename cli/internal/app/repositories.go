@@ -56,6 +56,11 @@ func (e *UpdateConflict) Error() string {
 	return fmt.Sprintf("%s: preserve ignored file %q outside the checkout before retrying", e.Path, e.ConflictPath)
 }
 
+type CloneError struct{ Cause error }
+
+func (e *CloneError) Error() string { return e.Cause.Error() }
+func (e *CloneError) Unwrap() error { return e.Cause }
+
 type PreflightError struct{ Cause error }
 
 func (e *PreflightError) Error() string { return e.Cause.Error() }

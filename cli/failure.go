@@ -57,6 +57,10 @@ func failureCodeOf(err error) failureCode {
 	if errors.As(err, &child) {
 		return childConflict
 	}
+	var clone *app.CloneError
+	if errors.As(err, &clone) {
+		return repoClone
+	}
 	var update *app.UpdateConflict
 	if errors.As(err, &update) {
 		if update.IsChildSpace() {

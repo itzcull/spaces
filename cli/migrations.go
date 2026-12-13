@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/itzcull/spaces/internal/workspace"
 )
 
 type entry struct {
@@ -129,7 +131,7 @@ func (m move) apply(root string) error {
 	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
 		return err
 	}
-	if err := moveExclusive(filepath.Join(root, m.From), target); err != nil {
+	if err := workspace.MoveExclusive(filepath.Join(root, m.From), target); err != nil {
 		return fmt.Errorf("move %s to %s: %w", m.From, m.To, err)
 	}
 	return nil

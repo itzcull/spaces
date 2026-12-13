@@ -1,6 +1,8 @@
 package git
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,7 +89,39 @@ func (c Checkouts) Inspect(p app.Checkout) (repository.Observation, error) {
 	return observed, err
 }
 
-func SpaceMarker(dir, target string) (string, error) {
+func (c Checkouts) Clone(p app.Checkout) (createdParent bool, err error) {
+	dest := filepath.Join(c.Root, p.Path)
+	parent := filepath.Dir(dest)
+	if _, err := os.Lstat(parent); os.IsNotExist(err) {
+		if err := os.MkdirAll(parent, os.ModePerm); err != nil {
+			return createdParent, err
+		}
+		createdParent = true
+	}
+	stage, err := os.MkdirTemp(parent, ".clone-*")
+	if err != nil {
+		return createdParent, err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.RemoveAll(stage))
+		}
+	}()
+	if _, err = Run(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
+		return createdParent, &app.CloneError{Cause: fmt.Errorf("cannot clone branch %s; check the branch and remote: %w", p.Branch, err)}
+	}
+	if b, err := Run(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
+		return createdParent, fmt.Errorf("not a branch: %s", p.Branch)
+	}
+	if marker, err := spaceMarker(stage, "HEAD"); err != nil {
+		return createdParent, err
+	} else if marker != "" {
+		return createdParent, &app.CloneError{Cause: fmt.Errorf("checkout contains a space declaration; register it as a separate space")}
+	}
+	return createdParent, workspace.MoveExclusive(stage, dest)
+}
+
+func spaceMarker(dir, target string) (string, error) {
 	names, err := Run(dir, "ls-tree", "-z", "--name-only", target)
 	if err != nil {
 		return "", err
@@ -101,7 +135,7 @@ func SpaceMarker(dir, target string) (string, error) {
 }
 
 func UpdateConflict(dir, target string) (string, error) {
-	marker, err := SpaceMarker(dir, target)
+	marker, err := spaceMarker(dir, target)
 	if err != nil || marker != "" {
 		return marker, err
 	}

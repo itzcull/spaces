@@ -12,7 +12,3 @@ func checkoutBirth(root string) string {
 	}
 	return time.Unix(stat.Btime.Sec, int64(stat.Btime.Nsec)).UTC().Format(time.RFC3339Nano)
 }
-
-func moveExclusive(from, to string) error {
-	return unix.Renameat2(unix.AT_FDCWD, from, unix.AT_FDCWD, to, unix.RENAME_NOREPLACE)
-}

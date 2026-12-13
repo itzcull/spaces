@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -80,30 +79,9 @@ func (p *checkout) sync(root string) (string, error) {
 	dest := filepath.Join(root, p.Path)
 	switch current {
 	case "missing":
-		parent := filepath.Dir(dest)
-		if _, err := os.Lstat(parent); os.IsNotExist(err) {
-			if err := os.MkdirAll(parent, os.ModePerm); err != nil {
-				return "", err
-			}
-			p.createdParent = true
-		}
-		stage, err := os.MkdirTemp(parent, ".clone-*")
-		if err != nil {
-			return "", err
-		}
-		defer os.RemoveAll(stage)
-		if _, err = git.Run(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
-			return "", fail(repoClone, "cannot clone branch %s; check the branch and remote: %w", p.Branch, err)
-		}
-		if b, err := git.Run(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
-			return "", fmt.Errorf("not a branch: %s", p.Branch)
-		}
-		if marker, err := git.SpaceMarker(stage, "HEAD"); err != nil {
-			return "", err
-		} else if marker != "" {
-			return "", fail(repoClone, "checkout contains a space declaration; register it as a separate space")
-		}
-		return "cloned", moveExclusive(stage, dest)
+		created, err := (git.Checkouts{Root: root}).Clone(p.target())
+		p.createdParent = created
+		return "cloned", err
 	case "clean", "behind", "unknown":
 		ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
 		if _, err := git.Run(dest, "fetch", "--no-tags", "origin", ref); err != nil {
