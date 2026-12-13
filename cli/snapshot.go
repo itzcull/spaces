@@ -113,7 +113,7 @@ type difference struct {
 	After  string `json:"after,omitempty"`
 }
 
-func changesBetween(a, b *config) []difference {
+func changesBetween(a, b *config) ([]difference, error) {
 	var changes []difference
 	keys := append(sortedKeys(a.Layout), sortedKeys(b.Layout)...)
 	slices.Sort(keys)
@@ -134,14 +134,18 @@ func changesBetween(a, b *config) []difference {
 	left.Layout = nil
 	right.Layout = nil
 	var old, new map[string]json.RawMessage
-	json.Unmarshal(pretty(left), &old)
-	json.Unmarshal(pretty(right), &new)
+	if err := json.Unmarshal(pretty(left), &old); err != nil {
+		return nil, fmt.Errorf("decode previous configuration: %w", err)
+	}
+	if err := json.Unmarshal(pretty(right), &new); err != nil {
+		return nil, fmt.Errorf("decode current configuration: %w", err)
+	}
 	for _, k := range []string{"name", "description", "conventions", "skills", "repos", "spaces"} {
 		if string(old[k]) != string(new[k]) {
 			changes = append(changes, difference{k, "update", string(old[k]), string(new[k])})
 		}
 	}
-	return changes
+	return changes, nil
 }
 
 func (o options) compare(root string, c *config) (bool, error) {
@@ -178,8 +182,12 @@ func (o options) compare(root string, c *config) (bool, error) {
 		}
 		return false, nil
 	}
+	changes, err := changesBetween(previous, c)
+	if err != nil {
+		return false, err
+	}
 	moves, added, removed := false, false, false
-	for _, change := range changesBetween(previous, c) {
+	for _, change := range changes {
 		added = added || change.Kind == "add"
 		removed = removed || change.Kind == "unmanage"
 		if change.Kind == "relocate" {

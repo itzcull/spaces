@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -108,12 +109,14 @@ func (s skill) local(root string) (map[string]string, error) {
 	return readBundle(os.DirFS(filepath.Join(root, path)))
 }
 
-func (s *skill) fetch() (map[string]string, error) {
+func (s *skill) fetch() (files map[string]string, err error) {
 	dir, err := os.MkdirTemp("", "spaces-skill-*")
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() {
+		err = errors.Join(err, os.RemoveAll(dir))
+	}()
 	if _, err = git.Run(dir, "clone", "--bare", "--", s.Source, "."); err != nil {
 		return nil, err
 	}
@@ -130,7 +133,7 @@ func (s *skill) fetch() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	files := map[string]string{}
+	files = map[string]string{}
 	for _, entry := range strings.Split(list, "\x00") {
 		if entry == "" {
 			continue
@@ -242,7 +245,7 @@ func (o options) skillEdit(root string, m manifest) error {
 	var err error
 	if remoteOK(source) {
 		if o.ref == "" {
-			return fmt.Errorf("Git skills require --ref")
+			return fmt.Errorf("skills from Git require --ref")
 		}
 		_, err = s.fetch()
 	} else {
@@ -329,7 +332,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				switch {
 				case o.command == "skill list":
 				case o.command == "doctor" && !gitAvailable():
-					return fmt.Errorf("Git unavailable; install Git to verify skill %s", name)
+					return fmt.Errorf("install Git to verify skill %s", name)
 				case !o.directoriesOnly && (o.preflight || o.command == "sync" || o.command == "init" || o.command == "skill sync"):
 					files, err = source.fetch()
 					if err != nil {

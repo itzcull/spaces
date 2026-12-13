@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -154,31 +155,28 @@ func createFile(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err = file.Write(data); err != nil {
-		file.Close()
-		return err
-	}
-	return file.Close()
+	_, err = file.Write(data)
+	return errors.Join(err, file.Close())
 }
 
-func replace(path string, data []byte, mode os.FileMode) error {
+func replace(path string, data []byte, mode os.FileMode) (err error) {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".spaces-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.Remove(tmp.Name()))
+		}
+	}()
 	if _, err = tmp.Write(data); err == nil {
 		err = tmp.Chmod(mode)
 	}
 	if err == nil {
 		err = tmp.Sync()
 	}
-	closeErr := tmp.Close()
-	if err != nil {
+	if err = errors.Join(err, tmp.Close()); err != nil {
 		return err
-	}
-	if closeErr != nil {
-		return closeErr
 	}
 	return os.Rename(tmp.Name(), path)
 }

@@ -246,12 +246,11 @@ func (o *options) run(args []string) (int, error) {
 	if o.recursive && (o.directoriesOnly || o.fresh) || o.fresh && o.directoriesOnly {
 		return 0, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
-	if o.command == "migration apply" {
-		o.command = "migrate"
-	} else if o.command == "migration rollback" {
-		o.command = "rollback"
-	}
 	switch o.command {
+	case "migration apply":
+		o.command = "migrate"
+	case "migration rollback":
+		o.command = "rollback"
 	case "meeting filename":
 		if len(rest) != 2 {
 			return 0, fmt.Errorf("expected meeting filename YYYY-MM-DD TITLE")
@@ -335,7 +334,7 @@ func (o *options) run(args []string) (int, error) {
 	return o.execute(root, item)
 }
 
-func (opt options) execute(root string, item registration) (int, error) {
+func (opt options) execute(root string, item registration) (code int, resultErr error) {
 	opt.out.Root = root
 	m, err := loadManifest(root, item, opt)
 	if err != nil {
@@ -403,7 +402,11 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		defer unix.Close(fd)
+		defer func() {
+			if err := unix.Close(fd); err != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("close lock for %s: %w", root, err))
+			}
+		}()
 		if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
 			if errors.Is(err, unix.EWOULDBLOCK) {
 				return 0, fail(lockBusy, "space is busy: %s; retry after the current operation finishes", root)

@@ -36,9 +36,9 @@ func fingerprint(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		defer file.Close()
 		hash := sha256.New()
-		if _, err = io.Copy(hash, file); err != nil {
+		_, err = io.Copy(hash, file)
+		if err := errors.Join(err, file.Close()); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("v2:file:%x", hash.Sum(nil)), nil

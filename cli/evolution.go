@@ -161,8 +161,12 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if len(m.Versions) > 0 {
 		previous = m.Versions[len(m.Versions)-1].After
 	}
+	changes, err := changesBetween(prior, m.Config)
+	if err != nil {
+		return err
+	}
 	var removed, added bool
-	for _, d := range changesBetween(prior, m.Config) {
+	for _, d := range changes {
 		switch d.Kind {
 		case "relocate":
 			t.Operations = append(t.Operations, operation{"move", d.Key, d.Before, d.After})

@@ -292,7 +292,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 		}
 		if len(c.Repos) > 0 && !gitAvailable() {
 			report(root, "error", "Git unavailable", "install Git for repo sync")
-			return 0, fmt.Errorf("Git unavailable; install Git for repo sync")
+			return 0, fmt.Errorf("install Git for repo sync")
 		}
 	}
 	code, err := probe.execute(root, item)
