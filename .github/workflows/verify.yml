@@ -12,9 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, arch: arm64}
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
+          - {runner: macos-15, arch: arm64, target: darwin-arm64}
+          - {runner: ubuntu-24.04, arch: x86_64, target: linux-amd64}
+          - {runner: ubuntu-24.04-arm, arch: aarch64, target: linux-arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -36,6 +36,39 @@ jobs:
             bash "tests/$suite.sh"
             echo "::endgroup::"
           done
+      - name: Build and check the portable archive
+        shell: bash
+        run: |
+          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "${{ matrix.target }}"
+          bash packaging/build.sh "${{ matrix.target }}" dist
+          bash tests/distribution.sh "${{ matrix.target }}" dist
+      - name: Install and remove the Homebrew formula
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1
+          HOMEBREW_DEVELOPER=1 brew tap-new --no-git itzcull/spaces-ci
+          cp dist/spaces.rb dist/*.tar.gz "$(brew --repo itzcull/spaces-ci)/Formula/"
+          brew install itzcull/spaces-ci/spaces
+          test "$(spaces --version)" = "spaces $(<cli/version.txt)"
+          export XDG_STATE_HOME="$RUNNER_TEMP/state"
+          spaces init "$RUNNER_TEMP/study" >/dev/null
+          spaces check "$RUNNER_TEMP/study"
+          shasum -a 256 "$RUNNER_TEMP/study/space.json" "$XDG_STATE_HOME"/spaces/*.json > "$RUNNER_TEMP/before"
+          brew uninstall itzcull/spaces-ci/spaces
+          test ! -e "$(brew --prefix)/bin/spaces"
+          shasum -a 256 -c "$RUNNER_TEMP/before"
+      - name: Install and remove the APT and DNF packages
+        if: runner.os == 'Linux'
+        run: bash tests/install-linux.sh "${{ matrix.target }}" dist
+      - name: Keep private build artifacts for review
+        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spaces-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -60,6 +93,7 @@ jobs:
           pkg=$(nix build --no-link --print-out-paths .#default)
           old=$(cd previous && nix build --no-link --print-out-paths .#default)
           export SPACES_CLI="$pkg/bin/spaces"
+          test "$("$SPACES_CLI" --version)" = "spaces $(<cli/version.txt)"
           bash tests/compatibility.sh "$SPACES_CLI" "$old/bin/spaces"
           bash tests/upgrade.sh "$old/bin/spaces"
           bash tests/declarations.sh
