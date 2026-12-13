@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	repo "github.com/itzcull/spaces/internal/repository"
 )
 
 func validBranch(b string) bool {
@@ -275,17 +277,20 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 					o.out.Phase = "preflight"
 					return true, err
 				}
-				p.Status = "blocked"
 			}
 		}
-		switch p.Status {
-		case "missing", "behind", "blocked":
-			drift = true
-		case "occupied", "unsafe", "wrong-remote", "inaccessible":
-			drift = true
-			if apply || o.preflight {
+		if apply || o.preflight {
+			switch p.Status {
+			case "occupied", "unsafe", "wrong-remote", "inaccessible":
 				return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
 			}
+		}
+		finding := repo.Preview(repo.Observation{Status: p.Status, ConflictPath: p.ConflictPath})
+		drift = drift || finding.Drift
+		p.Status = finding.Status
+		if o.command == "plan" && finding.Action != "" {
+			p.Status = finding.Action
+			p.MayFastForward = finding.MayFastForward
 		}
 		plan = append(plan, p)
 	}
@@ -309,16 +314,6 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 			}
 			p.Status = result
 			p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
-		} else if o.command == "plan" {
-			switch p.Status {
-			case "missing":
-				p.Status = "clone"
-			case "behind":
-				p.Status = "fast-forward"
-			case "unknown", "clean":
-				p.Status = "fetch"
-				p.MayFastForward = true
-			}
 		}
 		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
 			line := p.Status + " " + p.Path
