@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/itzcull/spaces/internal/app"
 	repo "github.com/itzcull/spaces/internal/repository"
 )
 
@@ -253,11 +254,63 @@ func (p *checkout) sync(root string) (string, error) {
 	return current, nil
 }
 
+func (p *checkout) inspect(root string) error {
+	p.Status = p.status(root)
+	if p.Status == "behind" {
+		return p.updateConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch)
+	}
+	return nil
+}
+
+type checkoutInspector struct{ root string }
+
+func (i checkoutInspector) Inspect(target app.Checkout) (repo.Observation, error) {
+	p := checkout{Path: target.Path, repository: repository{URL: target.URL, Branch: target.Branch}}
+	if err := p.inspect(i.root); err != nil && p.ConflictPath == "" {
+		return repo.Observation{}, err
+	}
+	return repo.Observation{
+		Status: p.Status, ConflictPath: p.ConflictPath,
+		Tracked: p.Tracked, Untracked: p.Untracked,
+	}, nil
+}
+
+func (o options) previewRepositories(root string, c *config) (bool, error) {
+	declared := make(map[string]app.Checkout, len(c.Repos))
+	for name, r := range c.Repos {
+		declared[name] = app.Checkout{
+			Path: filepath.Join(c.Layout["repos"], name), URL: r.URL, Branch: r.Branch,
+		}
+	}
+	findings, err := app.PlanRepositories(declared, checkoutInspector{root})
+	if err != nil {
+		o.out.Phase = "preflight"
+		return true, err
+	}
+	drift := false
+	for _, finding := range findings {
+		drift = drift || finding.Drift
+		p := checkout{
+			repository: c.Repos[finding.Name], Name: finding.Name, Path: finding.Path,
+			Status: finding.Status, ConflictPath: finding.ConflictPath,
+			Tracked: finding.Tracked, Untracked: finding.Untracked,
+		}
+		if o.command == "plan" && finding.Action != "" {
+			p.Status = finding.Action
+			p.MayFastForward = finding.MayFastForward
+		}
+		o.reportCheckout(p)
+	}
+	return drift, nil
+}
+
 func (o options) repositories(root string, c *config, apply bool) (bool, error) {
 	if c == nil {
 		return false, nil
 	}
-	drift := false
+	if !apply && !o.preflight && !o.directoriesOnly && o.command != "repo list" {
+		return o.previewRepositories(root, c)
+	}
 	var plan []checkout
 	for _, name := range sortedKeys(c.Repos) {
 		p := checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
@@ -270,77 +323,68 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 			o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
 			continue
 		}
-		p.Status = p.status(root)
-		if p.Status == "behind" {
-			if err := p.updateConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch); err != nil {
-				if p.ConflictPath == "" || apply || o.preflight {
-					o.out.Phase = "preflight"
-					return true, err
-				}
-			}
+		if err := p.inspect(root); err != nil {
+			o.out.Phase = "preflight"
+			return true, err
 		}
-		if apply || o.preflight {
-			switch p.Status {
-			case "occupied", "unsafe", "wrong-remote", "inaccessible":
-				return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
-			}
-		}
-		finding := repo.Preview(repo.Observation{Status: p.Status, ConflictPath: p.ConflictPath})
-		drift = drift || finding.Drift
-		p.Status = finding.Status
-		if o.command == "plan" && finding.Action != "" {
-			p.Status = finding.Action
-			p.MayFastForward = finding.MayFastForward
+		switch p.Status {
+		case "occupied", "unsafe", "wrong-remote", "inaccessible":
+			return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
 		}
 		plan = append(plan, p)
 	}
-	for i, p := range plan {
-		if apply {
-			result, err := p.sync(root)
-			if result == "advanced" || result == "cloned" && err == nil || p.createdParent {
-				o.out.changed = true
-			}
-			if p.createdParent && (err != nil || o.command == "repo sync") {
-				change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
-			}
-			if err != nil {
-				p.Status = "failed"
-				o.emit(p, "failed "+p.Path)
-				for _, later := range plan[i+1:] {
-					later.Status = "not_processed"
-					o.emit(later, "not processed "+later.Path)
-				}
-				return true, fmt.Errorf("%s: %w", p.Path, err)
-			}
-			p.Status = result
-			p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
-		}
-		if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
-			line := p.Status + " " + p.Path
-			switch {
-			case p.Status == "dirty":
-				if p.Tracked {
-					line += " (tracked)"
-				}
-				if p.Untracked {
-					line += " (untracked)"
-				}
-				if p.Skipped {
-					line += " (skipped)"
-				}
-			case strings.EqualFold(p.ConflictPath, "space.json"):
-				line += " (incoming space declaration; manage separately)"
-			case p.ConflictPath != "":
-				line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
-			case p.MayFastForward:
-				line += " (offline preview; sync may fast-forward)"
-			case p.Skipped:
-				line += " (skipped)"
-			case p.Status == "advanced":
-				line += " " + p.Before + " -> " + p.After
-			}
-			o.emit(p, line)
-		}
+	if !apply {
+		return false, nil
 	}
-	return drift, nil
+	for i, p := range plan {
+		result, err := p.sync(root)
+		if result == "advanced" || result == "cloned" && err == nil || p.createdParent {
+			o.out.changed = true
+		}
+		if p.createdParent && (err != nil || o.command == "repo sync") {
+			change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
+		}
+		if err != nil {
+			p.Status = "failed"
+			o.emit(p, "failed "+p.Path)
+			for _, later := range plan[i+1:] {
+				later.Status = "not_processed"
+				o.emit(later, "not processed "+later.Path)
+			}
+			return true, fmt.Errorf("%s: %w", p.Path, err)
+		}
+		p.Status = result
+		p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
+		o.reportCheckout(p)
+	}
+	return false, nil
+}
+
+func (o options) reportCheckout(p checkout) {
+	if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
+		line := p.Status + " " + p.Path
+		switch {
+		case p.Status == "dirty":
+			if p.Tracked {
+				line += " (tracked)"
+			}
+			if p.Untracked {
+				line += " (untracked)"
+			}
+			if p.Skipped {
+				line += " (skipped)"
+			}
+		case strings.EqualFold(p.ConflictPath, "space.json"):
+			line += " (incoming space declaration; manage separately)"
+		case p.ConflictPath != "":
+			line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
+		case p.MayFastForward:
+			line += " (offline preview; sync may fast-forward)"
+		case p.Skipped:
+			line += " (skipped)"
+		case p.Status == "advanced":
+			line += " " + p.Before + " -> " + p.After
+		}
+		o.emit(p, line)
+	}
 }
