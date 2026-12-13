@@ -9,9 +9,10 @@ pre-commit:
       run: for file in {staged_files}; do go fmt "$file" || exit 1; done
       stage_fixed: true
 
-    - name: Lint Go changes
+    - name: Fix and lint staged Go changes
       root: cli/
       glob: "*.{go,mod,sum}"
       run: |
         git diff --cached --relative --no-ext-diff -- '*.go' |
-          golangci-lint run --new-from-patch=/dev/stdin ./...
+          golangci-lint run --fix --new-from-patch=/dev/stdin ./...
+      stage_fixed: true
