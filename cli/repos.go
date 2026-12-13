@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
-	repo "github.com/itzcull/spaces/internal/repository"
+	"github.com/itzcull/spaces/internal/git"
 )
 
 func validBranch(b string) bool {
@@ -32,7 +32,7 @@ func (o options) repoEdit(root string, m manifest) error {
 	}
 	r := repository{URL: arg, Branch: o.branch}
 	if r.Branch == "" {
-		refs, err := git(root, "ls-remote", "--symref", arg, "HEAD")
+		refs, err := git.Run(root, "ls-remote", "--symref", arg, "HEAD")
 		if err != nil {
 			return err
 		}
@@ -65,136 +65,24 @@ type checkout struct {
 	After          string `json:"after,omitempty"`
 }
 
+func (p checkout) target() app.Checkout {
+	return app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
+}
+
 func (p *checkout) status(root string) string {
-	if _, err := checked(root, filepath.Dir(p.Path)); err != nil {
-		return "unsafe"
-	}
-	dir := filepath.Join(root, p.Path)
-	info, err := os.Lstat(dir)
-	if os.IsNotExist(err) {
-		return "missing"
-	}
-	if err != nil || !info.IsDir() {
-		return "occupied"
-	}
-	meta, err := os.Lstat(filepath.Join(dir, ".git"))
-	if err != nil || !meta.IsDir() {
-		return "occupied"
-	}
-	if _, err := os.Lstat(filepath.Join(dir, "space.json")); !os.IsNotExist(err) {
-		return "occupied"
-	}
-	top, err := git(dir, "rev-parse", "--show-toplevel")
-	if err != nil || filepath.Clean(top) != dir {
-		return "unsafe"
-	}
-	url, err := git(dir, "remote", "get-url", "origin")
-	if err != nil || url != p.URL {
-		return "wrong-remote"
-	}
-	branch, err := git(dir, "symbolic-ref", "--short", "HEAD")
-	if err != nil {
-		return "detached"
-	}
-	if branch != p.Branch {
-		return "feature-branch"
-	}
-	dirty, err := git(dir, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all")
-	if err != nil {
-		return "inaccessible"
-	}
-	if dirty != "" {
-		for line := range strings.SplitSeq(dirty, "\n") {
-			if strings.HasPrefix(line, "?? ") {
-				p.Untracked = true
-			} else {
-				p.Tracked = true
-			}
-		}
-		return "dirty"
-	}
-	counts, err := git(dir, "rev-list", "--left-right", "--count", "HEAD...refs/remotes/origin/"+p.Branch)
-	if err != nil {
-		return "unknown"
-	}
-	if counts == "0\t0" {
-		return "clean"
-	}
-	if strings.HasPrefix(counts, "0\t") {
-		return "behind"
-	}
-	if strings.HasSuffix(counts, "\t0") {
-		return "ahead"
-	}
-	return "diverged"
+	observed := (git.Checkouts{Root: root}).Status(p.target())
+	p.Tracked, p.Untracked = observed.Tracked, observed.Untracked
+	return observed.Status
 }
 
-func spaceMarker(dir, target string) (string, error) {
-	names, err := git(dir, "ls-tree", "-z", "--name-only", target)
-	if err != nil {
-		return "", err
+func (p checkout) conflict() error {
+	if strings.EqualFold(p.ConflictPath, "space.json") {
+		return fail(childConflict, "%s contains %s at the target revision; manage it as a separate space", p.Path, p.ConflictPath)
 	}
-	for name := range strings.SplitSeq(names, "\x00") {
-		if strings.EqualFold(name, "space.json") {
-			return name, nil
-		}
-	}
-	return "", nil
-}
-
-func (p *checkout) updateConflict(dir, target string) error {
-	marker, err := spaceMarker(dir, target)
-	if err != nil {
-		return err
-	}
-	if marker != "" {
-		p.ConflictPath = marker
-		return fail(childConflict, "%s contains %s at the target revision; manage it as a separate space", p.Path, marker)
-	}
-	conflict, err := ignoredConflict(dir, target)
-	if err != nil {
-		return err
-	}
-	if conflict != "" {
-		p.ConflictPath = conflict
-		return &ignoredFileConflict{p.Path, conflict}
+	if p.ConflictPath != "" {
+		return &ignoredFileConflict{p.Path, p.ConflictPath}
 	}
 	return nil
-}
-
-// Git status omits ignored files. Keep merge --no-overwrite-ignore as the final guard.
-func ignoredConflict(dir, target string) (string, error) {
-	ignored, err := git(dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard")
-	if err != nil || ignored == "" {
-		return "", err
-	}
-	incoming, err := git(dir, "diff", "--name-only", "--no-renames", "--diff-filter=AMT", "-z", "HEAD", target, "--")
-	if err != nil {
-		return "", err
-	}
-	paths := map[string]bool{}
-	for p := range strings.SplitSeq(incoming, "\x00") {
-		if p == "" {
-			continue
-		}
-		paths[p] = true
-		for parent := filepath.Dir(p); parent != "."; parent = filepath.Dir(parent) {
-			if _, ok := paths[parent]; !ok {
-				paths[parent] = false
-			}
-		}
-	}
-	for path := range strings.SplitSeq(ignored, "\x00") {
-		if _, ok := paths[path]; ok {
-			return path, nil
-		}
-		for parent := filepath.Dir(path); parent != "."; parent = filepath.Dir(parent) {
-			if paths[parent] {
-				return path, nil
-			}
-		}
-	}
-	return "", nil
 }
 
 func (p *checkout) sync(root string) (string, error) {
@@ -214,13 +102,13 @@ func (p *checkout) sync(root string) (string, error) {
 			return "", err
 		}
 		defer os.RemoveAll(stage)
-		if _, err = git(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
+		if _, err = git.Run(stage, "clone", "--no-local", "--branch", p.Branch, "--", p.URL, "."); err != nil {
 			return "", fail(repoClone, "cannot clone branch %s; check the branch and remote: %w", p.Branch, err)
 		}
-		if b, err := git(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
+		if b, err := git.Run(stage, "symbolic-ref", "--short", "HEAD"); err != nil || b != p.Branch {
 			return "", fmt.Errorf("not a branch: %s", p.Branch)
 		}
-		if marker, err := spaceMarker(stage, "HEAD"); err != nil {
+		if marker, err := git.SpaceMarker(stage, "HEAD"); err != nil {
 			return "", err
 		} else if marker != "" {
 			return "", fail(repoClone, "checkout contains a space declaration; register it as a separate space")
@@ -228,23 +116,27 @@ func (p *checkout) sync(root string) (string, error) {
 		return "cloned", moveExclusive(stage, dest)
 	case "clean", "behind", "unknown":
 		ref := "refs/heads/" + p.Branch + ":refs/remotes/origin/" + p.Branch
-		if _, err := git(dest, "fetch", "--no-tags", "origin", ref); err != nil {
+		if _, err := git.Run(dest, "fetch", "--no-tags", "origin", ref); err != nil {
 			return "", fail(repoFetch, "cannot fetch %s; check access to origin and the configured branch: %w", p.Path, err)
 		}
 		current = p.status(root)
 		if current == "behind" {
-			before, err := git(dest, "rev-parse", "--verify", "HEAD")
+			before, err := git.Run(dest, "rev-parse", "--verify", "HEAD")
 			if err != nil {
 				return "", err
 			}
-			after, err := git(dest, "rev-parse", "--verify", "refs/remotes/origin/"+p.Branch)
+			after, err := git.Run(dest, "rev-parse", "--verify", "refs/remotes/origin/"+p.Branch)
 			if err != nil {
 				return "", err
 			}
-			if err := p.updateConflict(dest, after); err != nil {
+			p.ConflictPath, err = git.UpdateConflict(dest, after)
+			if err != nil {
 				return "", err
 			}
-			if _, err := git(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
+			if err := p.conflict(); err != nil {
+				return "", err
+			}
+			if _, err := git.Run(dest, "merge", "--ff-only", "--no-overwrite-ignore", after); err != nil {
 				return "", err
 			}
 			p.Before, p.After = before, after
@@ -254,34 +146,12 @@ func (p *checkout) sync(root string) (string, error) {
 	return current, nil
 }
 
-func (p *checkout) inspect(root string) error {
-	p.Status = p.status(root)
-	if p.Status == "behind" {
-		return p.updateConflict(filepath.Join(root, p.Path), "refs/remotes/origin/"+p.Branch)
-	}
-	return nil
-}
-
-type checkoutInspector struct{ root string }
-
-func (i checkoutInspector) Inspect(target app.Checkout) (repo.Observation, error) {
-	p := checkout{Path: target.Path, repository: repository{URL: target.URL, Branch: target.Branch}}
-	if err := p.inspect(i.root); err != nil && p.ConflictPath == "" {
-		return repo.Observation{}, err
-	}
-	return repo.Observation{
-		Status: p.Status, ConflictPath: p.ConflictPath,
-		Tracked: p.Tracked, Untracked: p.Untracked,
-	}, nil
-}
-
 func (o options) previewRepositories(root string, c *config) (bool, error) {
 	declared := make(map[string]app.Checkout, len(c.Repos))
 	for name := range c.Repos {
-		p := c.checkout(name)
-		declared[name] = app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
+		declared[name] = c.checkout(name).target()
 	}
-	findings, err := app.PlanRepositories(declared, checkoutInspector{root})
+	findings, err := app.PlanRepositories(declared, git.Checkouts{Root: root})
 	if err != nil {
 		o.out.Phase = "preflight"
 		return true, err
@@ -326,7 +196,13 @@ func (o options) preflightRepositories(root string, c *config) ([]checkout, erro
 	var plan []checkout
 	for _, name := range sortedKeys(c.Repos) {
 		p := c.checkout(name)
-		if err := p.inspect(root); err != nil {
+		observed, err := (git.Checkouts{Root: root}).Inspect(p.target())
+		p.Status, p.ConflictPath = observed.Status, observed.ConflictPath
+		p.Tracked, p.Untracked = observed.Tracked, observed.Untracked
+		if err == nil {
+			err = p.conflict()
+		}
+		if err != nil {
 			o.out.Phase = "preflight"
 			return nil, err
 		}

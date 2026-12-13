@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/itzcull/spaces/internal/git"
 )
 
 //go:embed all:skills
@@ -112,10 +114,10 @@ func (s *skill) fetch() (map[string]string, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	if _, err = git(dir, "clone", "--bare", "--", s.Source, "."); err != nil {
+	if _, err = git.Run(dir, "clone", "--bare", "--", s.Source, "."); err != nil {
 		return nil, err
 	}
-	pin, err := git(dir, "rev-parse", "--verify", "--end-of-options", s.Ref+"^{commit}")
+	pin, err := git.Run(dir, "rev-parse", "--verify", "--end-of-options", s.Ref+"^{commit}")
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +126,7 @@ func (s *skill) fetch() (map[string]string, error) {
 	if s.Path != "" {
 		tree += ":" + s.Path
 	}
-	list, err := git(dir, "ls-tree", "-rz", tree)
+	list, err := git.Run(dir, "ls-tree", "-rz", tree)
 	if err != nil {
 		return nil, err
 	}
@@ -138,11 +140,11 @@ func (s *skill) fetch() (map[string]string, error) {
 		if !safePath(path) || len(parts) != 3 || parts[1] != "blob" || parts[0] == "120000" {
 			return nil, fmt.Errorf("invalid Git skill asset %q", path)
 		}
-		body, err := git(dir, "cat-file", "blob", parts[2])
+		body, err := git.Run(dir, "cat-file", "blob", parts[2])
 		if err != nil {
 			return nil, err
 		}
-		size, err := git(dir, "cat-file", "-s", parts[2])
+		size, err := git.Run(dir, "cat-file", "-s", parts[2])
 		if err != nil {
 			return nil, err
 		}
