@@ -212,7 +212,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 	if err := o.Files.CreateFile(path, pretty(t)); err != nil {
 		return err
 	}
-	o.out.changed = true
+	o.out.Changed = true
 	if !t.Draft {
 		if err := o.Files.Replace(filepath.Join(root, snapshotPath), pretty(m.Config), 0644); err != nil {
 			return fmt.Errorf("snapshot not updated; review %s: %w", path, err)
@@ -382,17 +382,11 @@ func (o options) history(root string, m manifest, s *state) error {
 				status = "draft"
 			}
 		}
-		item := map[string]any{"version": i + 1, "name": name, "status": status, "rollback": undo}
-		line := fmt.Sprintf("%03d %s %s rollback=%t", i+1, name, status, undo)
-		if reason != "" {
-			item["rollbackReason"] = reason
-			line += ": " + reason
-		}
+		item := MigrationStatus{Version: i + 1, Name: name, Status: status, Rollback: undo, Reason: reason}
 		if selected != 0 {
-			item["transition"] = details
-			line += "\n" + string(pretty(details))
+			item.Transition = details
 		}
-		o.emit(item, line)
+		o.emit(item)
 	}
 	return nil
 }
@@ -506,7 +500,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 				target := filepath.Join(filepath.Dir(rel), link)
 				if moved(target) != filepath.Join(filepath.Dir(moved(rel)), link) {
 					column := utf8.RuneCount(line[:match[2]]) + 1
-					o.emit(map[string]any{"referrer": rel, "target": target, "line": lineNumber, "column": column, "reason": "relative link changes"}, fmt.Sprintf("review reference %s:%d:%d -> %s", rel, lineNumber, column, target))
+					o.emit(Reference{rel, target, lineNumber, column})
 				}
 			}
 		}

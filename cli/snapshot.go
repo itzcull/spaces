@@ -70,7 +70,7 @@ func (o options) adoptionLayout(data []byte, c *config) error {
 			}
 		}
 		path := c.Layout[key]
-		o.emit(map[string]string{"resource": key, "path": path, "origin": origin}, fmt.Sprintf("%s -> %s (%s)", key, path, origin))
+		o.emit(Adoption{key, path, origin})
 	}
 	return nil
 }
@@ -197,12 +197,12 @@ func (o options) compare(root string, c *config) (bool, error) {
 		if strings.HasPrefix(o.command, "decision ") {
 			continue
 		}
-		o.emit(change, strings.Join([]string{change.Kind, change.Key, change.Before, "->", change.After}, " "))
+		o.emit(change)
 	}
 	if added && removed {
 		moves = true
 		if o.command == "config diff" || o.command == "plan" {
-			o.emit(map[string]string{"kind": "ambiguous"}, "ambiguous identity change; review manually")
+			o.emit(AmbiguousChange{})
 		}
 	}
 	return moves, nil

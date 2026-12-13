@@ -103,10 +103,10 @@ func (o options) listRepositories(c *config) {
 		p := c.checkout(name)
 		if o.directoriesOnly {
 			p.Status = "deferred"
-			o.emit(p, "deferred "+p.Path+" (repository not checked)")
+			o.emit(p)
 			continue
 		}
-		o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
+		o.emit(p)
 	}
 }
 
@@ -127,19 +127,12 @@ func (o options) syncRepositories(root string, c *config) error {
 		p.Tracked, p.Untracked = result.Tracked, result.Untracked
 		p.Before, p.After, p.Skipped = result.Before, result.After, result.Skipped
 		if result.CreatedParent || p.Status == "cloned" || p.Status == "advanced" {
-			o.out.changed = true
+			o.out.Changed = true
 		}
 		if result.CreatedParent && (p.Status == "failed" || o.command == "repo sync") {
 			change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
 		}
-		switch p.Status {
-		case "failed":
-			o.emit(p, "failed "+p.Path)
-		case "not_processed":
-			o.emit(p, "not processed "+p.Path)
-		default:
-			o.reportCheckout(p)
-		}
+		o.reportCheckout(p)
 	}
 	return err
 }
@@ -148,28 +141,5 @@ func (o options) reportCheckout(p checkout) {
 	if p.Status == "clean" && o.command != "repo status" && o.command != "repo sync" {
 		return
 	}
-	line := p.Status + " " + p.Path
-	switch {
-	case p.Status == "dirty":
-		if p.Tracked {
-			line += " (tracked)"
-		}
-		if p.Untracked {
-			line += " (untracked)"
-		}
-		if p.Skipped {
-			line += " (skipped)"
-		}
-	case strings.EqualFold(p.ConflictPath, "space.json"):
-		line += " (incoming space declaration; manage separately)"
-	case p.ConflictPath != "":
-		line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
-	case p.MayFastForward:
-		line += " (offline preview; sync may fast-forward)"
-	case p.Skipped:
-		line += " (skipped)"
-	case p.Status == "advanced":
-		line += " " + p.Before + " -> " + p.After
-	}
-	o.emit(p, line)
+	o.emit(p)
 }

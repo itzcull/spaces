@@ -96,22 +96,6 @@ func supportsFlag(command, name string) bool {
 	return false
 }
 
-type result struct {
-	Phase        string `json:"phase,omitempty"`
-	Outcome      string `json:"outcome"`
-	Recovery     string `json:"recovery,omitempty"`
-	Details      any    `json:"details,omitempty"`
-	changed      bool
-	NotProcessed []string    `json:"notProcessed,omitempty"`
-	ErrorCode    failureCode `json:"errorCode,omitempty"`
-	Retryable    bool        `json:"retryable,omitempty"`
-	Code         int         `json:"code"`
-	Error        string      `json:"error,omitempty"`
-	Root         string      `json:"root,omitempty"`
-	Source       string      `json:"source,omitempty"`
-	Data         any         `json:"data,omitempty"`
-	Items        []any       `json:"items"`
-}
 type options struct {
 	Service
 	registry                    map[string]registration
@@ -124,39 +108,24 @@ type options struct {
 	ref, skillPath              string
 	templates, args             []string
 	directoriesOnly, diff, json bool
-	out                         *result
+	out                         *Report
 }
 
-func (o options) emit(item any, line string) {
-	if o.json {
-		o.out.Items = append(o.out.Items, item)
-	} else {
-		fmt.Println(line)
-	}
-}
-func (o options) data(v any) {
-	o.out.Data = v
-	if !o.json {
-		if s, ok := v.(string); ok {
-			fmt.Println(s)
-			return
-		}
-		b, _ := json.MarshalIndent(v, "", "  ")
-		fmt.Println(string(b))
-	}
-}
+func (o options) emit(item any)  { o.out.Items = append(o.out.Items, item) }
+func (o options) data(value any) { o.out.Data = value }
 
 func main() {
-	o := options{Service: Service{Layouts: workspace.Local{}, Now: time.Now, Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Layouts: workspace.Local{}, Now: time.Now, Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &Report{}}
 	code, err := o.run(os.Args[1:])
-	o.out.finish(code, err)
+	o.out.Drift, o.out.Err = code == 1, err
+	receipt := o.render(o.out)
 	if err != nil && !o.json {
 		fmt.Fprintln(os.Stderr, "spaces:", err)
 	}
 	if o.json {
-		_ = json.NewEncoder(os.Stdout).Encode(o.out)
+		_ = json.NewEncoder(os.Stdout).Encode(receipt)
 	}
-	os.Exit(o.out.Code)
+	os.Exit(receipt.Code)
 }
 
 func selector(target *string) func(string) error {
@@ -334,7 +303,7 @@ func (o *options) run(args []string) (int, error) {
 		}
 		for _, name := range sortedKeys(registry) {
 			p := registry[name].Root
-			o.emit(map[string]string{"name": name, "path": p}, name+" "+p)
+			o.emit(RegisteredSpace{Name: name, Path: p})
 		}
 		return 0, nil
 	}
@@ -367,14 +336,10 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 	switch opt.command {
 	case "adopt":
 		if opt.dryRun {
-			if opt.json {
-				if m.Config != nil {
-					opt.data(m.Config)
-				} else {
-					opt.data(m)
-				}
+			if m.Config != nil {
+				opt.data(m.Config)
 			} else {
-				fmt.Println("Preview only:", root)
+				opt.data(m)
 			}
 		} else {
 			opt.data("Adopted " + root + "; review with spaces plan")
@@ -522,7 +487,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 	}
 	if m.Config != nil && (opt.command == "check" || opt.command == "doctor") {
 		if info, e := opt.Files.Checked(root, m.Config.Layout["decisions"]); e == nil && info != nil && !info.IsDir() {
-			opt.emit(map[string]string{"path": m.Config.Layout["decisions"], "status": "conflict"}, "conflict "+m.Config.Layout["decisions"])
+			opt.emit(ResourceFinding{Path: m.Config.Layout["decisions"], Status: "conflict"})
 			return 1, nil
 		}
 		if _, err := opt.loadState(root); err != nil {
@@ -585,15 +550,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		outcome, err := state.rollback(opt.Layouts, root, m)
 		if outcome.Version != 0 {
 			opt.out.Data = outcome
-			opt.out.changed = len(outcome.Restored) > 0
-			if !opt.json {
-				for _, path := range outcome.Restored {
-					fmt.Printf("restored %s\n", path)
-				}
-				if err == nil {
-					fmt.Printf("rolled back v%d\n", outcome.Version)
-				}
-			}
+			opt.out.Changed = len(outcome.Restored) > 0
 		}
 		return 0, err
 	}
@@ -605,7 +562,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		last := state.History[len(state.History)-1]
 		if len(last.Before) > 0 {
 			if _, err := last.reverseMoves(opt.Layouts, root); err != nil {
-				opt.emit(map[string]string{"path": root, "status": "rollback blocked: " + err.Error(), "action": "preserve later edits and review migration list"}, "rollback blocked: "+err.Error())
+				opt.emit(Warning{root, "rollback blocked: " + err.Error(), "preserve later edits and review migration list"})
 			}
 		}
 	}
@@ -613,9 +570,9 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		for _, move := range moves {
 			line := fmt.Sprintf("move v%d %s -> %s", len(state.History)+i+1, move.From, move.To)
 			if opt.command == "doctor" {
-				opt.emit(map[string]string{"path": move.From, "status": line, "action": "review migration plan"}, line)
+				opt.emit(Warning{move.From, line, "review migration plan"})
 			} else {
-				opt.emit(move, line)
+				opt.emit(PlannedMove{len(state.History) + i + 1, move.From, move.To, move.Definition})
 			}
 		}
 	}
@@ -652,12 +609,12 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		if opt.command == "migrate" {
 			completed, err := state.migrate(opt.Layouts, root, pending)
 			if err != nil {
-				opt.out.changed = len(completed) > 0
+				opt.out.Changed = len(completed) > 0
 				opt.out.Data = map[string][]string{"completed": completed}
 				return 0, fail(migrationHistory, "review migration history before retrying: %w", err)
 			}
 			if len(completed) > 0 && m.Config != nil {
-				opt.emit(map[string]string{"status": "review_references"}, "Review the references from migration plan. Check does not validate Markdown links.")
+				opt.emit(ReviewReferences{})
 			}
 			return 0, nil
 		}

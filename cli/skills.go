@@ -330,12 +330,12 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 					continue
 				}
 				if info, e := o.Files.Checked(root, path); e == nil && info != nil {
-					o.emit(map[string]string{"path": path, "status": "retained"}, "retained "+path+" (not in the selected skill; review manually)")
+					o.emit(ResourceFinding{Path: path, Status: "retained"})
 				}
 			}
 		}
 		if o.command == "skill list" {
-			o.emit(map[string]string{"name": name, "source": source.Source, "ref": source.Ref, "path": source.Path, "status": status}, name+" "+source.Source+" "+source.Ref+" "+status)
+			o.emit(SkillFinding{name, source.Source, source.Ref, source.Path, status})
 		}
 	}
 	return m.validate()

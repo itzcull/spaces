@@ -274,7 +274,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		for _, id := range ids {
 			d := records[id]
 			d.Text = ""
-			o.emit(d, strings.Join([]string{d.ID, d.Status, d.Title, d.Path}, " "))
+			o.emit(d)
 		}
 		return nil
 	case "decision create":
@@ -308,7 +308,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		if err := o.Files.CreateFile(filepath.Join(root, d.Path), []byte(d.render(render.Replace(body)))); err != nil {
 			return err
 		}
-		o.emit(d, d.ID+" "+d.Path)
+		o.emit(d)
 		o.out.Data = d
 		return nil
 	}
@@ -321,12 +321,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		return fail(invalidDecision, "unknown decision: %s; use decision list to find its ID", o.args[0])
 	}
 	if o.command == "decision show" {
-		if o.json {
-			o.data(old)
-		} else {
-			fmt.Println(old.ID, old.Path)
-			o.data(old.Text)
-		}
+		o.data(old)
 		return nil
 	}
 	num, err := strconv.Atoi(o.with)
@@ -356,7 +351,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		if err := o.Files.Replace(path, []byte(target), d.mode); err != nil {
 			return fail(invalidDecisionLink, "%s: %w; %w", d.Path, err, link.interrupted())
 		}
-		o.out.changed = true
+		o.out.Changed = true
 	}
 	journal.PendingLink = nil
 	if err := journal.save(); err != nil {

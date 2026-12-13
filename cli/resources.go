@@ -3,13 +3,10 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
-	"github.com/rogpeppe/go-internal/diff"
 )
 
 func (m manifest) validate() error {
@@ -74,13 +71,8 @@ func inspectTree(files Files, root string, m manifest, s *state) ([]change, erro
 }
 
 func (c change) report(root string, m manifest, opt options) {
-	file := c.status == "create" || c.status == "update"
 	if opt.directoriesOnly && c.status != "missing" {
-		if opt.json {
-			opt.emit(map[string]string{"status": "deferred", "path": c.path, "action": c.status}, "")
-		} else {
-			fmt.Fprintf(os.Stderr, "Deferred %s %s; review with spaces plan at %s\n", c.status, c.path, root)
-		}
+		opt.emit(ResourceFinding{Path: c.path, Status: "deferred", Action: c.status})
 		return
 	}
 	switch opt.command {
@@ -97,18 +89,9 @@ func (c change) report(root string, m manifest, opt options) {
 		}
 	}
 	if c.status == "created" || c.status == "updated" {
-		opt.out.changed = true
+		opt.out.Changed = true
 	}
-	item := map[string]string{"status": c.status, "path": c.path}
-	line := c.status + " " + c.path
-	if c.status == "conflict" {
-		item["reason"] = "unsafe path, unmanaged content or local edits"
-	}
-	if opt.diff && file {
-		item["diff"] = string(diff.Diff("current/"+c.path, c.current, "proposed/"+c.path, []byte(m.Files[c.path])))
-		line += "\n" + strings.TrimSuffix(item["diff"], "\n")
-	}
-	opt.emit(item, line)
+	opt.emit(ResourceFinding{Path: c.path, Status: c.status, Current: c.current, Proposed: m.Files[c.path]})
 }
 
 func synchronize(files Files, root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {

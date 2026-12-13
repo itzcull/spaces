@@ -171,11 +171,7 @@ func (o options) tree(roots []node) (int, error) {
 	}
 	if o.command == "list" {
 		for _, n := range nodes {
-			line := n.Name + " " + n.Path
-			if n.Missing {
-				line += " missing"
-			}
-			o.emit(n, line)
+			o.emit(n)
 		}
 		return 0, nil
 	}
@@ -184,7 +180,7 @@ func (o options) tree(roots []node) (int, error) {
 			if n.Missing {
 				continue
 			}
-			probe := options{Service: o.Service, registry: o.registry, command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
+			probe := options{Service: o.Service, registry: o.registry, command: "plan", configPath: n.configPath, preflight: true, out: &Report{}}
 			if _, err := probe.execute(n.Path, n.item); err != nil {
 				o.out.Root = n.Path
 				o.out.Phase = "preflight"
@@ -196,24 +192,18 @@ func (o options) tree(roots []node) (int, error) {
 	for i, n := range nodes {
 		step := o
 		step.configPath = n.configPath
-		step.out = &result{Root: n.Path, Items: []any{}}
-		if !o.json {
-			fmt.Println(n.Path)
-		}
+		step.out = &Report{Root: n.Path, Items: []any{}}
+		o.emit(step.out)
 		if n.Missing && o.command == "check" {
-			step.out.finish(1, nil)
+			step.out.Drift = true
 			step.out.Items = append(step.out.Items, n)
-			o.emit(step.out, "missing child "+n.Path)
 			code = 1
 			continue
 		}
 		if n.Missing && o.command == "plan" {
-			step.out.finish(0, nil)
+
 			if err := step.previewChild(n); err != nil {
 				return 0, err
-			}
-			if o.json {
-				o.out.Items = append(o.out.Items, step.out)
 			}
 			continue
 		}
@@ -221,12 +211,11 @@ func (o options) tree(roots []node) (int, error) {
 			step.command = "init"
 		}
 		resultCode, err := step.execute(n.Path, n.item)
-		step.out.finish(resultCode, err)
-		o.out.changed = o.out.changed || step.out.changed
+		step.out.Drift, step.out.Err = resultCode == 1, err
+		o.out.Changed = o.out.Changed || step.out.Changed
 		if err != nil {
 			o.out.Root = n.Path
 			o.out.Phase = "execution"
-			o.emit(step.out, "failed "+n.Path)
 			for _, next := range nodes[i+1:] {
 				o.out.NotProcessed = append(o.out.NotProcessed, next.Path)
 			}
@@ -234,9 +223,6 @@ func (o options) tree(roots []node) (int, error) {
 				return 0, fmt.Errorf("%s: %w", n.Path, err)
 			}
 			return 0, fmt.Errorf("%s: %w; not processed: %s", n.Path, err, strings.Join(o.out.NotProcessed, ", "))
-		}
-		if o.json {
-			o.out.Items = append(o.out.Items, step.out)
 		}
 		code = max(code, resultCode)
 	}
@@ -252,7 +238,7 @@ func (o options) previewChild(n node) error {
 	if err != nil {
 		return err
 	}
-	o.emit(n, "missing child "+n.Path)
+	o.emit(n)
 	// Init writes the declaration and snapshot before syncing the managed resources.
 	metadata := manifest{Files: map[string]string{"space.json": string(data), snapshotPath: string(pretty(m.Config))}}
 	for _, path := range []string{"space.json", snapshotPath} {
@@ -264,10 +250,10 @@ func (o options) previewChild(n node) error {
 
 func (o options) doctor(root string, item registration) (int, error) {
 	report := func(path, severity, reason, action string) {
-		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
+		o.emit(Diagnostic{path, severity, reason, action})
 	}
 	missing := false
-	probe := options{Service: o.Service, registry: o.registry, command: "doctor", configPath: o.configPath, json: true, out: &result{}}
+	probe := options{Service: o.Service, registry: o.registry, command: "doctor", configPath: o.configPath, out: &Report{}}
 	m, err := loadManifest(root, item, probe)
 	if err != nil {
 		report(root, "error", err.Error(), "review the declaration")
@@ -310,14 +296,11 @@ func (o options) doctor(root string, item registration) (int, error) {
 	}
 	for _, value := range probe.out.Items {
 		switch v := value.(type) {
-		case map[string]string:
-			action := v["action"]
-			if action == "" {
-				action = "review plan and local changes"
-			} else {
-				code = 1
-			}
-			report(v["path"], "warning", v["status"], action)
+		case ResourceFinding:
+			report(v.Path, "warning", v.Status, "review plan and local changes")
+		case Warning:
+			code = 1
+			report(v.Path, "warning", v.Status, v.Action)
 		case checkout:
 			report(v.Path, "warning", v.Status, "inspect repo status")
 		default:
