@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,9 +12,6 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 )
-
-//go:embed templates/decision.md
-var defaultDecision string
 
 type decision struct {
 	ID          string `json:"id"`
@@ -38,10 +34,10 @@ func slug(title string) string {
 	return strings.Trim(separator.ReplaceAllString(strings.ToLower(norm.NFC.String(title)), "-"), "-")
 }
 
-func (c *config) decisionTemplate(root string) (string, error) {
+func (c *config) decisionTemplate(root string, templates Templates) (string, error) {
 	source := c.Conventions.Decisions.Template
 	if source == "builtin:decision" {
-		return defaultDecision, nil
+		return templates.Decision, nil
 	}
 	p := strings.TrimPrefix(source, "./")
 	if !safePath(p) {
@@ -293,7 +289,7 @@ func (o options) decision(root string, c *config, journal *state) error {
 		if next <= 0 {
 			return fmt.Errorf("decision number exhausted")
 		}
-		body, err := c.decisionTemplate(root)
+		body, err := c.decisionTemplate(root, o.Templates)
 		if err != nil {
 			return err
 		}

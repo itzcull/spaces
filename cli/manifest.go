@@ -109,7 +109,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if item.Manifest != nil {
 			return manifest{}, errors.New("multiple host declarations")
 		}
-		m, err := resolve(item.Declaration)
+		m, err := opt.Templates.Resolve(item.Declaration)
 		if err != nil {
 			return m, fmt.Errorf("host declaration: %w", err)
 		}
@@ -151,7 +151,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 		if err != nil {
 			return manifest{}, err
 		}
-		m, err := resolve(data)
+		m, err := opt.Templates.Resolve(data)
 		if err != nil {
 			if opt.configPath == "" && len(opt.templates) == 0 && !namePattern.MatchString(filepath.Base(root)) {
 				return m, fmt.Errorf("%w; try spaces %s %q --config INPUT", err, opt.command, root)
@@ -159,7 +159,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 			return m, err
 		}
 		if m.Config != nil {
-			if err := m.Config.validateSources(root); err != nil {
+			if err := m.Config.validateSources(root, opt.Service); err != nil {
 				return m, err
 			}
 		}
@@ -228,7 +228,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 				return m, err
 			}
 			if m.Config != nil {
-				if err := m.Config.validateSources(root); err != nil {
+				if err := m.Config.validateSources(root, opt.Service); err != nil {
 					return m, err
 				}
 			}
@@ -243,7 +243,7 @@ func loadManifest(root string, item registration, opt options) (manifest, error)
 	if err != nil {
 		return manifest{}, err
 	}
-	m, err := resolve(data)
+	m, err := opt.Templates.Resolve(data)
 	m.Source = local
 	if err != nil {
 		return m, fmt.Errorf("%s: %w", local, err)

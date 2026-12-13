@@ -1,7 +1,7 @@
 package main
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +16,18 @@ import (
 
 //go:embed version.txt
 var cliVersion string
+
+//go:embed templates/SKILL.md
+var maintenance string
+
+//go:embed templates/space.md
+var spacePolicy string
+
+//go:embed templates/decision.md
+var defaultDecision string
+
+//go:embed all:skills
+var bundles embed.FS
 
 var commands = map[string]string{
 	"doctor":             "Diagnose this root only; use check --recursive for descendants",
@@ -97,6 +109,7 @@ type result struct {
 	Items        []any       `json:"items"`
 }
 type options struct {
+	Service
 	registry                    map[string]registration
 	dryRun                      bool
 	recursive, preflight        bool
@@ -130,7 +143,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{out: &result{Items: []any{}}}
+	o := options{Service: Service{Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {
@@ -382,7 +395,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		return 0, nil
 	case "config validate":
 		if m.Config != nil {
-			if err := m.Config.validateSources(root); err != nil {
+			if err := m.Config.validateSources(root, opt.Service); err != nil {
 				return 0, err
 			}
 			prior, err := baseline(root)
@@ -453,7 +466,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 			return 0, err
 		}
 		if opt.command == "sync" || opt.preflight {
-			if _, err := m.Config.decisionTemplate(root); err != nil {
+			if _, err := m.Config.decisionTemplate(root, opt.Templates); err != nil {
 				return 0, err
 			}
 		}

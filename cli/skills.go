@@ -1,7 +1,6 @@
 package main
 
 import (
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,8 +13,10 @@ import (
 	"github.com/itzcull/spaces/internal/git"
 )
 
-//go:embed all:skills
-var bundles embed.FS
+type Service struct {
+	Templates Templates
+	Bundles   fs.FS
+}
 
 var revision = regexp.MustCompile("^[a-f0-9]{40}$")
 
@@ -93,7 +94,7 @@ func readBundle(tree fs.FS) (map[string]string, error) {
 	return files, nil
 }
 
-func (s skill) local(root string) (map[string]string, error) {
+func (s skill) local(root string, bundles fs.FS) (map[string]string, error) {
 	if strings.HasPrefix(s.Source, "builtin:") {
 		tree, err := fs.Sub(bundles, "skills/"+strings.TrimPrefix(s.Source, "builtin:"))
 		if err != nil {
@@ -252,7 +253,7 @@ func (o options) skillEdit(root string, m manifest) error {
 		if !strings.HasPrefix(source, "./") || !safePath(source[2:]) || containsPath(".agents", pathKey(source[2:])) {
 			return fmt.Errorf("use ./path or a Git URL")
 		}
-		_, err = s.local(root)
+		_, err = s.local(root, o.Bundles)
 		if err != nil {
 			return fmt.Errorf("%s: %w", source, err)
 		}
@@ -347,7 +348,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 				}
 			}
 		} else {
-			files, err = source.local(root)
+			files, err = source.local(root, o.Bundles)
 			delete(s.Pins, name)
 		}
 		if err != nil {

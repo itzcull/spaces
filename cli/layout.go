@@ -54,8 +54,8 @@ func (c *config) meetingFilename(date, title string) (string, error) {
 	return name, nil
 }
 
-func (c *config) validateSources(root string) error {
-	if _, err := c.decisionTemplate(root); err != nil {
+func (c *config) validateSources(root string, service Service) error {
+	if _, err := c.decisionTemplate(root, service.Templates); err != nil {
 		return err
 	}
 	sources, err := c.sources()
@@ -67,7 +67,7 @@ func (c *config) validateSources(root string) error {
 		if source.Ref != "" {
 			continue
 		}
-		if _, err := source.local(root); err != nil {
+		if _, err := source.local(root, service.Bundles); err != nil {
 			return fmt.Errorf("skill %s: %w", name, err)
 		}
 	}

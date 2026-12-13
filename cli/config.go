@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,11 +15,11 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed templates/SKILL.md
-var maintenance string
-
-//go:embed templates/space.md
-var spacePolicy string
+type Templates struct {
+	Maintenance string
+	Policy      string
+	Decision    string
+}
 
 var namePattern = regexp.MustCompile("^[a-z][a-z0-9-]*$")
 
@@ -122,7 +121,7 @@ func safePath(p string) bool {
 	return true
 }
 
-func resolve(data []byte) (manifest, error) {
+func (templates Templates) Resolve(data []byte) (manifest, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return manifest{}, err
@@ -155,8 +154,8 @@ func resolve(data []byte) (manifest, error) {
 		case "knowledge":
 			m.Directories = append(m.Directories, "knowledge/decisions", "knowledge/domain", "knowledge/meetings", "knowledge/journal")
 		case "maintenance":
-			m.Files[".agents/skills/space-maintenance/SKILL.md"] = maintenance
-			m.Files["policies/space.md"] = spacePolicy
+			m.Files[".agents/skills/space-maintenance/SKILL.md"] = templates.Maintenance
+			m.Files["policies/space.md"] = templates.Policy
 		default:
 			return m, fmt.Errorf("unknown template: %s", t)
 		}

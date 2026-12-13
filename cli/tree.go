@@ -132,7 +132,7 @@ func (o options) tree(roots []node) (int, error) {
 			nodes = append(nodes, n)
 			return nil
 		}
-		m, err := loadManifest(n.Path, n.item, options{command: "inspect", configPath: n.configPath})
+		m, err := loadManifest(n.Path, n.item, options{Service: o.Service, command: "inspect", configPath: n.configPath})
 		if err != nil {
 			return err
 		}
@@ -183,7 +183,7 @@ func (o options) tree(roots []node) (int, error) {
 			if n.Missing {
 				continue
 			}
-			probe := options{registry: o.registry, command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
+			probe := options{Service: o.Service, registry: o.registry, command: "plan", configPath: n.configPath, json: true, preflight: true, out: &result{}}
 			if _, err := probe.execute(n.Path, n.item); err != nil {
 				o.out.Root = n.Path
 				o.out.Phase = "preflight"
@@ -247,7 +247,7 @@ func (o options) previewChild(n node) error {
 	if err != nil {
 		return err
 	}
-	m, err := resolve(data)
+	m, err := o.Templates.Resolve(data)
 	if err != nil {
 		return err
 	}
@@ -268,7 +268,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 		o.emit(map[string]string{"path": path, "severity": severity, "reason": reason, "action": action}, severity+" "+path+": "+reason+"; "+action)
 	}
 	missing := false
-	probe := options{registry: o.registry, command: "doctor", configPath: o.configPath, json: true, out: &result{}}
+	probe := options{Service: o.Service, registry: o.registry, command: "doctor", configPath: o.configPath, json: true, out: &result{}}
 	m, err := loadManifest(root, item, probe)
 	if err != nil {
 		report(root, "error", err.Error(), "review the declaration")
@@ -286,7 +286,7 @@ func (o options) doctor(root string, item registration) (int, error) {
 				missing = true
 			}
 		}
-		if _, err := c.decisionTemplate(root); err != nil {
+		if _, err := c.decisionTemplate(root, o.Templates); err != nil {
 			report(root, "error", err.Error(), "check conventions.decisions.template")
 			return 0, err
 		}
