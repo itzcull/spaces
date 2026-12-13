@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -105,15 +105,15 @@ func baseline(files Files, root string) (*config, error) {
 	return m.Config, nil
 }
 
-type difference struct {
+type Difference struct {
 	Key    string `json:"key"`
 	Kind   string `json:"kind"`
 	Before string `json:"before,omitempty"`
 	After  string `json:"after,omitempty"`
 }
 
-func changesBetween(a, b *config) ([]difference, error) {
-	var changes []difference
+func changesBetween(a, b *config) ([]Difference, error) {
+	var changes []Difference
 	keys := append(sortedKeys(a.Layout), sortedKeys(b.Layout)...)
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {
@@ -127,7 +127,7 @@ func changesBetween(a, b *config) ([]difference, error) {
 		} else if to == "" {
 			kind = "unmanage"
 		}
-		changes = append(changes, difference{k, kind, from, to})
+		changes = append(changes, Difference{k, kind, from, to})
 	}
 	left, right := *a, *b
 	left.Layout = nil
@@ -141,7 +141,7 @@ func changesBetween(a, b *config) ([]difference, error) {
 	}
 	for _, k := range []string{"name", "description", "conventions", "skills", "repos", "spaces"} {
 		if string(old[k]) != string(new[k]) {
-			changes = append(changes, difference{k, "update", string(old[k]), string(new[k])})
+			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
 		}
 	}
 	return changes, nil
@@ -174,7 +174,7 @@ func (o execution) compare(root string, c *config) (bool, error) {
 				}
 			}
 
-			return false, fail(migrationHistory, "missing %s: existing %s may conflict with %s; restore or establish the reviewed baseline", snapshotPath, key, c.Layout[key])
+			return false, fail(MigrationHistory, "missing %s: existing %s may conflict with %s; restore or establish the reviewed baseline", snapshotPath, key, c.Layout[key])
 		}
 		if o.Command == "config diff" {
 			return false, fmt.Errorf("missing %s; restore it or establish a reviewed baseline", snapshotPath)

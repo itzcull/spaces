@@ -1,12 +1,11 @@
-package main
+package app
 
 import (
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"path/filepath"
 	"strings"
 
-	"github.com/itzcull/spaces/internal/app"
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 func validBranch(b string) bool {
@@ -29,7 +28,7 @@ func (o execution) repoEdit(root string, m manifest) error {
 	if !remoteOK(arg) {
 		return fmt.Errorf("expected Git URL without credentials")
 	}
-	r := repository{URL: arg, Branch: o.Branch}
+	r := RepositorySpec{URL: arg, Branch: o.Branch}
 	if r.Branch == "" {
 		branch, err := o.Sources.DefaultBranch(root, arg)
 		if err != nil {
@@ -45,10 +44,10 @@ func (o execution) repoEdit(root string, m manifest) error {
 	return o.editDeclaration(m, "repos", remoteName(arg), r)
 }
 
-type checkout struct {
+type CheckoutFinding struct {
 	Tracked   bool `json:"tracked,omitempty"`
 	Untracked bool `json:"untracked,omitempty"`
-	repository
+	RepositorySpec
 	ConflictPath   string `json:"conflictPath,omitempty"`
 	Name           string `json:"name"`
 	Path           string `json:"path"`
@@ -59,20 +58,20 @@ type checkout struct {
 	After          string `json:"after,omitempty"`
 }
 
-func (c *config) declaredCheckouts() map[string]app.Checkout {
+func (c *config) declaredCheckouts() map[string]Checkout {
 	if c == nil {
 		return nil
 	}
-	declared := make(map[string]app.Checkout, len(c.Repos))
+	declared := make(map[string]Checkout, len(c.Repos))
 	for name := range c.Repos {
 		p := c.checkout(name)
-		declared[name] = app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
+		declared[name] = Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
 	}
 	return declared
 }
 
 func (o execution) previewRepositories(root string, c *config) (bool, error) {
-	findings, err := app.PlanRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
+	findings, err := PlanRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	if err != nil {
 		o.out.Phase = "preflight"
 		return true, err
@@ -80,8 +79,8 @@ func (o execution) previewRepositories(root string, c *config) (bool, error) {
 	drift := false
 	for _, finding := range findings {
 		drift = drift || finding.Drift
-		p := checkout{
-			repository: c.Repos[finding.Name], Name: finding.Name, Path: finding.Path,
+		p := CheckoutFinding{
+			RepositorySpec: c.Repos[finding.Name], Name: finding.Name, Path: finding.Path,
 			Status: finding.Status, ConflictPath: finding.ConflictPath,
 			Tracked: finding.Tracked, Untracked: finding.Untracked,
 		}
@@ -94,8 +93,8 @@ func (o execution) previewRepositories(root string, c *config) (bool, error) {
 	return drift, nil
 }
 
-func (c *config) checkout(name string) checkout {
-	return checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
+func (c *config) checkout(name string) CheckoutFinding {
+	return CheckoutFinding{RepositorySpec: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
 }
 
 func (o execution) listRepositories(c *config) {
@@ -111,7 +110,7 @@ func (o execution) listRepositories(c *config) {
 }
 
 func (o execution) preflightRepositories(root string, c *config) error {
-	_, err := app.PreflightRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
+	_, err := PreflightRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	return err
 }
 
@@ -120,7 +119,7 @@ func (o execution) syncRepositories(root string, c *config) error {
 		o.listRepositories(c)
 		return nil
 	}
-	results, err := app.SyncRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
+	results, err := SyncRepositories(c.declaredCheckouts(), o.Sources.Checkouts(root))
 	for _, result := range results {
 		p := c.checkout(result.Name)
 		p.Status, p.ConflictPath = result.Status, result.ConflictPath
@@ -137,7 +136,7 @@ func (o execution) syncRepositories(root string, c *config) error {
 	return err
 }
 
-func (o execution) reportCheckout(p checkout) {
+func (o execution) reportCheckout(p CheckoutFinding) {
 	if p.Status == "clean" && o.Command != "repo status" && o.Command != "repo sync" {
 		return
 	}

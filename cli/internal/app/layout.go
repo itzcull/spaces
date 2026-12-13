@@ -1,22 +1,23 @@
-package main
+package app
 
 import (
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 type config struct {
-	Version     int                   `json:"version"`
-	Name        string                `json:"name"`
-	Description string                `json:"description,omitempty"`
-	Layout      map[string]string     `json:"layout"`
-	Conventions conventions           `json:"conventions"`
-	Skills      map[string]skill      `json:"skills,omitempty"`
-	Repos       map[string]repository `json:"repos,omitempty"`
-	Spaces      map[string]struct{}   `json:"spaces,omitempty"`
+	Version     int                       `json:"version"`
+	Name        string                    `json:"name"`
+	Description string                    `json:"description,omitempty"`
+	Layout      map[string]string         `json:"layout"`
+	Conventions conventions               `json:"conventions"`
+	Skills      map[string]skill          `json:"skills,omitempty"`
+	Repos       map[string]RepositorySpec `json:"repos,omitempty"`
+	Spaces      map[string]struct{}       `json:"spaces,omitempty"`
 }
 type conventions struct {
 	Decisions struct {
@@ -33,7 +34,7 @@ type skill struct {
 	Ref    string `json:"ref,omitempty"`
 	Path   string `json:"path,omitempty"`
 }
-type repository struct {
+type RepositorySpec struct {
 	URL         string `json:"url"`
 	Branch      string `json:"branch"`
 	Description string `json:"description,omitempty"`

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -17,24 +17,24 @@ type result struct {
 	Recovery     string `json:"recovery,omitempty"`
 	Details      any    `json:"details,omitempty"`
 	changed      bool
-	NotProcessed []string    `json:"notProcessed,omitempty"`
-	ErrorCode    failureCode `json:"errorCode,omitempty"`
-	Retryable    bool        `json:"retryable,omitempty"`
-	Code         int         `json:"code"`
-	Error        string      `json:"error,omitempty"`
-	Root         string      `json:"root,omitempty"`
-	Source       string      `json:"source,omitempty"`
-	Data         any         `json:"data,omitempty"`
-	Items        []any       `json:"items"`
+	NotProcessed []string        `json:"notProcessed,omitempty"`
+	ErrorCode    app.FailureCode `json:"errorCode,omitempty"`
+	Retryable    bool            `json:"retryable,omitempty"`
+	Code         int             `json:"code"`
+	Error        string          `json:"error,omitempty"`
+	Root         string          `json:"root,omitempty"`
+	Source       string          `json:"source,omitempty"`
+	Data         any             `json:"data,omitempty"`
+	Items        []any           `json:"items"`
 }
 
-var recoveryActions = map[failureCode]string{
-	resourceConflict: "review_local_changes", migrationEndpoint: "review_endpoints",
-	migrationHistory: "review_history", rollbackBlocked: "preserve_edits",
-	invalidDecision: "review_decision_ids", invalidDecisionLink: "review_decision_links",
-	invalidSelector: "correct_selector", lockBusy: "wait_and_recheck",
-	repoFetch: "verify_remote_branch", childConflict: "review_child_ownership",
-	repoClone: "verify_remote_branch", repoIgnoredConflict: "preserve_ignored_file", skillFetch: "verify_skill_source",
+var recoveryActions = map[app.FailureCode]string{
+	app.ResourceConflict: "review_local_changes", app.MigrationEndpoint: "review_endpoints",
+	app.MigrationHistory: "review_history", app.RollbackBlocked: "preserve_edits",
+	app.InvalidDecision: "review_decision_ids", app.InvalidDecisionLink: "review_decision_links",
+	app.InvalidSelector: "correct_selector", app.LockBusy: "wait_and_recheck",
+	app.RepoFetch: "verify_remote_branch", app.ChildConflict: "review_child_ownership",
+	app.RepoClone: "verify_remote_branch", app.RepoIgnoredConflict: "preserve_ignored_file", app.SkillFetch: "verify_skill_source",
 }
 
 func (r *result) finish(code int, err error) {
@@ -51,38 +51,38 @@ func (r *result) finish(code int, err error) {
 	if r.changed {
 		r.Outcome = "partial"
 	}
-	var conflict *pathConflict
-	var endpoint *endpointConflict
+	var conflict *app.PathConflict
+	var endpoint *app.EndpointConflict
 	var preflight *app.PreflightError
 	if r.Phase == "" && errors.As(err, &preflight) {
 		r.Phase = "preflight"
 	}
 	var update *app.UpdateConflict
-	var child *childLocationError
+	var child *app.ChildLocationError
 	switch {
 	case errors.As(err, &child):
-		r.Root = child.path
-		r.Details = map[string]string{"path": child.path}
+		r.Root = child.Path
+		r.Details = map[string]string{"path": child.Path}
 	case errors.As(err, &update) && !update.IsChildSpace():
 		r.Details = map[string]string{"path": update.Path, "conflictPath": update.ConflictPath}
 	case errors.As(err, &conflict):
-		r.Details = map[string]string{"path": conflict.path}
+		r.Details = map[string]string{"path": conflict.Path}
 	case errors.As(err, &endpoint):
-		r.Details = endpoint.move
+		r.Details = endpoint.Move
 	}
 	r.Error = err.Error()
-	r.ErrorCode = failureCodeOf(err)
+	r.ErrorCode = app.FailureCodeOf(err)
 	r.Recovery = recoveryActions[r.ErrorCode]
 	if r.Recovery == "" {
 		r.Recovery = "inspect_failure"
 	}
-	r.Retryable = r.ErrorCode == lockBusy
+	r.Retryable = r.ErrorCode == app.LockBusy
 }
 
-func (o options) render(report *Report) result {
+func (o options) render(report *app.Report) result {
 	r := result{Root: report.Root, Source: report.Source, Phase: report.Phase, changed: report.Changed, NotProcessed: report.NotProcessed, Data: report.Data, Items: []any{}}
 	for _, item := range report.Items {
-		if child, ok := item.(*Report); ok {
+		if child, ok := item.(*app.Report); ok {
 			if !o.json {
 				fmt.Println(child.Root)
 			}
@@ -111,16 +111,16 @@ func (o options) render(report *Report) result {
 	return r
 }
 
-func (o options) printData(report *Report) {
+func (o options) printData(report *app.Report) {
 	switch v := report.Data.(type) {
-	case rollbackResult:
+	case app.RollbackResult:
 		for _, path := range v.Restored {
 			fmt.Println("restored", path)
 		}
 		if report.Err == nil {
 			fmt.Printf("rolled back v%d\n", v.Version)
 		}
-	case decision:
+	case app.Decision:
 		if o.Command == "decision show" {
 			fmt.Println(v.ID, v.Path)
 			fmt.Println(v.Text)
@@ -141,7 +141,7 @@ func (o options) printData(report *Report) {
 
 func (o options) present(item any, root string) (any, string) {
 	switch v := item.(type) {
-	case ResourceFinding:
+	case app.ResourceFinding:
 		m := map[string]string{"path": v.Path, "status": v.Status}
 		if v.Action != "" {
 			m["action"] = v.Action
@@ -162,9 +162,9 @@ func (o options) present(item any, root string) (any, string) {
 			line += " (not in the selected skill; review manually)"
 		}
 		return m, line
-	case RegisteredSpace:
+	case app.RegisteredSpace:
 		return map[string]string{"name": v.Name, "path": v.Path}, v.Name + " " + v.Path
-	case node:
+	case app.SpaceNode:
 		line := v.Name + " " + v.Path
 		if v.Missing {
 			if o.Command != "list" {
@@ -174,32 +174,32 @@ func (o options) present(item any, root string) (any, string) {
 			}
 		}
 		return v, line
-	case checkout:
+	case app.CheckoutFinding:
 		return v, checkoutText(v)
-	case SkillFinding:
+	case app.SkillFinding:
 		return map[string]string{"name": v.Name, "source": v.Source, "ref": v.Ref, "path": v.Path, "status": v.Status}, v.Name + " " + v.Source + " " + v.Ref + " " + v.Status
-	case decision:
+	case app.Decision:
 		if o.Command == "decision create" {
 			return v, v.ID + " " + v.Path
 		}
 		return v, strings.Join([]string{v.ID, v.Status, v.Title, v.Path}, " ")
-	case Adoption:
+	case app.Adoption:
 		return map[string]string{"resource": v.Resource, "path": v.Path, "origin": v.Origin}, fmt.Sprintf("%s -> %s (%s)", v.Resource, v.Path, v.Origin)
-	case difference:
+	case app.Difference:
 		return v, strings.Join([]string{v.Kind, v.Key, v.Before, "->", v.After}, " ")
-	case AmbiguousChange:
+	case app.AmbiguousChange:
 		return map[string]string{"kind": "ambiguous"}, "ambiguous identity change; review manually"
-	case PlannedMove:
+	case app.PlannedMove:
 		m := map[string]string{"from": v.From, "to": v.To}
 		if v.Definition != "" {
 			m["definition"] = v.Definition
 		}
 		return m, fmt.Sprintf("move v%d %s -> %s", v.Version, v.From, v.To)
-	case ReviewReferences:
+	case app.ReviewReferences:
 		return map[string]string{"status": "review_references"}, "Review the references from migration plan. Check does not validate Markdown links."
-	case Reference:
+	case app.Reference:
 		return map[string]any{"referrer": v.Referrer, "target": v.Target, "line": v.Line, "column": v.Column, "reason": "relative link changes"}, fmt.Sprintf("review reference %s:%d:%d -> %s", v.Referrer, v.Line, v.Column, v.Target)
-	case MigrationStatus:
+	case app.MigrationStatus:
 		m := map[string]any{"version": v.Version, "name": v.Name, "status": v.Status, "rollback": v.Rollback}
 		line := fmt.Sprintf("%03d %s %s rollback=%t", v.Version, v.Name, v.Status, v.Rollback)
 		if v.Reason != "" {
@@ -212,14 +212,14 @@ func (o options) present(item any, root string) (any, string) {
 			line += "\n" + string(b) + "\n"
 		}
 		return m, line
-	case Diagnostic:
+	case app.Diagnostic:
 		return map[string]string{"path": v.Path, "severity": v.Severity, "reason": v.Reason, "action": v.Action}, v.Severity + " " + v.Path + ": " + v.Reason + "; " + v.Action
 	default:
 		panic(fmt.Sprintf("unhandled finding %T", item))
 	}
 }
 
-func checkoutText(p checkout) string {
+func checkoutText(p app.CheckoutFinding) string {
 	switch p.Status {
 	case "":
 		return strings.Join([]string{p.Name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " ")

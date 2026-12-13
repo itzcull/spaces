@@ -1,12 +1,13 @@
-package main
+package app
 
 import (
 	"errors"
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 // Host declarations have no space.json marker for filesystem checks to find.
@@ -33,18 +34,18 @@ func (o execution) protectChildren(root string, m manifest) error {
 		}
 		for _, p := range m.Directories {
 			if conflict(p) {
-				return &pathConflict{p}
+				return &PathConflict{p}
 			}
 		}
 		for p := range m.Files {
 			if blocked(p) {
-				return &pathConflict{p}
+				return &PathConflict{p}
 			}
 		}
 		for _, version := range m.Migrations {
 			for _, op := range version {
 				if blocked(op.From) || blocked(op.To) {
-					return fail(migrationEndpoint, "refusing to move host space: %s", child)
+					return fail(MigrationEndpoint, "refusing to move host space: %s", child)
 				}
 			}
 		}
@@ -52,15 +53,15 @@ func (o execution) protectChildren(root string, m manifest) error {
 	return nil
 }
 
-type childLocationError struct {
-	path  string
+type ChildLocationError struct {
+	Path  string
 	cause error
 }
 
-func (e *childLocationError) Error() string { return e.cause.Error() }
-func (e *childLocationError) Unwrap() error { return e.cause }
+func (e *ChildLocationError) Error() string { return e.cause.Error() }
+func (e *ChildLocationError) Unwrap() error { return e.cause }
 
-type node struct {
+type SpaceNode struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
 	Parent     string `json:"parent,omitempty"`
@@ -69,8 +70,8 @@ type node struct {
 	configPath string
 }
 
-func (n node) children(files Files, c *config) ([]node, error) {
-	var children []node
+func (n SpaceNode) children(files Files, c *config) ([]SpaceNode, error) {
+	var children []SpaceNode
 	if c == nil || len(c.Spaces) == 0 {
 		return nil, nil
 	}
@@ -79,17 +80,17 @@ func (n node) children(files Files, c *config) ([]node, error) {
 		return nil, err
 	}
 	for _, key := range sortedKeys(c.Spaces) {
-		child := node{Name: key, Parent: n.Path, Path: filepath.Join(n.Path, base, key)}
+		child := SpaceNode{Name: key, Parent: n.Path, Path: filepath.Join(n.Path, base, key)}
 		info, err := files.Lookup(child.Path)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			child.Missing = true
 		case err != nil || !info.IsDir():
-			return nil, &childLocationError{child.Path, fmt.Errorf("unsafe child location: %s", child.Path)}
+			return nil, &ChildLocationError{child.Path, fmt.Errorf("unsafe child location: %s", child.Path)}
 		default:
 			file, err := files.Lookup(filepath.Join(child.Path, "space.json"))
 			if err != nil || !file.Mode().IsRegular() {
-				return nil, &childLocationError{child.Path, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)}
+				return nil, &ChildLocationError{child.Path, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)}
 			}
 		}
 		children = append(children, child)
@@ -101,12 +102,12 @@ func (o execution) forRoot(command, configPath string) execution {
 	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, ConfigPath: configPath}, out: &Report{}}
 }
 
-func (o execution) tree(roots []node) (bool, error) {
-	var nodes []node
+func (o execution) tree(roots []SpaceNode) (bool, error) {
+	var nodes []SpaceNode
 	seen := map[string]bool{}
 	var physical []fs.FileInfo
-	var visit func(node) error
-	visit = func(n node) error {
+	var visit func(SpaceNode) error
+	visit = func(n SpaceNode) error {
 		key := resource.PathKey(n.Path)
 		if seen[key] {
 			return fmt.Errorf("repeated space %s", n.Path)
@@ -159,7 +160,7 @@ func (o execution) tree(roots []node) (bool, error) {
 				if o.out.Root == "" {
 					o.out.Root = child.Path
 				}
-				return fail(childConflict, "%w", err)
+				return fail(ChildConflict, "%w", err)
 			}
 		}
 		return nil
@@ -232,7 +233,7 @@ func (o execution) tree(roots []node) (bool, error) {
 	return drift, nil
 }
 
-func (o execution) previewChild(n node) error {
+func (o execution) previewChild(n SpaceNode) error {
 	data, err := o.initialDeclaration(n.Path)
 	if err != nil {
 		return err
@@ -263,7 +264,7 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 		return false, err
 	}
 	if c := m.Config; c != nil {
-		children, err := (node{Path: root}).children(o.Files, c)
+		children, err := (SpaceNode{Path: root}).children(o.Files, c)
 		if err != nil {
 			report(root, "error", err.Error(), "review child ownership")
 			return false, err
@@ -286,12 +287,12 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 	drift, err := probe.execute(root, item)
 	if err != nil {
 		action := "review config validate and plan"
-		switch failureCodeOf(err) {
-		case invalidDecision, invalidDecisionLink:
+		switch FailureCodeOf(err) {
+		case InvalidDecision, InvalidDecisionLink:
 			action = "review decision filenames, IDs and reciprocal links before writing"
-		case migrationEndpoint:
+		case MigrationEndpoint:
 			action = "review both migration paths and restore the last consistent snapshot and history"
-		case migrationHistory, rollbackBlocked:
+		case MigrationHistory, RollbackBlocked:
 			action = "inspect migration list and review rollback before recovery"
 		}
 		report(root, "error", err.Error(), action)
@@ -304,7 +305,7 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 		case Warning:
 			drift = true
 			report(v.Path, "warning", v.Status, v.Action)
-		case checkout:
+		case CheckoutFinding:
 			report(v.Path, "warning", v.Status, "inspect repo status")
 		default:
 			report(root, "warning", "pending layout change", "review migration plan")

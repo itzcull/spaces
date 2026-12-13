@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-
-	"github.com/itzcull/spaces/internal/app"
 )
 
 type Request struct {
@@ -31,8 +29,8 @@ func (o execution) data(value any) { o.out.Data = value }
 
 func (svc Service) Run(request Request) Report {
 	var report Report
-	run := execution{Service: svc, Request: request, out: &report}
-	report.Drift, report.Err = run.run()
+	flow := execution{Service: svc, Request: request, out: &report}
+	report.Drift, report.Err = flow.run()
 	return report
 }
 
@@ -51,7 +49,7 @@ func (o execution) run() (bool, error) {
 	target, space := o.Target, o.Space
 	creating := o.Command == "init" || o.Command == "adopt"
 	if space != "" && (target != "" || o.ConfigPath != "") || o.ConfigPath != "" && creating != (target != "") {
-		return false, fail(invalidSelector, "conflicting selectors or extra arguments")
+		return false, fail(InvalidSelector, "conflicting selectors or extra arguments")
 	}
 	if target == "" {
 		target = "."
@@ -80,22 +78,22 @@ func (o execution) run() (bool, error) {
 	}
 	o.registry = registry
 	if space != "" && registry[space].Root == "" {
-		return false, fail(invalidSelector, "unknown space %s", space)
+		return false, fail(InvalidSelector, "unknown space %s", space)
 	}
 	if o.Command == "list" && o.Recursive && o.Target == "" && space == "" && o.ConfigPath == "" && len(registry) > 0 {
-		var roots []node
+		var roots []SpaceNode
 		for _, name := range sortedKeys(registry) {
 			root, item, err := o.resolveTarget(registry, name)
 			if err != nil {
 				return false, err
 			}
-			roots = append(roots, node{Name: name, Path: root, item: item})
+			roots = append(roots, SpaceNode{Name: name, Path: root, item: item})
 		}
 		return o.tree(roots)
 	}
 	if o.Command == "list" && !o.Recursive {
 		if target != "" && (space != "" || o.ConfigPath != "" || o.Target != "") {
-			return false, fail(invalidSelector, "list requires --recursive to select a root")
+			return false, fail(InvalidSelector, "list requires --recursive to select a root")
 		}
 		for _, name := range sortedKeys(registry) {
 			p := registry[name].Root
@@ -108,7 +106,7 @@ func (o execution) run() (bool, error) {
 		return false, err
 	}
 	if o.Recursive {
-		return o.tree([]node{{Path: root, item: item, configPath: o.ConfigPath}})
+		return o.tree([]SpaceNode{{Path: root, item: item, configPath: o.ConfigPath}})
 	}
 	if o.Command == "doctor" {
 		return o.doctor(root, item)
@@ -184,8 +182,8 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 				}
 			}()
 		}
-		if errors.Is(err, app.ErrBusy) {
-			return false, fail(lockBusy, "space is busy: %s; retry after the current operation finishes", root)
+		if errors.Is(err, ErrBusy) {
+			return false, fail(LockBusy, "space is busy: %s; retry after the current operation finishes", root)
 		}
 		if err != nil {
 			return false, err
@@ -224,7 +222,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 	}
 	if m.Config != nil {
 		if err := m.loadTransitions(opt.Files, root); err != nil {
-			return false, fail(migrationHistory, "%w", err)
+			return false, fail(MigrationHistory, "%w", err)
 		}
 		if err := opt.protectChildren(root, m); err != nil {
 			return false, err
@@ -244,7 +242,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		return false, opt.history(root, m, s)
 	}
 	if m.draft() {
-		return false, fail(migrationHistory, "unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
+		return false, fail(MigrationHistory, "unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
 	}
 	if opt.Command == "migration create" || opt.Command == "migration generate" {
 		if m.Config == nil {
@@ -396,7 +394,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 	if opt.preflight || opt.Command == "migrate" || opt.Command == "sync" || opt.Command == "init" {
 		for _, change := range changes {
 			if change.status == "conflict" {
-				return false, &pathConflict{path: change.path}
+				return false, &PathConflict{Path: change.path}
 			}
 		}
 		if opt.preflight {
@@ -407,7 +405,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 			if err != nil {
 				opt.out.Changed = len(completed) > 0
 				opt.out.Data = map[string][]string{"completed": completed}
-				return false, fail(migrationHistory, "review migration history before retrying: %w", err)
+				return false, fail(MigrationHistory, "review migration history before retrying: %w", err)
 			}
 			if len(completed) > 0 && m.Config != nil {
 				opt.emit(ReviewReferences{})

@@ -1,13 +1,14 @@
-package main
+package app
 
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 var revision = regexp.MustCompile("^[a-f0-9]{40}$")
@@ -284,7 +285,7 @@ func (o execution) prepareSkills(root string, m *manifest, s *state) error {
 				case !o.DirectoriesOnly && (o.preflight || o.Command == "sync" || o.Command == "init" || o.Command == "skill sync"):
 					_, files, err = o.Sources.FetchSkill(source.Source, source.Ref, source.Path)
 					if err != nil {
-						return fail(skillFetch, "cannot fetch skill %s at %s: %w", name, source.Ref, err)
+						return fail(SkillFetch, "cannot fetch skill %s at %s: %w", name, source.Ref, err)
 					}
 					s.Pins[name] = pin
 				default:

@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"bytes"
@@ -166,10 +166,10 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 				for _, dir := range m.Directories {
 					info, err := opt.Files.Checked(root, dir)
 					if err != nil || info != nil && !info.IsDir() {
-						return m, &pathConflict{dir}
+						return m, &PathConflict{dir}
 					}
 				}
-				if _, err := (node{Path: root}).children(opt.Files, m.Config); err != nil {
+				if _, err := (SpaceNode{Path: root}).children(opt.Files, m.Config); err != nil {
 					return m, err
 				}
 				if err := opt.adoptionLayout(data, m.Config); err != nil {

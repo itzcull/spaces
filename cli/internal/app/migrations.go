@@ -1,12 +1,13 @@
-package main
+package app
 
 import (
 	"errors"
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 type entry struct {
@@ -77,7 +78,7 @@ func (m move) applied(store LayoutStore, root string) (bool, error) {
 func (s *state) verifyHistory(m manifest) error {
 	for i, h := range s.History {
 		if i >= len(m.Migrations) || !slices.Equal(m.Migrations[i], h.Moves) {
-			return fail(migrationHistory, "applied migrations changed; restore the original declaration")
+			return fail(MigrationHistory, "applied migrations changed; restore the original declaration")
 		}
 	}
 	return nil
@@ -88,7 +89,7 @@ func (s *state) pendingVersions(store LayoutStore, root string, m manifest) ([][
 		return nil, err
 	}
 	if len(s.History) > 0 && s.History[len(s.History)-1].Incomplete {
-		return nil, fail(migrationHistory, "interrupted migration; run rollback")
+		return nil, fail(MigrationHistory, "interrupted migration; run rollback")
 	}
 	if len(m.Versions) > 0 {
 		return s.pendingTransitions(store, root, m, m.Fresh)
@@ -191,13 +192,13 @@ func (h entry) reverseMoves(store LayoutStore, root string) ([]move, error) {
 	return reverse, nil
 }
 
-type rollbackResult struct {
+type RollbackResult struct {
 	Version  int      `json:"version"`
 	Restored []string `json:"restored"`
 }
 
-func (s *state) rollback(store LayoutStore, root string, m manifest) (rollbackResult, error) {
-	var result rollbackResult
+func (s *state) rollback(store LayoutStore, root string, m manifest) (RollbackResult, error) {
+	var result RollbackResult
 	if len(s.History) > 0 && !s.History[len(s.History)-1].Incomplete {
 		// A newer version may have arrived through Git.
 		if _, err := s.pendingVersions(store, root, m); err != nil {
@@ -208,14 +209,14 @@ func (s *state) rollback(store LayoutStore, root string, m manifest) (rollbackRe
 	}
 	last := len(s.History) - 1
 	if last >= 0 && s.History[last].Incomplete && len(m.Migrations) > len(s.History) {
-		return result, fail(rollbackBlocked, "interrupted version has newer declarations; restore the reviewed history at interruption before rollback")
+		return result, fail(RollbackBlocked, "interrupted version has newer declarations; restore the reviewed history at interruption before rollback")
 	}
 	if last < 0 || len(s.History[last].Before) == 0 {
-		return result, fail(rollbackBlocked, "no local migration to undo")
+		return result, fail(RollbackBlocked, "no local migration to undo")
 	}
 	reverse, err := s.History[last].reverseMoves(store, root)
 	if err != nil {
-		return result, fail(rollbackBlocked, "%w", err)
+		return result, fail(RollbackBlocked, "%w", err)
 	}
 	s.History[last].Incomplete = true
 	if err := s.save(); err != nil {

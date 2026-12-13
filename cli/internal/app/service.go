@@ -1,14 +1,13 @@
-package main
+package app
 
 import (
-	"github.com/itzcull/spaces/internal/app"
 	"io/fs"
 	"time"
 )
 
 type Sources interface {
 	Available() bool
-	Checkouts(root string) app.CheckoutStore
+	Checkouts(root string) CheckoutStore
 	DefaultBranch(root, url string) (string, error)
 	FetchSkill(url, ref, path string) (pin string, files map[string]string, err error)
 }
@@ -24,8 +23,8 @@ type Service struct {
 	Layouts   LayoutStore
 	Now       func() time.Time
 	Sources   Sources
-	Locks     app.RootLocker
-	Journals  app.Journals
+	Locks     RootLocker
+	Journals  Journals
 	Templates Templates
 	Bundles   fs.FS
 	Locations Locations

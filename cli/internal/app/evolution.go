@@ -1,9 +1,8 @@
-package main
+package app
 
 import (
 	"bytes"
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"maps"
 	"net/url"
@@ -13,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 const versionsDir = ".spaces/migrations"
@@ -201,7 +202,7 @@ func (o execution) generate(root string, m manifest, s *state) error {
 			return fmt.Errorf("cannot generate migration: %w", err)
 		}
 		if len(pending) == 0 {
-			return &endpointConflict{t.Operations[0], fmt.Errorf("destination already occupied; restore the source before generating a move")}
+			return &EndpointConflict{t.Operations[0], fmt.Errorf("destination already occupied; restore the source before generating a move")}
 		}
 	}
 	dir := filepath.Join(root, versionsDir)
@@ -245,13 +246,13 @@ func matchingVersion(versions []transition, current, observed map[string]string,
 	if fresh {
 		for key, p := range observed {
 			if current[key] != p {
-				return 0, fail(migrationEndpoint, "fresh checkout contains a historical source: %s", p)
+				return 0, fail(MigrationEndpoint, "fresh checkout contains a historical source: %s", p)
 			}
 		}
 		match = len(versions)
 	}
 	if match < 0 {
-		return 0, fail(migrationEndpoint, "incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
+		return 0, fail(MigrationEndpoint, "incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
 	}
 	return match, nil
 }
@@ -266,7 +267,7 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 	for _, t := range m.Versions {
 		for _, op := range t.Operations {
 			if _, seen := endpoints[resource.PathKey(op.To)]; seen {
-				return nil, &endpointConflict{op, fmt.Errorf("destination repeats an earlier migration path; choose a new path")}
+				return nil, &EndpointConflict{op, fmt.Errorf("destination repeats an earlier migration path; choose a new path")}
 			}
 			if _, ok := current[op.Resource]; !ok {
 				current[op.Resource] = op.From
@@ -283,7 +284,7 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 		for _, p := range m.Config.Layout {
 			candidate := resource.PathKey(p)
 			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && m.Config.Layout[e.op.Resource] != p {
-				return nil, &endpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
+				return nil, &EndpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
 			}
 		}
 	}
@@ -292,16 +293,16 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 		path, key := e.path, e.op.Resource
 		info, err := store.Checked(root, path)
 		if err != nil {
-			return nil, &endpointConflict{e.op, err}
+			return nil, &EndpointConflict{e.op, err}
 		}
 		if info == nil {
 			continue
 		}
 		if !info.IsDir() {
-			return nil, &endpointConflict{e.op, fmt.Errorf("expected a directory at %s", path)}
+			return nil, &EndpointConflict{e.op, fmt.Errorf("expected a directory at %s", path)}
 		}
 		if observed[key] != "" {
-			return nil, &endpointConflict{e.op, fmt.Errorf("conflicting migration endpoints: %s and %s", observed[key], path)}
+			return nil, &EndpointConflict{e.op, fmt.Errorf("conflicting migration endpoints: %s and %s", observed[key], path)}
 		}
 		observed[key] = path
 	}
@@ -315,7 +316,7 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 	for _, t := range m.Versions[match:] {
 		for _, op := range t.Operations {
 			if _, err := store.Fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
-				return nil, &endpointConflict{op, err}
+				return nil, &EndpointConflict{op, err}
 			}
 		}
 	}

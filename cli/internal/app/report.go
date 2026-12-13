@@ -1,4 +1,4 @@
-package main
+package app
 
 type Report struct {
 	Root, Source, Phase string

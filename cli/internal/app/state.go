@@ -1,15 +1,13 @@
-package main
+package app
 
 import (
 	"encoding/json"
 	"fmt"
-
-	"github.com/itzcull/spaces/internal/app"
 )
 
 type state struct {
 	PendingLink *decisionLink `json:"pendingLink,omitempty"`
-	journal     app.Journal
+	journal     Journal
 	BirthTime   string            `json:"birthTime,omitempty"`
 	Pins        map[string]string `json:"pins,omitempty"`
 	Files       map[string]string `json:"files,omitempty"`
