@@ -98,7 +98,7 @@ rename folders to match a changed declaration before planning the move.
 
 ## Contributing
 
-See the [Go architecture migration plan](docs/architecture-plan.md) for the proposed changes to the CLI and tests.
+See the [Go architecture](docs/architecture-plan.md) for the application interface, adapters and tests.
 
 The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
 To check upgrade and rollback with a previous build, run

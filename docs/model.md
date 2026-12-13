@@ -14,9 +14,9 @@ configuration.
 **Superseded.** The original Nix library resolved both portable and host
 declarations. This required Nix even for a standalone checkout.
 
-## Decision: resolve space.json in the CLI
+## Decision: resolve space.json in Go
 
-The [Go CLI](../cli/config.go) validates declarations and resolves templates
+The [Go application](../cli/internal/app/config.go) validates declarations and resolves templates
 for both checkout and host sources. It rejects two declarations for one
 root. The executable embeds templates and skills for offline use. Changes
 to bundled assets require a new build.
@@ -31,6 +31,6 @@ or save it as `space.json`. For a legacy declaration, use
 See the [declaration tests](../tests/declarations.sh) and
 [upgrade fixtures](../tests/compatibility.sh).
 
-The [snapshot](../cli/snapshot.go) records portable intent. A machine-local
+The [snapshot](../cli/internal/app/snapshot.go) records portable intent. A machine-local
 journal records execution. Combining them would give another checkout
 permission to undo work it did not perform. Keep the journal private.
