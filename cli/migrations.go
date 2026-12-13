@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"io"
 	"os"
 	"path/filepath"
@@ -56,9 +57,9 @@ func fingerprint(path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		parts = append(parts, "["+quoted(child.Name())+", "+quoted(hash)+"]")
+		parts = append(parts, "["+resource.Quoted(child.Name())+", "+resource.Quoted(hash)+"]")
 	}
-	return "v2:directory:" + digest([]byte("["+strings.Join(parts, ", ")+"]")), nil
+	return "v2:directory:" + resource.Digest([]byte("["+strings.Join(parts, ", ")+"]")), nil
 }
 
 func containsPath(parent, child string) bool {
@@ -73,10 +74,10 @@ func (m manifest) validateMoves(resources map[string]bool) error {
 		}
 		for _, move := range moves {
 			for _, relative := range []string{move.From, move.To} {
-				if !safePath(relative) {
+				if !resource.SafePath(relative) {
 					return fmt.Errorf("unsafe move: %s", relative)
 				}
-				key := pathKey(relative)
+				key := resource.PathKey(relative)
 				for _, other := range paths {
 					if containsPath(other, key) || containsPath(key, other) {
 						return fmt.Errorf("overlapping move at %s", relative)

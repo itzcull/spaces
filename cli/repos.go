@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"path/filepath"
 	"strings"
 
@@ -18,7 +19,7 @@ func validBranch(b string) bool {
 			return false
 		}
 	}
-	return safePath(b)
+	return resource.SafePath(b)
 }
 
 func (o options) repoEdit(root string, m manifest) error {

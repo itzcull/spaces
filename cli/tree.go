@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"os/exec"
 	"path/filepath"
@@ -23,9 +24,9 @@ func (o options) protectChildren(root string, m manifest) error {
 		if err != nil || rel == "." || !filepath.IsLocal(rel) {
 			continue
 		}
-		boundary := pathKey(rel)
-		conflict := func(p string) bool { return containsPath(boundary, pathKey(p)) }
-		blocked := func(p string) bool { return conflict(p) || containsPath(pathKey(p), boundary) }
+		boundary := resource.PathKey(rel)
+		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
+		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
 		if m.Config != nil {
 			if blocked(".spaces") || blocked(".agents") || blocked(m.Config.Layout["decisions"]) || blocked(m.Config.Layout["repos"]) {
 				return fmt.Errorf("protected host space: %s", child)
@@ -103,7 +104,7 @@ func (o options) tree(roots []node) (int, error) {
 	var physical []fs.FileInfo
 	var visit func(node) error
 	visit = func(n node) error {
-		key := pathKey(n.Path)
+		key := resource.PathKey(n.Path)
 		if seen[key] {
 			return fmt.Errorf("repeated space %s", n.Path)
 		}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"maps"
 	"net/url"
@@ -62,13 +63,13 @@ func (t transition) validate(previous map[string]string) error {
 		}
 		seen[op.Resource] = true
 		for _, old := range t.Before {
-			a, b := pathKey(old), pathKey(op.To)
+			a, b := resource.PathKey(old), resource.PathKey(op.To)
 			if containsPath(a, b) || containsPath(b, a) {
 				return fmt.Errorf("overlapping move: %s and %s", old, op.To)
 			}
 		}
 		for _, target := range t.After {
-			a, b := pathKey(target), pathKey(op.From)
+			a, b := resource.PathKey(target), resource.PathKey(op.From)
 			if containsPath(a, b) || containsPath(b, a) {
 				return fmt.Errorf("overlapping move: %s and %s", op.From, target)
 			}
@@ -139,7 +140,7 @@ func (m *manifest) loadTransitions(root string) error {
 func (m *manifest) addTransition(t transition) {
 	var moves []move
 	for _, op := range t.Operations {
-		moves = append(moves, move{From: op.From, To: op.To, Definition: digest(pretty(t))})
+		moves = append(moves, move{From: op.From, To: op.To, Definition: resource.Digest(pretty(t))})
 	}
 	m.Migrations = append(m.Migrations, moves)
 	m.Versions = append(m.Versions, t)
@@ -232,23 +233,23 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 	endpoints := map[string]endpoint{}
 	for _, t := range m.Versions {
 		for _, op := range t.Operations {
-			if _, seen := endpoints[pathKey(op.To)]; seen {
+			if _, seen := endpoints[resource.PathKey(op.To)]; seen {
 				return nil, &endpointConflict{op, fmt.Errorf("destination repeats an earlier migration path; choose a new path")}
 			}
 			if _, ok := current[op.Resource]; !ok {
 				current[op.Resource] = op.From
 			}
 			for _, p := range []string{op.From, op.To} {
-				if other, ok := endpoints[pathKey(p)]; ok && (other.op.Resource != op.Resource || other.path != p) {
+				if other, ok := endpoints[resource.PathKey(p)]; ok && (other.op.Resource != op.Resource || other.path != p) {
 					return nil, fmt.Errorf("ambiguous ownership of %s", p)
 				}
-				endpoints[pathKey(p)] = endpoint{op, p}
+				endpoints[resource.PathKey(p)] = endpoint{op, p}
 			}
 		}
 	}
 	for key, e := range endpoints {
 		for _, p := range m.Config.Layout {
-			candidate := pathKey(p)
+			candidate := resource.PathKey(p)
 			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && m.Config.Layout[e.op.Resource] != p {
 				return nil, &endpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
 			}
@@ -444,7 +445,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 	moved := func(path string) string {
 		for _, steps := range pending {
 			for _, step := range steps {
-				if containsPath(pathKey(step.From), pathKey(path)) {
+				if containsPath(resource.PathKey(step.From), resource.PathKey(path)) {
 					parts := strings.Split(path, "/")
 					path = filepath.Join(append([]string{step.To}, parts[strings.Count(step.From, "/")+1:]...)...)
 				}
@@ -464,7 +465,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 			return err
 		}
 		if d.IsDir() {
-			if !safePath(rel) || rel == c.Layout["repos"] || rel == c.Layout["spaces"] || rel == ".agents" {
+			if !resource.SafePath(rel) || rel == c.Layout["repos"] || rel == c.Layout["spaces"] || rel == ".agents" {
 				return filepath.SkipDir
 			}
 			if _, err := checked(root, rel); err != nil {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,7 +41,7 @@ func (c *config) decisionTemplate(root string, templates Templates) (string, err
 		return templates.Decision, nil
 	}
 	p := strings.TrimPrefix(source, "./")
-	if !safePath(p) {
+	if !resource.SafePath(p) {
 		return "", fmt.Errorf("unsafe decision template")
 	}
 	info, err := checked(root, p)
@@ -139,10 +140,10 @@ func (c *config) readDecisions(root, dir string, prior *config) (map[int]decisio
 			continue
 		}
 		p := filepath.Join(dir, item.Name())
-		if prior != nil && prior.Conventions.Decisions.Template != c.Conventions.Decisions.Template && pathKey("./"+p) == pathKey(prior.Conventions.Decisions.Template) {
+		if prior != nil && prior.Conventions.Decisions.Template != c.Conventions.Decisions.Template && resource.PathKey("./"+p) == resource.PathKey(prior.Conventions.Decisions.Template) {
 			return nil, fail(invalidDecision, "move retired template %s outside the decision directory", p)
 		}
-		if pathKey("./"+p) == pathKey(c.Conventions.Decisions.Template) {
+		if resource.PathKey("./"+p) == resource.PathKey(c.Conventions.Decisions.Template) {
 			continue
 		}
 		info, err := checked(root, p)
@@ -252,7 +253,9 @@ func (d decision) linkedText() string {
 }
 
 // Bind recovery to the exact paths and intended bytes, without storing decision bodies.
-func (d decision) linkDigest(text string) string { return digest([]byte(d.Path + "\x00" + text)) }
+func (d decision) linkDigest(text string) string {
+	return resource.Digest([]byte(d.Path + "\x00" + text))
+}
 
 func (o options) decision(root string, c *config, journal *state) error {
 	dir := c.Layout["decisions"]

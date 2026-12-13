@@ -8,21 +8,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/itzcull/spaces/internal/resource"
 	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/rogpeppe/go-internal/diff"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/unicode/norm"
 )
-
-func pathKey(relative string) string {
-	return norm.NFD.String(cases.Fold().String(relative))
-}
 
 func (m manifest) validate() error {
 	paths := map[string]bool{}
 	for _, path := range append(slices.Sorted(maps.Keys(m.Files)), m.Directories...) {
-		key := pathKey(path)
-		if !safePath(path) {
+		key := resource.PathKey(path)
+		if !resource.SafePath(path) {
 			return fmt.Errorf("unsafe resource: %s", path)
 		}
 		if _, ok := paths[key]; ok {
@@ -53,10 +48,10 @@ type change struct {
 	current      []byte
 }
 
-func inspectTree(root string, m manifest, s *state) ([]change, error) {
+func inspectTree(files Files, root string, m manifest, s *state) ([]change, error) {
 	var changes []change
 	for _, path := range m.Directories {
-		info, err := checked(root, path)
+		info, err := files.Checked(root, path)
 		if err != nil || (info != nil && !info.IsDir()) {
 			changes = append(changes, change{"conflict", path, nil})
 		} else if info == nil {
@@ -64,24 +59,19 @@ func inspectTree(root string, m manifest, s *state) ([]change, error) {
 		}
 	}
 	for _, path := range slices.Sorted(maps.Keys(m.Files)) {
-		info, err := checked(root, path)
+		info, err := files.Checked(root, path)
 		switch {
 		case err != nil || (info != nil && !info.Mode().IsRegular()):
 			changes = append(changes, change{"conflict", path, nil})
 		case info == nil:
 			changes = append(changes, change{"create", path, nil})
 		default:
-			data, err := os.ReadFile(filepath.Join(root, path))
+			data, err := files.ReadFile(filepath.Join(root, path))
 			if err != nil {
 				return nil, err
 			}
-			if string(data) == m.Files[path] {
-				continue
-			}
-			if s.Files[path] == digest(data) {
-				changes = append(changes, change{"update", path, data})
-			} else {
-				changes = append(changes, change{"conflict", path, nil})
+			if action := resource.FileAction(m.Files[path], data, s.Files[path]); action != "" {
+				changes = append(changes, change{action, path, data})
 			}
 		}
 	}
@@ -126,36 +116,36 @@ func (c change) report(root string, m manifest, opt options) {
 	opt.emit(item, line)
 }
 
-func synchronize(root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {
+func synchronize(files Files, root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {
 	for i, c := range changes {
 		if directoriesOnly && c.status != "missing" {
 			continue
 		}
-		info, err := checked(root, c.path)
+		info, err := files.Checked(root, c.path)
 		if err != nil {
 			return changes[:i], err
 		}
 		path := filepath.Join(root, c.path)
 		switch c.status {
 		case "missing":
-			err = os.MkdirAll(path, os.ModePerm)
+			err = files.EnsureDir(path)
 		case "create":
-			if err = os.MkdirAll(filepath.Dir(path), os.ModePerm); err == nil {
-				err = createFile(path, []byte(m.Files[c.path]))
+			if err = files.EnsureDir(filepath.Dir(path)); err == nil {
+				err = files.CreateFile(path, []byte(m.Files[c.path]))
 			}
 		case "update":
 			if info == nil || !info.Mode().IsRegular() {
 				return changes[:i], fmt.Errorf("file changed during synchronization: %s", path)
 			}
 			var data []byte
-			data, err = os.ReadFile(path)
+			data, err = files.ReadFile(path)
 			if err != nil {
 				return changes[:i], err
 			}
-			if s.Files[c.path] != digest(data) {
+			if s.Files[c.path] != resource.Digest(data) {
 				return changes[:i], fmt.Errorf("file changed during synchronization: %s", path)
 			}
-			err = replace(path, []byte(m.Files[c.path]), info.Mode().Perm())
+			err = files.Replace(path, []byte(m.Files[c.path]), info.Mode().Perm())
 		}
 		if err != nil {
 			return changes[:i], err
@@ -167,7 +157,7 @@ func synchronize(root string, m manifest, s *state, changes []change, directorie
 	if len(m.Files) > 0 || s.Files != nil {
 		s.Files = map[string]string{}
 		for path, text := range m.Files {
-			s.Files[path] = digest([]byte(text))
+			s.Files[path] = resource.Digest([]byte(text))
 		}
 	}
 	return changes, s.save()

@@ -2,16 +2,14 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
-	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/itzcull/spaces/internal/resource"
 	"github.com/itzcull/spaces/internal/workspace"
 )
 
@@ -23,41 +21,6 @@ type state struct {
 	path         string
 	Files        map[string]string `json:"files,omitempty"`
 	History      []entry           `json:"history"`
-}
-
-func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
-
-// Old checkout keys and tree fingerprints hash Python's ASCII JSON, including its spaces.
-func quoted(text string) string {
-	var b strings.Builder
-	b.WriteByte('"')
-	for _, r := range text {
-		switch r {
-		case '"', '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		default:
-			if r >= 32 && r < 127 {
-				b.WriteRune(r)
-			} else {
-				for _, u := range utf16.Encode([]rune{r}) {
-					fmt.Fprintf(&b, "\\u%04x", u)
-				}
-			}
-		}
-	}
-	b.WriteByte('"')
-	return b.String()
 }
 
 func loadState(root string) (*state, error) {
@@ -92,12 +55,12 @@ func loadJournal(root string) (*state, error) {
 	// Keep the previous journal key. Birth time can veto reused inodes, not grant ownership.
 	born := checkoutBirth(root)
 	s.BirthTime = born
-	identity := fmt.Sprintf("[%s, %d, %d, null]", quoted(root), stat.Dev, stat.Ino)
-	path := filepath.Join(base, "spaces", digest([]byte(identity))+".json")
+	identity := fmt.Sprintf("[%s, %d, %d, null]", resource.Quoted(root), stat.Dev, stat.Ino)
+	path := filepath.Join(base, "spaces", resource.Digest([]byte(identity))+".json")
 	s.path = path
 	// A remount can change the device number. This hint can veto access but never grant ownership.
-	stable := fmt.Sprintf("[%s, %d]", quoted(root), stat.Ino)
-	s.identityHint = filepath.Join(base, "spaces", "identities", digest([]byte(stable)))
+	stable := fmt.Sprintf("[%s, %d]", resource.Quoted(root), stat.Ino)
+	s.identityHint = filepath.Join(base, "spaces", "identities", resource.Digest([]byte(stable)))
 	hint, err := os.ReadFile(s.identityHint)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err

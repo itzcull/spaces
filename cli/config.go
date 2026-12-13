@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -106,19 +104,6 @@ func decode(data []byte, v any) error {
 	d = json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	return d.Decode(v)
-}
-
-func safePath(p string) bool {
-	if p == "." || !filepath.IsLocal(p) || filepath.Clean(p) != p || strings.IndexFunc(p, unicode.IsControl) >= 0 {
-		return false
-	}
-	for _, part := range strings.Split(pathKey(p), "/") {
-		switch part {
-		case ".git", ".spaces", "space.json":
-			return false
-		}
-	}
-	return true
 }
 
 func (templates Templates) Resolve(data []byte) (manifest, error) {

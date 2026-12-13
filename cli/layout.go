@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"slices"
 	"strings"
 	"time"
@@ -48,7 +49,7 @@ func (c *config) meetingFilename(date, title string) (string, error) {
 		return "", fmt.Errorf("provide a meeting title")
 	}
 	name := strings.NewReplacer("{date}", date, "{slug}", label).Replace(c.Conventions.Meetings.Filename)
-	if !safePath(name) {
+	if !resource.SafePath(name) {
 		return "", fmt.Errorf("unsafe meeting filename")
 	}
 	return name, nil
@@ -93,11 +94,11 @@ func resolveConfig(data []byte) (manifest, error) {
 	}
 	for _, key := range sortedKeys(c.Layout) {
 		p := c.Layout[key]
-		if !namePattern.MatchString(key) || !safePath(p) || containsPath(".agents", pathKey(p)) {
+		if !namePattern.MatchString(key) || !resource.SafePath(p) || containsPath(".agents", resource.PathKey(p)) {
 			return m, fmt.Errorf("invalid layout.%s: %s", key, p)
 		}
 		for _, other := range m.Directories {
-			if containsPath(pathKey(other), pathKey(p)) || containsPath(pathKey(p), pathKey(other)) {
+			if containsPath(resource.PathKey(other), resource.PathKey(p)) || containsPath(resource.PathKey(p), resource.PathKey(other)) {
 				return m, fmt.Errorf("overlapping layout.%s: %s and %s", key, p, other)
 			}
 		}
@@ -112,11 +113,11 @@ func resolveConfig(data []byte) (manifest, error) {
 			}
 			sample = strings.ReplaceAll(sample, "{number}", "001")
 		}
-		if strings.ContainsAny(sample, "{}/\\") || !safePath(sample) || !strings.HasSuffix(sample, ".md") || sample == ".md" {
+		if strings.ContainsAny(sample, "{}/\\") || !resource.SafePath(sample) || !strings.HasSuffix(sample, ".md") || sample == ".md" {
 			return m, fmt.Errorf("invalid %s.filename: %s", kind, pattern)
 		}
 	}
-	if d.Template != "builtin:decision" && (!strings.HasPrefix(d.Template, "./") || !safePath(strings.TrimPrefix(d.Template, "./"))) {
+	if d.Template != "builtin:decision" && (!strings.HasPrefix(d.Template, "./") || !resource.SafePath(strings.TrimPrefix(d.Template, "./"))) {
 		return m, fmt.Errorf("invalid conventions.decisions.template")
 	}
 	for key, r := range c.Repos {

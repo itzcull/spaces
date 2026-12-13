@@ -30,10 +30,12 @@ jobs:
         shell: bash
         run: |
           format='{{range .Imports}}{{$.ImportPath}} {{println .}}{{end}}'
-          imports=$(go list -f "$format" ./internal/app ./internal/repository)
+          core=(./internal/{app,repository,resource})
+          imports=$(go list -f "$format" "${core[@]}")
           while read -r package dependency; do
             case "$dependency" in
-              github.com/itzcull/spaces/internal/repository) continue ;;
+              github.com/itzcull/spaces/internal/repository|\
+              github.com/itzcull/spaces/internal/resource) continue ;;
               github.com/itzcull/spaces/*|github.com/spf13/pflag|\
               os|os/exec|syscall|golang.org/x/sys/unix)
                 echo "$package must not import $dependency" >&2
@@ -46,7 +48,9 @@ jobs:
           uname -sm
           test "$(uname -m)" = "${{ matrix.arch }}"
           (cd cli && go vet ./... && go test ./... && test -z "$(gofmt -l .)")
-          for suite in cli ownership migrations declarations standalone layouts skills repositories decisions evolution guards remount tree; do
+          for suite in cli ownership migrations declarations standalone \
+            layouts skills repositories decisions evolution guards remount tree
+          do
             echo "::group::$suite"
             bash "tests/$suite.sh"
             echo "::endgroup::"
@@ -54,7 +58,8 @@ jobs:
       - name: Build and check the portable archive
         shell: bash
         run: |
-          test "$(go env GOHOSTOS)-$(go env GOHOSTARCH)" = "${{ matrix.target }}"
+          host="$(go env GOHOSTOS)-$(go env GOHOSTARCH)"
+          test "$host" = "${{ matrix.target }}"
           bash packaging/build.sh "${{ matrix.target }}" dist
           bash tests/distribution.sh "${{ matrix.target }}" dist
       - name: Install and remove the Homebrew formula
@@ -63,13 +68,15 @@ jobs:
         run: |
           export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1
           HOMEBREW_DEVELOPER=1 brew tap-new --no-git itzcull/spaces-ci
-          cp dist/spaces.rb dist/*.tar.gz "$(brew --repo itzcull/spaces-ci)/Formula/"
+          tap=$(brew --repo itzcull/spaces-ci)
+          cp dist/spaces.rb dist/*.tar.gz "$tap/Formula/"
           brew install itzcull/spaces-ci/spaces
           test "$(spaces --version)" = "spaces $(<cli/version.txt)"
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           spaces init "$RUNNER_TEMP/study" >/dev/null
           spaces check "$RUNNER_TEMP/study"
-          shasum -a 256 "$RUNNER_TEMP/study/space.json" "$XDG_STATE_HOME"/spaces/*.json > "$RUNNER_TEMP/before"
+          shasum -a 256 "$RUNNER_TEMP/study/space.json" \
+            "$XDG_STATE_HOME"/spaces/*.json > "$RUNNER_TEMP/before"
           brew uninstall itzcull/spaces-ci/spaces
           test ! -e "$(brew --prefix)/bin/spaces"
           shasum -a 256 -c "$RUNNER_TEMP/before"
@@ -77,8 +84,11 @@ jobs:
         if: runner.os == 'Linux'
         run: bash tests/install-linux.sh "${{ matrix.target }}" dist
       - name: Keep private build artifacts for review
-        if: github.event.repository.private && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: >-
+          github.event.repository.private && github.ref == 'refs/heads/main' &&
+          github.event_name != 'pull_request'
+        # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: spaces-${{ matrix.target }}
           path: dist/
@@ -100,7 +110,8 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
-      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+      # v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
       - name: Verify installation, compatibility and rollback
         shell: bash
         run: |
@@ -117,7 +128,9 @@ jobs:
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           (cd cli && go build -o "$RUNNER_TEMP/native" .)
           mkdir "$RUNNER_TEMP/root"
-          echo '{"version":1,"name":"sample"}' > "$RUNNER_TEMP/root/space.json"
-          "$RUNNER_TEMP/native" plan "$RUNNER_TEMP/root" --json > "$RUNNER_TEMP/want"
+          echo '{"version":1,"name":"sample"}' \
+            > "$RUNNER_TEMP/root/space.json"
+          "$RUNNER_TEMP/native" plan "$RUNNER_TEMP/root" --json \
+            > "$RUNNER_TEMP/want"
           "$SPACES_CLI" plan "$RUNNER_TEMP/root" --json > "$RUNNER_TEMP/actual"
           cmp "$RUNNER_TEMP/want" "$RUNNER_TEMP/actual"

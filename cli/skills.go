@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/itzcull/spaces/internal/resource"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -46,8 +47,8 @@ func (c *config) sources() (map[string]skill, error) {
 		local := strings.TrimPrefix(s.Source, "./")
 		switch {
 		case s.Source == "builtin:"+k && protected(k):
-		case remoteOK(s.Source) && revision.MatchString(s.Ref) && (s.Path == "" || safePath(s.Path)):
-		case strings.HasPrefix(s.Source, "./") && safePath(local) && !containsPath(".agents", pathKey(local)) && s.Ref == "" && s.Path == "":
+		case remoteOK(s.Source) && revision.MatchString(s.Ref) && (s.Path == "" || resource.SafePath(s.Path)):
+		case strings.HasPrefix(s.Source, "./") && resource.SafePath(local) && !containsPath(".agents", resource.PathKey(local)) && s.Ref == "" && s.Path == "":
 		default:
 			return nil, fmt.Errorf("invalid source or missing Git pin for skill %s", k)
 		}
@@ -64,7 +65,7 @@ func readBundle(tree fs.FS) (map[string]string, error) {
 		if p == "." {
 			return nil
 		}
-		if !safePath(p) || e.Type()&fs.ModeSymlink != 0 {
+		if !resource.SafePath(p) || e.Type()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("unsafe skill path %s", p)
 		}
 		if e.IsDir() {
@@ -136,7 +137,7 @@ func (s *skill) fetch() (files map[string]string, err error) {
 		}
 		meta, path, _ := strings.Cut(entry, "\t")
 		parts := strings.Fields(meta)
-		if !safePath(path) || len(parts) != 3 || parts[1] != "blob" || parts[0] == "120000" {
+		if !resource.SafePath(path) || len(parts) != 3 || parts[1] != "blob" || parts[0] == "120000" {
 			return nil, fmt.Errorf("invalid Git skill asset %q", path)
 		}
 		body, err := git.Run(dir, "cat-file", "blob", parts[2])
@@ -230,7 +231,7 @@ func (o options) skillEdit(root string, m manifest) error {
 	}
 	name := remoteName(source)
 	if s.Path != "" {
-		if !remoteOK(source) || !safePath(s.Path) {
+		if !remoteOK(source) || !resource.SafePath(s.Path) {
 			return fmt.Errorf("--path requires a safe relative directory in a Git source")
 		}
 		name = filepath.Base(s.Path)
@@ -245,7 +246,7 @@ func (o options) skillEdit(root string, m manifest) error {
 		}
 		_, err = s.fetch()
 	} else {
-		if !strings.HasPrefix(source, "./") || !safePath(source[2:]) || containsPath(".agents", pathKey(source[2:])) {
+		if !strings.HasPrefix(source, "./") || !resource.SafePath(source[2:]) || containsPath(".agents", resource.PathKey(source[2:])) {
 			return fmt.Errorf("use ./path or a Git URL")
 		}
 		_, err = s.local(root, o.Bundles)
@@ -278,7 +279,7 @@ func (s *state) installedSkill(root, prefix string) (map[string]string, string, 
 		}
 		if err == nil && info.Mode().IsRegular() {
 			b, e := os.ReadFile(filepath.Join(root, path))
-			if e == nil && digest(b) == s.Files[path] {
+			if e == nil && resource.Digest(b) == s.Files[path] {
 				files[rel] = string(b)
 				continue
 			}
@@ -317,7 +318,7 @@ func (o options) prepareSkills(root string, m *manifest, s *state) error {
 		status := "installed"
 		var files map[string]string
 		if source.Ref != "" {
-			pin := digest(pretty(source))
+			pin := resource.Digest(pretty(source))
 			var changes []change
 			files, status, changes = s.installedSkill(root, prefix)
 			if status == "installed" && s.Pins[name] != pin {

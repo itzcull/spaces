@@ -519,7 +519,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 		return 0, errors.New("config diff requires version 1")
 	}
 	if m.Config != nil && (opt.command == "check" || opt.command == "doctor") {
-		if info, e := checked(root, m.Config.Layout["decisions"]); e == nil && info != nil && !info.IsDir() {
+		if info, e := opt.Files.Checked(root, m.Config.Layout["decisions"]); e == nil && info != nil && !info.IsDir() {
 			opt.emit(map[string]string{"path": m.Config.Layout["decisions"], "status": "conflict"}, "conflict "+m.Config.Layout["decisions"])
 			return 1, nil
 		}
@@ -633,7 +633,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 	}
 	repoDrift := false
 	includeRepos := m.Config != nil && !skillsOnly && opt.command != "migrate"
-	changes, err := inspectTree(root, m, state)
+	changes, err := inspectTree(opt.Files, root, m, state)
 	changes = append(changes, m.PendingSkills...)
 	if err != nil {
 		return 0, err
@@ -664,7 +664,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 				return 0, err
 			}
 		}
-		completed, err := synchronize(root, m, state, changes, opt.directoriesOnly)
+		completed, err := synchronize(opt.Files, root, m, state, changes, opt.directoriesOnly)
 		if err != nil {
 			for _, c := range completed {
 				c.report(root, m, opt)
