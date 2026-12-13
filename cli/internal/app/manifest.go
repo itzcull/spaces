@@ -177,9 +177,9 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 				}
 			}
 			if opt.DryRun {
-				change{status: "create", path: "space.json"}.report(root, m, opt)
+				change{status: "create", path: "space.json"}.report(m, opt)
 				if m.Config != nil {
-					change{status: "create", path: snapshotPath}.report(root, m, opt)
+					change{status: "create", path: snapshotPath}.report(m, opt)
 				}
 				return m, nil
 			}
@@ -187,12 +187,12 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 		if err = opt.Files.CreateFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
 			return m, err
 		}
-		change{status: "created", path: "space.json"}.report(root, m, opt)
+		change{status: "created", path: "space.json"}.report(m, opt)
 		if m.Config != nil {
 			if err := saveBaseline(opt.Files, root, m.Config); err != nil {
 				return m, err
 			}
-			change{status: "created", path: snapshotPath}.report(root, m, opt)
+			change{status: "created", path: snapshotPath}.report(m, opt)
 		}
 		return m, nil
 	}

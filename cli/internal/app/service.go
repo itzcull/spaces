@@ -39,14 +39,27 @@ type Locations interface {
 	SameFile(fs.FileInfo, fs.FileInfo) bool
 }
 
-type Files interface {
-	SkillDirectory(root, path string) (fs.FS, error)
-	Lookup(string) (fs.FileInfo, error)
+type ResourceReader interface {
 	Checked(root, relative string) (fs.FileInfo, error)
-	ReadFile(string) ([]byte, error)
-	ReadDir(string) ([]fs.DirEntry, error)
-	CreateRoot(string) error
-	EnsureDir(string) error
-	CreateFile(string, []byte) error
-	Replace(string, []byte, fs.FileMode) error
+	ReadFile(path string) ([]byte, error)
+}
+
+type DocumentReader interface {
+	ResourceReader
+	ReadDir(path string) ([]fs.DirEntry, error)
+}
+
+type ResourceStore interface {
+	ResourceReader
+	EnsureDir(path string) error
+	CreateFile(path string, data []byte) error
+	Replace(path string, data []byte, mode fs.FileMode) error
+}
+
+type Files interface {
+	DocumentReader
+	ResourceStore
+	SkillDirectory(root, path string) (fs.FS, error)
+	Lookup(path string) (fs.FileInfo, error)
+	CreateRoot(path string) error
 }

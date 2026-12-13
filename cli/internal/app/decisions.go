@@ -35,7 +35,7 @@ func slug(title string) string {
 	return strings.Trim(separator.ReplaceAllString(strings.ToLower(norm.NFC.String(title)), "-"), "-")
 }
 
-func (c *config) decisionTemplate(files Files, root string, templates Templates) (string, error) {
+func (c *config) decisionTemplate(files ResourceReader, root string, templates Templates) (string, error) {
 	source := c.Conventions.Decisions.Template
 	if source == "builtin:decision" {
 		return templates.Decision, nil
@@ -80,7 +80,7 @@ func decisionPattern(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile("^" + tokens.Replace(regexp.QuoteMeta(pattern)) + "$")
 }
 
-func (c *config) decisions(files Files, root string) (map[int]Decision, error) {
+func (c *config) decisions(files DocumentReader, root string) (map[int]Decision, error) {
 	prior, err := baseline(files, root)
 	if err != nil {
 		return nil, err
@@ -90,7 +90,7 @@ func (c *config) decisions(files Files, root string) (map[int]Decision, error) {
 
 // A snapshot replacement discards the previous filename pattern. Check both
 // interpretations while the records still live at the old location.
-func (c *config) validateDecisionChange(files Files, root string, prior *config) error {
+func (c *config) validateDecisionChange(files DocumentReader, root string, prior *config) error {
 	if prior == nil || prior.Conventions.Decisions == c.Conventions.Decisions {
 		return nil
 	}
@@ -112,7 +112,7 @@ func (c *config) validateDecisionChange(files Files, root string, prior *config)
 	return err
 }
 
-func (c *config) readDecisions(files Files, root, dir string, prior *config) (map[int]Decision, error) {
+func (c *config) readDecisions(files DocumentReader, root, dir string, prior *config) (map[int]Decision, error) {
 	filename := c.Conventions.Decisions.Filename
 	pattern, err := decisionPattern(filename)
 	if err != nil {

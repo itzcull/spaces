@@ -246,7 +246,7 @@ func (o execution) previewChild(n SpaceNode) error {
 	// Init writes the declaration and snapshot before syncing the managed resources.
 	metadata := manifest{Files: map[string]string{"space.json": string(data), snapshotPath: string(pretty(m.Config))}}
 	for _, path := range []string{"space.json", snapshotPath} {
-		change{status: "create", path: path}.report(n.Path, metadata, o)
+		change{status: "create", path: path}.report(metadata, o)
 	}
 	_, err = o.apply(n.Path, m)
 	return err

@@ -83,7 +83,7 @@ func (t transition) validate(previous map[string]string) error {
 	return nil
 }
 
-func (m *manifest) loadTransitions(store Files, root string) error {
+func (m *manifest) loadTransitions(store DocumentReader, root string) error {
 	info, err := store.Checked(root, versionsDir)
 	if err != nil || info == nil {
 		return err

@@ -448,7 +448,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 		completed, err := synchronize(opt.Files, root, m, state, changes, opt.DirectoriesOnly)
 		if err != nil {
 			for _, c := range completed {
-				c.report(root, m, opt)
+				c.report(m, opt)
 			}
 			return false, err
 		}
@@ -457,7 +457,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 		if opt.Command == "plan" && change.status == "missing" && moveDestination(pending, change.path) {
 			continue
 		}
-		change.report(root, m, opt)
+		change.report(m, opt)
 	}
 	if includeRepos && opt.Command != "sync" && opt.Command != "init" {
 		repoDrift, err = opt.previewRepositories(root, m.Config)

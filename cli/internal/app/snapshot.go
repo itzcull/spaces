@@ -75,7 +75,7 @@ func (o execution) adoptionLayout(data []byte, c *config) error {
 	return nil
 }
 
-func saveBaseline(files Files, root string, c *config) error {
+func saveBaseline(files ResourceStore, root string, c *config) error {
 	path := filepath.Join(root, snapshotPath)
 	if err := files.EnsureDir(filepath.Dir(path)); err != nil {
 		return err
@@ -83,7 +83,7 @@ func saveBaseline(files Files, root string, c *config) error {
 	return files.CreateFile(path, pretty(c))
 }
 
-func baseline(files Files, root string) (*config, error) {
+func baseline(files ResourceReader, root string) (*config, error) {
 	info, err := files.Checked(root, snapshotPath)
 	if err != nil {
 		return nil, err

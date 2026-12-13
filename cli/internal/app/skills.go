@@ -212,7 +212,7 @@ func (o execution) skillEdit(root string, m manifest) error {
 	return o.editDeclaration(m, "skills", name, s)
 }
 
-func (s *state) installedSkill(store Files, root, prefix string) (map[string]string, string, []change) {
+func (s *state) installedSkill(store ResourceReader, root, prefix string) (map[string]string, string, []change) {
 	files := map[string]string{}
 	var changes []change
 	status := "installed"

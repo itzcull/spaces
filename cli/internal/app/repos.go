@@ -102,8 +102,6 @@ func (o execution) listRepositories(c *config) {
 		p := c.checkout(name)
 		if o.DirectoriesOnly {
 			p.Status = "deferred"
-			o.emit(p)
-			continue
 		}
 		o.emit(p)
 	}
@@ -129,7 +127,7 @@ func (o execution) syncRepositories(root string, c *config) error {
 			o.out.Changed = true
 		}
 		if result.CreatedParent && (p.Status == "failed" || o.Command == "repo sync") {
-			change{path: filepath.Dir(p.Path), status: "created"}.report(root, manifest{}, o)
+			change{path: filepath.Dir(p.Path), status: "created"}.report(manifest{}, o)
 		}
 		o.reportCheckout(p)
 	}

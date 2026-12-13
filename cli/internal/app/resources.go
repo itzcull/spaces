@@ -40,7 +40,7 @@ type change struct {
 	current      []byte
 }
 
-func inspectTree(files Files, root string, m manifest, s *state) ([]change, error) {
+func inspectTree(files ResourceReader, root string, m manifest, s *state) ([]change, error) {
 	var changes []change
 	for _, path := range m.Directories {
 		info, err := files.Checked(root, path)
@@ -70,7 +70,7 @@ func inspectTree(files Files, root string, m manifest, s *state) ([]change, erro
 	return changes, nil
 }
 
-func (c change) report(root string, m manifest, opt execution) {
+func (c change) report(m manifest, opt execution) {
 	if opt.DirectoriesOnly && c.status != "missing" {
 		opt.emit(ResourceFinding{Path: c.path, Status: "deferred", Action: c.status})
 		return
@@ -94,7 +94,7 @@ func (c change) report(root string, m manifest, opt execution) {
 	opt.emit(ResourceFinding{Path: c.path, Status: c.status, Current: c.current, Proposed: m.Files[c.path]})
 }
 
-func synchronize(files Files, root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {
+func synchronize(files ResourceStore, root string, m manifest, s *state, changes []change, directoriesOnly bool) ([]change, error) {
 	for i, c := range changes {
 		if directoriesOnly && c.status != "missing" {
 			continue
