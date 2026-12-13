@@ -59,6 +59,10 @@ jq -e '.details.path=="repos/project" and .details.conflictPath=="cache"' failur
 [[ ! -e repos/alpha ]]
 "$bin" repo remove alpha
 mv repos/project/cache "$tmp/private"
+"$bin" plan --json | jq -e 'any(.items[]; .path=="repos/project" and .status=="fast-forward")'
+if "$bin" check --json > drift; then exit 1; else [[ $? == 1 ]]; fi
+jq -e '.outcome=="drift" and any(.items[]; .path=="repos/project" and .status=="behind")' drift
+[[ $(git -C repos/project rev-parse HEAD) == "$after" ]]
 "$bin" repo sync
 grep public repos/project/cache
 git -C repos/project switch -qc feature
