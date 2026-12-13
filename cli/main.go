@@ -427,8 +427,12 @@ func (opt options) execute(root string, item registration) (int, error) {
 		if opt.command == "repo add" || opt.command == "repo remove" {
 			return 0, opt.repoEdit(root, m)
 		}
-		if opt.command != "repo sync" {
-			_, err := opt.repositories(root, m.Config, false)
+		if opt.command == "repo list" {
+			opt.listRepositories(m.Config)
+			return 0, nil
+		}
+		if opt.command == "repo status" {
+			_, err := opt.previewRepositories(root, m.Config)
 			return 0, err
 		}
 	}
@@ -608,8 +612,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		return 0, errors.New("pending moves require explicit migration")
 	}
 	if opt.command == "repo sync" {
-		_, err := opt.repositories(root, m.Config, true)
-		return 0, err
+		return 0, opt.syncRepositories(root, m.Config)
 	}
 	repoDrift := false
 	includeRepos := m.Config != nil && !skillsOnly && opt.command != "migrate"
@@ -625,7 +628,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			}
 		}
 		if opt.preflight {
-			_, err := opt.repositories(root, m.Config, false)
+			_, err := opt.preflightRepositories(root, m.Config)
 			return 0, err
 		}
 		if opt.command == "migrate" {
@@ -641,7 +644,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			return 0, nil
 		}
 		if includeRepos {
-			if _, err := opt.repositories(root, m.Config, !opt.directoriesOnly); err != nil {
+			if err := opt.syncRepositories(root, m.Config); err != nil {
 				return 0, err
 			}
 		}
@@ -660,7 +663,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		change.report(root, m, opt)
 	}
 	if includeRepos && opt.command != "sync" && opt.command != "init" {
-		repoDrift, err = opt.repositories(root, m.Config, false)
+		repoDrift, err = opt.previewRepositories(root, m.Config)
 		if err != nil {
 			return 0, err
 		}

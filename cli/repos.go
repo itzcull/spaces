@@ -277,10 +277,9 @@ func (i checkoutInspector) Inspect(target app.Checkout) (repo.Observation, error
 
 func (o options) previewRepositories(root string, c *config) (bool, error) {
 	declared := make(map[string]app.Checkout, len(c.Repos))
-	for name, r := range c.Repos {
-		declared[name] = app.Checkout{
-			Path: filepath.Join(c.Layout["repos"], name), URL: r.URL, Branch: r.Branch,
-		}
+	for name := range c.Repos {
+		p := c.checkout(name)
+		declared[name] = app.Checkout{Path: p.Path, URL: p.URL, Branch: p.Branch}
 	}
 	findings, err := app.PlanRepositories(declared, checkoutInspector{root})
 	if err != nil {
@@ -304,37 +303,50 @@ func (o options) previewRepositories(root string, c *config) (bool, error) {
 	return drift, nil
 }
 
-func (o options) repositories(root string, c *config, apply bool) (bool, error) {
-	if c == nil {
-		return false, nil
-	}
-	if !apply && !o.preflight && !o.directoriesOnly && o.command != "repo list" {
-		return o.previewRepositories(root, c)
-	}
-	var plan []checkout
+func (c *config) checkout(name string) checkout {
+	return checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
+}
+
+func (o options) listRepositories(c *config) {
 	for _, name := range sortedKeys(c.Repos) {
-		p := checkout{repository: c.Repos[name], Name: name, Path: filepath.Join(c.Layout["repos"], name)}
+		p := c.checkout(name)
 		if o.directoriesOnly {
 			p.Status = "deferred"
 			o.emit(p, "deferred "+p.Path+" (repository not checked)")
 			continue
 		}
-		if o.command == "repo list" {
-			o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
-			continue
-		}
+		o.emit(p, strings.Join([]string{name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " "))
+	}
+}
+
+func (o options) preflightRepositories(root string, c *config) ([]checkout, error) {
+	if c == nil {
+		return nil, nil
+	}
+	var plan []checkout
+	for _, name := range sortedKeys(c.Repos) {
+		p := c.checkout(name)
 		if err := p.inspect(root); err != nil {
 			o.out.Phase = "preflight"
-			return true, err
+			return nil, err
 		}
 		switch p.Status {
 		case "occupied", "unsafe", "wrong-remote", "inaccessible":
-			return true, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
+			return nil, fmt.Errorf("refusing %s checkout: %s", p.Status, p.Path)
 		}
 		plan = append(plan, p)
 	}
-	if !apply {
-		return false, nil
+	return plan, nil
+}
+
+func (o options) syncRepositories(root string, c *config) error {
+	if o.directoriesOnly {
+		o.listRepositories(c)
+		return nil
+	}
+	plan, err := o.preflightRepositories(root, c)
+	if err != nil {
+		return err
 	}
 	for i, p := range plan {
 		result, err := p.sync(root)
@@ -351,40 +363,41 @@ func (o options) repositories(root string, c *config, apply bool) (bool, error) 
 				later.Status = "not_processed"
 				o.emit(later, "not processed "+later.Path)
 			}
-			return true, fmt.Errorf("%s: %w", p.Path, err)
+			return fmt.Errorf("%s: %w", p.Path, err)
 		}
 		p.Status = result
 		p.Skipped = result != "advanced" && result != "cloned" && result != "clean"
 		o.reportCheckout(p)
 	}
-	return false, nil
+	return nil
 }
 
 func (o options) reportCheckout(p checkout) {
-	if p.Status != "clean" || o.command == "repo status" || o.command == "repo sync" {
-		line := p.Status + " " + p.Path
-		switch {
-		case p.Status == "dirty":
-			if p.Tracked {
-				line += " (tracked)"
-			}
-			if p.Untracked {
-				line += " (untracked)"
-			}
-			if p.Skipped {
-				line += " (skipped)"
-			}
-		case strings.EqualFold(p.ConflictPath, "space.json"):
-			line += " (incoming space declaration; manage separately)"
-		case p.ConflictPath != "":
-			line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
-		case p.MayFastForward:
-			line += " (offline preview; sync may fast-forward)"
-		case p.Skipped:
-			line += " (skipped)"
-		case p.Status == "advanced":
-			line += " " + p.Before + " -> " + p.After
-		}
-		o.emit(p, line)
+	if p.Status == "clean" && o.command != "repo status" && o.command != "repo sync" {
+		return
 	}
+	line := p.Status + " " + p.Path
+	switch {
+	case p.Status == "dirty":
+		if p.Tracked {
+			line += " (tracked)"
+		}
+		if p.Untracked {
+			line += " (untracked)"
+		}
+		if p.Skipped {
+			line += " (skipped)"
+		}
+	case strings.EqualFold(p.ConflictPath, "space.json"):
+		line += " (incoming space declaration; manage separately)"
+	case p.ConflictPath != "":
+		line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
+	case p.MayFastForward:
+		line += " (offline preview; sync may fast-forward)"
+	case p.Skipped:
+		line += " (skipped)"
+	case p.Status == "advanced":
+		line += " " + p.Before + " -> " + p.After
+	}
+	o.emit(p, line)
 }
