@@ -1,8 +1,10 @@
 # Migrate Spaces to a hexagonal architecture in Go
 
-**Proposal.** Start with the repository part of `spaces plan`. Make it callable
-from Go without parsing flags, starting Git or creating a checkout. Measure that
-change before moving writes. Keep the CLI usable after every commit.
+**Progress:** The first two milestones are complete. Go callers can now
+[plan](../cli/internal/app/repositories.go) and [sync](../cli/internal/app/sync.go)
+repositories with either the [Git adapter](../cli/internal/git/checkouts.go)
+or an [in-memory implementation](../cli/internal/app/sync_test.go).
+The CLI still holds the root lock. Next, separate [declarations and targets](#remaining-work-in-order).
 
 The goals are faster feedback on rules and a reusable application interface.
 This plan does not add another user interface, publish a Go library or change
@@ -31,7 +33,7 @@ function or a general wrapper around `os` or `exec`.
 
 ## First milestone: offline repository planning
 
-Use [the current repository workflow](../cli/repos.go) and the
+Use [the CLI output](../cli/repos.go) and the
 [command contract](commands.md#automation) as the reference. Each step below
 can ship separately. Leave unrelated commands in `package main`.
 
@@ -71,7 +73,7 @@ If tests need Git command strings or CLI options, revise the boundary first.
 ## Second milestone: repository writes
 
 1. Extract the Git and local path operations behind the inspector. Keep
-   [Git process settings](../cli/git.go) and [path checks](../cli/resources.go)
+   [Git process settings](../cli/internal/git/run.go) and [path checks](../cli/internal/workspace/paths.go)
    in the real adapters. Test them with temporary local repositories. Share
    representative observations with the in-memory inspector to catch differences.
 2. Move the checks for **all** declared repositories into the application before
@@ -104,7 +106,7 @@ Move shared code when its first caller needs it. Do not move entire files at onc
 ## How to verify progress
 
 - **Fast feedback:** From `cli/`, run `go test -count=1 ./internal/repository ./internal/app`
-  once both packages exist. Keep real Git and filesystem tests in adapter packages.
+  for core tests. Keep real Git and filesystem tests in adapter packages.
   Use the same machine and a warm build cache. Record the median wall time of five
   runs and the package test times. Compare equivalent cases, not a pure function
   against the entire shell suite. Aim for under 100 ms of core test execution
@@ -115,7 +117,7 @@ Move shared code when its first caller needs it. Do not move entire files at onc
   test still covers its real adapter and CLI contract.
 - **Every change:** Run the affected Go and shell tests. Keep the existing
   [CI checks](../.github/workflows/verify.yml), including packaging and previous
-  version compatibility. Once the first packages exist, use `go list` to check
+  version compatibility. Use `go list` to check
   direct imports in CI. Reject CLI, adapter, `os`, `os/exec` and Unix dependencies
   in application and domain packages.
 - **If a check fails:** Stop and fix or revert the last change. Use one production
