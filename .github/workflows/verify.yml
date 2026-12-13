@@ -25,6 +25,21 @@ jobs:
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
+      - name: Check direct imports in the Go core
+        working-directory: cli
+        shell: bash
+        run: |
+          format='{{range .Imports}}{{$.ImportPath}} {{println .}}{{end}}'
+          imports=$(go list -f "$format" ./internal/app ./internal/repository)
+          while read -r package dependency; do
+            case "$dependency" in
+              github.com/itzcull/spaces/internal/repository) continue ;;
+              github.com/itzcull/spaces/*|github.com/spf13/pflag|\
+              os|os/exec|syscall|golang.org/x/sys/unix)
+                echo "$package must not import $dependency" >&2
+                exit 1 ;;
+            esac
+          done <<< "$imports"
       - name: Verify native CLI
         shell: bash
         run: |
