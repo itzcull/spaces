@@ -13,6 +13,7 @@ unset SPACES_REGISTRY
 cd "$dist"
 shasum -a 256 -c SHA256SUMS
 test "$(tar -tzf "$archive")" = spaces
+tar -tvzf "$archive" | grep -E ' root(/| +)root ' >/dev/null
 tar -xzf "$archive" -C "$tmp"
 test -x "$tmp/spaces"
 if [[ $target == darwin-arm64 ]]; then

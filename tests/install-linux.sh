@@ -26,6 +26,7 @@ for format in deb rpm; do
         test "$(dpkg-deb -f spaces.deb Version)" = "$3"
         apt-get -qq install ./spaces.deb ;;
       rpm)
+        test "$(rpm -qp --qf "%{BUILDHOST}" spaces.rpm)" = localhost
         test "$(rpm -qp --qf "%{ARCH}" spaces.rpm)" = "$4"
         test "$(rpm -qp --qf "%{VERSION}" spaces.rpm)" = "$3"
         dnf -y --disablerepo="*" install ./spaces.rpm ;;

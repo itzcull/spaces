@@ -5,6 +5,8 @@ version: ${SPACES_VERSION}
 maintainer: Spaces maintainers
 description: Manage declarative agent workspaces
 homepage: https://github.com/itzcull/spaces
+rpm:
+  buildhost: localhost
 contents:
   - src: ./spaces
     dst: /usr/bin/spaces
