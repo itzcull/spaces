@@ -147,7 +147,7 @@ func (o options) data(v any) {
 }
 
 func main() {
-	o := options{Service: Service{Now: time.Now, Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
+	o := options{Service: Service{Layouts: workspace.Local{}, Now: time.Now, Sources: git.Sources{}, Locks: workspace.Local{}, Journals: journal.Store{}, Locations: workspace.Local{}, Files: workspace.Local{}, Templates: Templates{Maintenance: maintenance, Policy: spacePolicy, Decision: defaultDecision}, Bundles: bundles}, out: &result{Items: []any{}}}
 	code, err := o.run(os.Args[1:])
 	o.out.finish(code, err)
 	if err != nil && !o.json {
@@ -550,7 +550,7 @@ func (opt options) execute(root string, item registration) (code int, resultErr 
 				return 0, s.PendingLink.interrupted()
 			}
 			journal = s
-			pending, e := s.pendingVersions(root, m)
+			pending, e := s.pendingVersions(opt.Layouts, root, m)
 			if e != nil {
 				return 0, e
 			}
@@ -582,7 +582,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		}
 	}
 	if opt.command == "rollback" {
-		outcome, err := state.rollback(root, m)
+		outcome, err := state.rollback(opt.Layouts, root, m)
 		if outcome.Version != 0 {
 			opt.out.Data = outcome
 			opt.out.changed = len(outcome.Restored) > 0
@@ -597,14 +597,14 @@ func (opt options) apply(root string, m manifest) (int, error) {
 		}
 		return 0, err
 	}
-	pending, err := state.pendingVersions(root, m)
+	pending, err := state.pendingVersions(opt.Layouts, root, m)
 	if err != nil {
 		return 0, err
 	}
 	if opt.command == "doctor" && len(state.History) > 0 {
 		last := state.History[len(state.History)-1]
 		if len(last.Before) > 0 {
-			if _, err := last.reverseMoves(root); err != nil {
+			if _, err := last.reverseMoves(opt.Layouts, root); err != nil {
 				opt.emit(map[string]string{"path": root, "status": "rollback blocked: " + err.Error(), "action": "preserve later edits and review migration list"}, "rollback blocked: "+err.Error())
 			}
 		}
@@ -650,7 +650,7 @@ func (opt options) apply(root string, m manifest) (int, error) {
 			return 0, opt.preflightRepositories(root, m.Config)
 		}
 		if opt.command == "migrate" {
-			completed, err := state.migrate(root, pending)
+			completed, err := state.migrate(opt.Layouts, root, pending)
 			if err != nil {
 				opt.out.changed = len(completed) > 0
 				opt.out.Data = map[string][]string{"completed": completed}

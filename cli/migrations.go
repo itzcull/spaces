@@ -1,65 +1,18 @@
 package main
 
 import (
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"github.com/itzcull/spaces/internal/resource"
-	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
-
-	"github.com/itzcull/spaces/internal/workspace"
 )
 
 type entry struct {
 	Moves      []move   `json:"moves"`
 	Before     []string `json:"before,omitempty"`
 	Incomplete bool     `json:"incomplete"`
-}
-
-func fingerprint(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if strings.EqualFold(filepath.Base(path), "space.json") {
-		return "", fmt.Errorf("refusing to move child space: %s", filepath.Dir(path))
-	}
-	if strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
-		return "", fmt.Errorf("refusing Git content or invalid name: %q", path)
-	}
-	if info.Mode().IsRegular() {
-		file, err := os.Open(path)
-		if err != nil {
-			return "", err
-		}
-		hash := sha256.New()
-		_, err = io.Copy(hash, file)
-		if err := errors.Join(err, file.Close()); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("v2:file:%x", hash.Sum(nil)), nil
-	}
-	if !info.IsDir() {
-		return "", fmt.Errorf("not a regular file or directory: %s", path)
-	}
-	children, err := os.ReadDir(path)
-	if err != nil {
-		return "", err
-	}
-	parts := make([]string, 0, len(children))
-	for _, child := range children {
-		hash, err := fingerprint(filepath.Join(path, child.Name()))
-		if err != nil {
-			return "", err
-		}
-		parts = append(parts, "["+resource.Quoted(child.Name())+", "+resource.Quoted(hash)+"]")
-	}
-	return "v2:directory:" + resource.Digest([]byte("["+strings.Join(parts, ", ")+"]")), nil
 }
 
 func containsPath(parent, child string) bool {
@@ -106,12 +59,12 @@ func moveDestination(pending [][]move, path string) bool {
 	return false
 }
 
-func (m move) applied(root string) (bool, error) {
-	source, err := checked(root, m.From)
+func (m move) applied(store LayoutStore, root string) (bool, error) {
+	source, err := store.Checked(root, m.From)
 	if err != nil {
 		return false, err
 	}
-	target, err := checked(root, m.To)
+	target, err := store.Checked(root, m.To)
 	if err != nil {
 		return false, err
 	}
@@ -119,23 +72,6 @@ func (m move) applied(root string) (bool, error) {
 		return false, fmt.Errorf("expected exactly one of %s and %s", m.From, m.To)
 	}
 	return target != nil, nil
-}
-
-func (m move) apply(root string) error {
-	if _, err := checked(root, m.From); err != nil {
-		return err
-	}
-	if _, err := checked(root, m.To); err != nil {
-		return err
-	}
-	target := filepath.Join(root, m.To)
-	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
-		return err
-	}
-	if err := workspace.MoveExclusive(filepath.Join(root, m.From), target); err != nil {
-		return fmt.Errorf("move %s to %s: %w", m.From, m.To, err)
-	}
-	return nil
 }
 
 func (s *state) verifyHistory(m manifest) error {
@@ -147,7 +83,7 @@ func (s *state) verifyHistory(m manifest) error {
 	return nil
 }
 
-func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
+func (s *state) pendingVersions(store LayoutStore, root string, m manifest) ([][]move, error) {
 	if err := s.verifyHistory(m); err != nil {
 		return nil, err
 	}
@@ -155,13 +91,13 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 		return nil, fail(migrationHistory, "interrupted migration; run rollback")
 	}
 	if len(m.Versions) > 0 {
-		return s.pendingTransitions(root, m, m.Fresh)
+		return s.pendingTransitions(store, root, m, m.Fresh)
 	}
 	pending := false
 	for i, moves := range m.Migrations {
 		completed := 0
 		for _, move := range moves {
-			moved, err := move.applied(root)
+			moved, err := move.applied(store, root)
 			if err != nil {
 				return nil, err
 			}
@@ -172,7 +108,7 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 			if i < len(s.History) {
 				return nil, fmt.Errorf("layout differs from applied v%d; review the restored paths", i+1)
 			}
-			if _, err := fingerprint(filepath.Join(root, move.From)); err != nil {
+			if _, err := store.Fingerprint(filepath.Join(root, move.From)); err != nil {
 				return nil, err
 			}
 		}
@@ -190,7 +126,7 @@ func (s *state) pendingVersions(root string, m manifest) ([][]move, error) {
 	return m.Migrations[len(s.History):], nil
 }
 
-func (s *state) migrate(root string, pending [][]move) ([]string, error) {
+func (s *state) migrate(store LayoutStore, root string, pending [][]move) ([]string, error) {
 	var completed []string
 	if len(pending) == 0 {
 		return completed, s.save()
@@ -198,10 +134,10 @@ func (s *state) migrate(root string, pending [][]move) ([]string, error) {
 	for _, moves := range pending {
 		record := entry{Moves: moves, Incomplete: true}
 		for _, move := range moves {
-			if _, err := checked(root, move.From); err != nil {
+			if _, err := store.Checked(root, move.From); err != nil {
 				return completed, err
 			}
-			hash, err := fingerprint(filepath.Join(root, move.From))
+			hash, err := store.Fingerprint(filepath.Join(root, move.From))
 			if err != nil {
 				return completed, err
 			}
@@ -212,7 +148,7 @@ func (s *state) migrate(root string, pending [][]move) ([]string, error) {
 			return completed, err
 		}
 		for _, move := range moves {
-			if err := move.apply(root); err != nil {
+			if err := store.Move(root, move.From, move.To); err != nil {
 				return completed, err
 			}
 			completed = append(completed, move.To)
@@ -225,13 +161,13 @@ func (s *state) migrate(root string, pending [][]move) ([]string, error) {
 	return completed, nil
 }
 
-func (h entry) reverseMoves(root string) ([]move, error) {
+func (h entry) reverseMoves(store LayoutStore, root string) ([]move, error) {
 	if len(h.Before) != len(h.Moves) {
 		return nil, errors.New("invalid migration record")
 	}
 	var reverse []move
 	for i, step := range h.Moves {
-		moved, err := step.applied(root)
+		moved, err := step.applied(store, root)
 		if err != nil {
 			return nil, err
 		}
@@ -239,7 +175,7 @@ func (h entry) reverseMoves(root string) ([]move, error) {
 		if !moved && h.Incomplete {
 			path = step.From
 		}
-		hash, err := fingerprint(filepath.Join(root, path))
+		hash, err := store.Fingerprint(filepath.Join(root, path))
 		if err != nil {
 			return nil, err
 		}
@@ -260,11 +196,11 @@ type rollbackResult struct {
 	Restored []string `json:"restored"`
 }
 
-func (s *state) rollback(root string, m manifest) (rollbackResult, error) {
+func (s *state) rollback(store LayoutStore, root string, m manifest) (rollbackResult, error) {
 	var result rollbackResult
 	if len(s.History) > 0 && !s.History[len(s.History)-1].Incomplete {
 		// A newer version may have arrived through Git.
-		if _, err := s.pendingVersions(root, m); err != nil {
+		if _, err := s.pendingVersions(store, root, m); err != nil {
 			return result, err
 		}
 	} else if err := s.verifyHistory(m); err != nil {
@@ -277,7 +213,7 @@ func (s *state) rollback(root string, m manifest) (rollbackResult, error) {
 	if last < 0 || len(s.History[last].Before) == 0 {
 		return result, fail(rollbackBlocked, "no local migration to undo")
 	}
-	reverse, err := s.History[last].reverseMoves(root)
+	reverse, err := s.History[last].reverseMoves(store, root)
 	if err != nil {
 		return result, fail(rollbackBlocked, "%w", err)
 	}
@@ -288,7 +224,7 @@ func (s *state) rollback(root string, m manifest) (rollbackResult, error) {
 	result.Version = last + 1
 	result.Restored = []string{}
 	for _, move := range reverse {
-		if err := move.apply(root); err != nil {
+		if err := store.Move(root, move.From, move.To); err != nil {
 			return result, err
 		}
 		result.Restored = append(result.Restored, move.To)

@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"maps"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -197,7 +196,7 @@ func (o options) generate(root string, m manifest, s *state) error {
 		if err := o.protectChildren(root, m); err != nil {
 			return err
 		}
-		pending, err := s.pendingVersions(root, m)
+		pending, err := s.pendingVersions(o.Layouts, root, m)
 		if err != nil {
 			return fmt.Errorf("cannot generate migration: %w", err)
 		}
@@ -224,7 +223,40 @@ func (o options) generate(root string, m manifest, s *state) error {
 }
 
 // Match the entire layout at one version boundary. A later move can consume an earlier destination.
-func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]move, error) {
+func matchingVersion(versions []transition, current, observed map[string]string, applied int, fresh bool) (int, error) {
+	match := -1
+	for i := 0; i <= len(versions); i++ {
+		if i >= applied && maps.Equal(current, observed) {
+			if match != -1 {
+				return 0, fmt.Errorf("ambiguous migration state; inspect history")
+			}
+			match = i
+		}
+		if i == len(versions) {
+			break
+		}
+		for _, op := range versions[i].Operations {
+			if current[op.Resource] != op.From {
+				return 0, fmt.Errorf("discontinuous history for %s", op.Resource)
+			}
+			current[op.Resource] = op.To
+		}
+	}
+	if fresh {
+		for key, p := range observed {
+			if current[key] != p {
+				return 0, fail(migrationEndpoint, "fresh checkout contains a historical source: %s", p)
+			}
+		}
+		match = len(versions)
+	}
+	if match < 0 {
+		return 0, fail(migrationEndpoint, "incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
+	}
+	return match, nil
+}
+
+func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, fresh bool) ([][]move, error) {
 	current := map[string]string{}
 	type endpoint struct {
 		op   operation
@@ -258,7 +290,7 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 	observed := map[string]string{}
 	for _, e := range endpoints {
 		path, key := e.path, e.op.Resource
-		info, err := checked(root, path)
+		info, err := store.Checked(root, path)
 		if err != nil {
 			return nil, &endpointConflict{e.op, err}
 		}
@@ -273,41 +305,16 @@ func (s *state) pendingTransitions(root string, m manifest, fresh bool) ([][]mov
 		}
 		observed[key] = path
 	}
-	match := -1
-	for i := 0; i <= len(m.Versions); i++ {
-		if i >= len(s.History) && maps.Equal(current, observed) {
-			if match != -1 {
-				return nil, fmt.Errorf("ambiguous migration state; inspect history")
-			}
-			match = i
-		}
-		if i == len(m.Versions) {
-			break
-		}
-		for _, op := range m.Versions[i].Operations {
-			if current[op.Resource] != op.From {
-				return nil, fmt.Errorf("discontinuous history for %s", op.Resource)
-			}
-			current[op.Resource] = op.To
-		}
-	}
-	if fresh && len(s.History) == 0 && s.Files == nil {
-		for key, p := range observed {
-			if current[key] != p {
-				return nil, fail(migrationEndpoint, "fresh checkout contains a historical source: %s", p)
-			}
-		}
-		match = len(m.Versions)
-	}
-	if match < 0 {
-		return nil, fail(migrationEndpoint, "incomplete or ambiguous layout; restore missing paths or use sync --fresh only for a new checkout")
+	match, err := matchingVersion(m.Versions, current, observed, len(s.History), fresh && len(s.History) == 0 && s.Files == nil)
+	if err != nil {
+		return nil, err
 	}
 	for i := len(s.History); i < match; i++ {
 		s.History = append(s.History, entry{Moves: m.Migrations[i]})
 	}
 	for _, t := range m.Versions[match:] {
 		for _, op := range t.Operations {
-			if _, err := fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
+			if _, err := store.Fingerprint(filepath.Join(root, observed[op.Resource])); err != nil {
 				return nil, &endpointConflict{op, err}
 			}
 		}
@@ -333,7 +340,7 @@ func (o options) history(root string, m manifest, s *state) error {
 			prefix.Migrations = m.Migrations[:len(m.Migrations)-1]
 			prefix.Versions = m.Versions[:len(m.Versions)-1]
 		}
-		if _, err := s.pendingVersions(root, prefix); err != nil {
+		if _, err := s.pendingVersions(o.Layouts, root, prefix); err != nil {
 			return err
 		}
 	}
@@ -354,7 +361,7 @@ func (o options) history(root string, m manifest, s *state) error {
 						reason = "unfinished migration draft"
 					} else if h.Incomplete && len(m.Migrations) > len(s.History) {
 						reason = "interrupted version has newer declarations"
-					} else if _, err := h.reverseMoves(root); err != nil {
+					} else if _, err := h.reverseMoves(o.Layouts, root); err != nil {
 						reason = err.Error()
 					} else {
 						undo = true
@@ -453,7 +460,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 		}
 		return path
 	}
-	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	return o.Layouts.Walk(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -468,7 +475,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 			if !resource.SafePath(rel) || rel == c.Layout["repos"] || rel == c.Layout["spaces"] || rel == ".agents" {
 				return filepath.SkipDir
 			}
-			if _, err := checked(root, rel); err != nil {
+			if _, err := o.Layouts.Checked(root, rel); err != nil {
 				return filepath.SkipDir
 			}
 			return nil
@@ -476,7 +483,7 @@ func (o options) references(root string, c *config, pending [][]move) error {
 		if !d.Type().IsRegular() || filepath.Ext(path) != ".md" {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := o.Files.ReadFile(path)
 		if err != nil {
 			return err
 		}

@@ -13,7 +13,15 @@ type Sources interface {
 	FetchSkill(url, ref, path string) (pin string, files map[string]string, err error)
 }
 
+type LayoutStore interface {
+	Checked(root, relative string) (fs.FileInfo, error)
+	Fingerprint(path string) (string, error)
+	Move(root, from, to string) error
+	Walk(root string, visit fs.WalkDirFunc) error
+}
+
 type Service struct {
+	Layouts   LayoutStore
 	Now       func() time.Time
 	Sources   Sources
 	Locks     app.RootLocker

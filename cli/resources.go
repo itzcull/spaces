@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
-	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/rogpeppe/go-internal/diff"
 )
 
@@ -37,10 +36,6 @@ func (m manifest) validate() error {
 		return nil
 	}
 	return m.validateMoves(paths)
-}
-
-func checked(root, relative string) (os.FileInfo, error) {
-	return workspace.Checked(root, relative)
 }
 
 type change struct {
