@@ -34,3 +34,7 @@ See the [declaration tests](../tests/declarations.sh) and
 The [snapshot](../cli/internal/app/snapshot.go) records portable intent. A machine-local
 journal records execution. Combining them would give another checkout
 permission to undo work it did not perform. Keep the journal private.
+
+## Decision: let each space define its own structure
+
+**Accepted. Not implemented.** See [ADR-0001](decisions/ADR-0001-user-defined-structure.md).
