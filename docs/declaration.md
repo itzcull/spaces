@@ -6,6 +6,17 @@ Use one space.json per root. For a new space, use version 1:
 {"version":1,"name":"study"}
 ```
 
+## JSON Schema
+
+The [declaration schema](../cli/schema/space.schema.json) describes both
+formats for editors. In VS Code, map `space.json` to the schema file with the
+[`json.schemas` setting](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings).
+Do not add `$schema` to space.json. The CLI rejects it as an unknown field.
+
+The schema checks one field at a time. `spaces config validate` is the
+authority. It also finds duplicate keys, overlapping paths, conflicting file
+owners and missing sources.
+
 ## Version 1
 
 The version and name are required. Optional fields:
