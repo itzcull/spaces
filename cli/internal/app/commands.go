@@ -173,7 +173,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return false, err
 		}
 		for _, dir := range m.Directories {
-			if _, err := opt.Files.Checked(root, dir); err != nil {
+			if _, err := m.checkedFolder(opt.Files, root, dir); err != nil {
 				return false, err
 			}
 		}
@@ -298,7 +298,7 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 	if len(pending) > 0 && (opt.preflight || opt.Command == "sync") {
 		return false, errors.New("pending moves require explicit migration")
 	}
-	changes := inspectTree(opt.Files, root, m.Directories)
+	changes := m.inspectTree(opt.Files, root)
 	if opt.preflight || opt.Command == "migrate" || opt.Command == "sync" || opt.Command == "init" {
 		for _, change := range changes {
 			if change.Status == "conflict" {
@@ -320,7 +320,7 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 			}
 			return false, nil
 		}
-		if err := opt.synchronize(root, changes); err != nil {
+		if err := opt.synchronize(root, m, changes); err != nil {
 			return false, err
 		}
 		if opt.Command == "sync" && !opt.DirectoriesOnly {

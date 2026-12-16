@@ -35,6 +35,19 @@ expect 0 sync "$root" --recursive
 expect 0 check "$root" --recursive
 expect 0 doctor "$root"
 
+# A required unmanaged folder can contain a separate, unreadable declaration.
+opaque="$tmp/library"
+mkdir -p "$opaque/repos/sample"
+echo invalid > "$opaque/repos/sample/spaces.json"
+echo '{"version":1,"name":"library","root":"library","types":{"library":{"kind":"folder","requires":{"repos":"collection"}},"collection":{"kind":"folder","requires":{"sample":"repository"}},"repository":{"kind":"folder"}}}' > "$opaque/spaces.json"
+expect 0 config validate "$opaque"
+expect 0 sync "$opaque" --recursive
+expect 0 check "$opaque" --recursive
+mv "$opaque/repos/sample" "$tmp/repository"
+ln -s "$tmp/repository" "$opaque/repos/sample"
+expect 2 sync "$opaque"
+[[ $(<"$tmp/repository/spaces.json") == invalid ]]
+
 # A declared path does not grant access to another space.
 echo '{"version":1,"name":"lab","root":"root","types":{"root":{"kind":"folder","requires":{"first":"empty","projects":"projects"}},"empty":{"kind":"folder","accepts":[]},"projects":{"kind":"folder","requires":{"apollo":"child"}},"child":{"kind":"folder","requires":{"private":"empty"}}},"exclude":["cache","ignored"]}' > "$root/spaces.json"
 expect 2 config validate "$root"

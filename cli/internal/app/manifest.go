@@ -168,7 +168,7 @@ func (opt execution) createDeclaration(root, local string) (manifest, error) {
 			return m, fmt.Errorf("adopt requires an existing directory: %w", err)
 		}
 		for _, dir := range m.Directories {
-			info, err := opt.Files.Checked(root, dir)
+			info, err := m.checkedFolder(opt.Files, root, dir)
 			if err != nil || info != nil && !info.IsDir() {
 				return m, &PathConflict{dir}
 			}
