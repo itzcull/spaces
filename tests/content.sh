@@ -47,3 +47,56 @@ if grep -q secret "$tmp/out" "$tmp/err"; then exit 1; fi
 expect 1 check "$root"
 grep 'README.md: missing_section: Status' "$tmp/out"
 if grep -q secret "$tmp/out" "$tmp/err"; then exit 1; fi
+
+root="$tmp/writing"
+mkdir -p "$root"/{templates,Notes,Archive}
+cat > "$root/spaces.json" <<'JSON'
+{
+  "version":1, "name":"writing",
+  "folders":{
+    "notes":{"path":"Notes","accepts":["note","import"]},
+    "archive":{"path":"Archive","accepts":["note"]}
+  },
+  "contentTypes":{
+    "note":{"extensions":["md"],"name":"([0-9]+-)?[a-z-]+","requires":{"sections":["Findings"]},
+      "templates":{
+        "plain":{"source":"templates/start.md","filename":"{slug}"},
+        "series":{"source":"templates/start.md","filename":"{number}-{slug}"}
+      }},
+    "import":{"extensions":["pdf"],"name":".+"}
+  },
+  "exclude":["templates"]
+}
+JSON
+printf '## Findings\n' > "$root/templates/start.md"
+cp "$root/templates/start.md" "$root/Notes/10-old.md"
+cp "$root/templates/start.md" "$root/Notes/2-other.md"
+cp "$root/templates/start.md" "$root/Archive/21-other.md"
+create=(content create note 'New note' --config "$root/spaces.json")
+expect 2 content create import Report --config "$root/spaces.json"
+grep -q 'no templates' "$tmp/err"
+expect 2 "${create[@]}"
+grep -q -- '--template.*plain.*series' "$tmp/err"
+expect 2 "${create[@]}" --template series
+grep -q -- '--folder.*archive.*notes' "$tmp/err"
+expect 0 "${create[@]}" --template series --folder notes --json
+jq -e '.data=="Notes/11-new-note.md"' "$tmp/out"
+cmp "$root/templates/start.md" "$root/Notes/11-new-note.md"
+expect 0 "${create[@]}" --template plain --folder notes
+echo extra >> "$root/Notes/new-note.md"
+expect 2 "${create[@]}" --template plain --folder notes
+grep -q extra "$root/Notes/new-note.md"
+expect 0 check "$root"
+expect 2 content create note "Invalid 4" --config "$root/spaces.json" --template plain --folder notes
+[[ ! -e $root/Notes/invalid-4.md ]]
+echo '{"version":1,"name":"child","folders":{}}' > "$root/Archive/spaces.json"
+expect 2 "${create[@]}" --template plain --folder archive
+[[ ! -e $root/Archive/new-note.md ]]
+jq '.contentTypes.other={"extensions":["md"],"name":"12-new-note"} | .folders.notes.accepts+=["other"]' "$root/spaces.json" > "$tmp/config"
+mv "$tmp/config" "$root/spaces.json"
+expect 2 "${create[@]}" --template series --folder notes
+grep -q ambiguous_type "$tmp/err"
+[[ ! -e $root/Notes/12-new-note.md ]]
+printf 'modified\n' > "$root/templates/start.md"
+expect 2 "${create[@]}" --template series --folder notes
+[[ ! -e $root/Notes/12-new-note.md ]]

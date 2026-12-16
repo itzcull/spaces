@@ -37,6 +37,7 @@ Run `spaces GROUP --help` for command syntax. Edit host declarations at their so
 
 | Group | Operations |
 | --- | --- |
+| content | `create TYPE "Title" [--template NAME] [--folder NAME]` creates a file and returns its relative path. See [templates](declaration.md#creating-files). |
 | config | `show` prints effective settings. `validate` checks local inputs. `diff` compares intent with the [snapshot](lifecycle.md). |
 | migration | `create "Name"`, `generate "Name"`, `list`, `show VERSION`, `plan`, `apply` and `rollback`. See [recovery](lifecycle.md). Top-level migrate and rollback remain aliases. |
 

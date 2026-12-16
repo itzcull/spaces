@@ -28,6 +28,7 @@ func Run(service app.Service, args []string, version string) int {
 }
 
 var commands = map[string]string{
+	"content create":     "TYPE \"Title\" Create a file from a template",
 	"doctor":             "Diagnose this root only; use check --recursive for descendants",
 	"migration create":   "NAME Scaffold a manual transition",
 	"migration generate": "NAME Write a reviewable layout transition",
@@ -51,6 +52,8 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
+	"template":         {"content create"},
+	"folder":           {"content create"},
 	"dry-run":          {"adopt"},
 	"recursive":        {"list", "check", "plan", "sync"},
 	"fresh":            {"sync"},
@@ -102,6 +105,8 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
 	var space string
+	flags.StringVar(&o.Template, "template", "", "Template name for content create")
+	flags.StringVar(&o.Folder, "folder", "", "Folder name for content create")
 	flags.Func("config", "Select spaces.json or supply input for init or adopt", selector(&o.ConfigPath))
 	flags.Func("space", "Registered `name`", selector(&space))
 	flags.BoolVar(&o.DirectoriesOnly, "directories-only", false, "Create missing directories only")
@@ -178,6 +183,12 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		return nil, errors.New("use --recursive, --fresh or --directories-only separately")
 	}
 	switch o.Command {
+	case "content create":
+		if len(rest) != 2 {
+			return nil, errors.New("expected content create TYPE \"Title\"")
+		}
+		o.Argument, o.Title = rest[0], rest[1]
+		rest = nil
 	case "migration apply":
 		o.Command = "migrate"
 	case "migration rollback":

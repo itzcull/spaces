@@ -89,6 +89,22 @@ source:
 ## Findings
 ```
 
+## Creating files
+
+With the example above, run `spaces sync` and then
+`spaces content create note "Project costs"`. The command copies the template
+without changing its contents. It uses the first listed extension. If there
+is more than one choice, specify `--template NAME` or `--folder NAME`.
+Use the folder key, not its path.
+
+- `{date}` is today's local date in YYYY-MM-DD format.
+- `{slug}` is the lowercase title with punctuation and spaces replaced by hyphens.
+- `{number}` starts at 1. It uses the highest number in filenames that match
+  this template in this folder, plus one.
+
+The command checks the actual name and template before writing. It never
+overwrites a file. Use `--json` to read the path from `data`.
+
 ## Checking files
 
 Run `spaces check --json` to see each path and its reason for drift.

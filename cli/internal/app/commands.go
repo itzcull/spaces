@@ -19,6 +19,7 @@ type Request struct {
 	Command                        string
 	DryRun, Fresh, DirectoriesOnly bool
 	Argument                       string
+	Title, Template, Folder        string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -55,7 +56,7 @@ func (o execution) run() (bool, error) {
 	switch o.Command {
 	case "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
-		"config show", "config validate", "config diff":
+		"config show", "config validate", "config diff", "content create":
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
 	}
@@ -179,7 +180,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		return false, nil
 	}
 	switch opt.Command {
-	case "migration create", "migration generate", "init", "sync", "migrate", "rollback":
+	case "content create", "migration create", "migration generate", "init", "sync", "migrate", "rollback":
 		unlock, err := opt.Locks.Lock(root)
 		if unlock != nil {
 			defer func() {
@@ -227,7 +228,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return false, errors.New("unreviewed relocation")
 		}
 		switch opt.Command {
-		case "sync", "migrate":
+		case "sync", "migrate", "content create":
 			return false, errors.New("layout changed; generate and review a migration first")
 		case "check", "doctor":
 			return true, nil
@@ -251,6 +252,12 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 	pending, err := state.pendingVersions(opt.Layouts, root, m)
 	if err != nil {
 		return false, err
+	}
+	if opt.Command == "content create" {
+		if len(pending) > 0 {
+			return false, errors.New("pending moves require explicit migration")
+		}
+		return false, opt.createContent(root, m.Config)
 	}
 	if opt.Command == "doctor" && len(state.History) > 0 {
 		last := state.History[len(state.History)-1]
