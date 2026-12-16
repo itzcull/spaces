@@ -1,8 +1,20 @@
 # Spaces
 
-Define folder and file types in [`spaces.json`](docs/declaration.md).
-Spaces validates the declaration and creates missing required folders. Use `spaces check`
-to find missing files and unexpected files or folders.
+Spaces is a command-line tool for keeping a workspace organized as it grows.
+You define where files belong, how to name them, and what each Markdown
+file must contain. Spaces checks those rules against the files on disk.
+
+A **space** is a folder tree with a [`spaces.json`](docs/declaration.md) file
+at its root. You choose the layout. For example, you can require a `Research`
+folder and a date in each note's filename. You can also require a `source`
+field and a `Findings` heading in every note.
+
+- `spaces check` reports missing folders, unexpected files, and notes that
+  break your rules. It leaves your files unchanged.
+- `spaces plan` previews missing folders and conflicts. `spaces sync` creates
+  required folders. It never moves, rewrites, or deletes your files.
+- With a [template](docs/declaration.md#creating-files), `spaces content create`
+  can start a new note with the required headings and a matching filename.
 
 ## Start a space
 
