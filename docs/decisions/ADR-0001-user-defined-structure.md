@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted. Partially implemented. See the [declaration reference](../declaration.md)
+Accepted. [ADR-0002](ADR-0002-recursive-folder-types.md) supersedes the folder and
+content type model only. See the [declaration reference](../declaration.md)
 for current support.
 
 - Date: 2026-12-16
