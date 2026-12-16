@@ -11,7 +11,7 @@ The current CLI does not support the examples below.
 [ADR-0001](ADR-0001-user-defined-structure.md#consequences) identifies the
 cost of copying types between spaces. [ADR-0002](ADR-0002-recursive-folder-types.md#decision)
 makes a folder type a reusable layout, but only within one declaration.
-[ADR-0005](ADR-0005-naming-rules.md) defines how types in that declaration
+[ADR-0007](ADR-0007-explicit-naming-rule-references.md) defines how types in that declaration
 share a naming rule. Neither decision covers reuse across spaces.
 
 The [former host registry](https://github.com/itzcull/spaces/commit/e766245d95543899367ecedc7e6659ea66c8aac8)
@@ -40,7 +40,7 @@ Birch hosts this bundle at `https://birch.example/notes/1.0.0/types.json`.
   "namingRules": {"slug": "[a-z]+(-[a-z]+)*"},
   "types": {
     "notebook": {"kind": "folder", "accepts": ["note"]},
-    "note": {"kind": "file", "extensions": ["md"], "namingRule": "slug"}
+    "note": {"kind": "file", "extensions": ["md"], "namingRule": {"$ref": "#/namingRules/slug"}}
   }
 }
 ```
@@ -56,13 +56,13 @@ The digest includes the final newline. Its proposed `spaces.json` is:
     "birch": {
       "url": "https://birch.example/notes/1.0.0/types.json",
       "release": "1.0.0",
-      "sha256": "332a55aefb155f0f9d39ebe41fb6016d447f5b9c5e0b24d4e57deadf599d9a5f"
+      "sha256": "8ab6eb2fadac26ba89c26da6abed8455049546e265c5986f221e7b3f6670b561"
     }
   },
   "root": "home",
   "types": {
     "home": {"kind": "folder", "requires": {"Notes": "birch-notebook"}, "accepts": ["project"]},
-    "project": {"kind": "folder", "namingRule": "birch-slug", "accepts": ["birch-note"]}
+    "project": {"kind": "folder", "namingRule": {"$ref": "#/namingRules/birch-slug"}, "accepts": ["birch-note"]}
   }
 }
 ```
@@ -72,7 +72,7 @@ The digest includes the final newline. Its proposed `spaces.json` is:
 
 ### Resolution and trust
 
-- Add optional `imports` to version 1. Use the same [naming rule references](ADR-0005-naming-rules.md#decision)
+- Add optional `imports` to version 1. Use the same [naming rule references](ADR-0007-explicit-naming-rule-references.md#decision)
   as local types.
 - Use the [type key rules](../docs/declaration.md#fields) for aliases and
   export keys. Prefix each export with its alias and a hyphen. Resolve
@@ -113,7 +113,7 @@ The digest includes the final newline. Its proposed `spaces.json` is:
 ## Confirmation if accepted
 
 - Check [schema and CLI agreement](../schema/schema_test.go) for both
-  formats. Keep [literal names and naming rules](ADR-0006-literal-type-names.md) valid.
+  formats. Keep [literal names and naming rules](ADR-0007-explicit-naming-rule-references.md) valid.
 - Test the example offline through validation, plan, sync and check.
   Only sync creates `Notes`. A nested space inherits no imports.
 - Test missing, altered, linked and oversized bundles, invalid naming rules,

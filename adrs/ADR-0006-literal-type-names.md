@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted. Breaking change to version 1.
+Accepted. [ADR-0007](ADR-0007-explicit-naming-rule-references.md)
+supersedes the bare key syntax in this decision and example. The literal
+meaning of `name` still applies.
 
 - Date: 2026-12-17
 - Decider: Will Cullen
