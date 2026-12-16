@@ -70,7 +70,7 @@ sudo dnf install ./spaces-*.rpm
 
 Repeat the appropriate command with a verified newer version to upgrade.
 To uninstall, use `sudo apt remove spaces` or `sudo dnf remove spaces`.
-Linux package versions use `~dev` for the CLI's `-dev` suffix.
+Linux package versions use `~` before a prerelease suffix instead of `-`.
 
 ## Portable executable
 
@@ -94,9 +94,24 @@ See [upgrade and recovery](lifecycle.md).
 
 ## Build packages
 
-From the repository root, use Bash, Go 1.26 or later, tar, gzip and
+From the repository root, use Bash, Git, Go 1.26 or later, tar, gzip and
 shasum. Linux packaging downloads a pinned [nFPM](https://nfpm.goreleaser.com/)
-build tool into a temporary directory. The build reads [the CLI version](../cli/version.txt).
+build tool into a temporary directory.
+
+[Package builds](../packaging/build.sh) use the [Git version](../packaging/version.sh).
+Use a clean checkout with full history and tags. Run `bash packaging/version.sh`
+to preview the version. A clean tag such as `v1.0.0` produces `1.0.0`.
+Later commits produce development builds with a commit count and hash.
+Without a matching tag, the version starts with `0.0.0-dev`.
+
+Plain `go build` and the default Nix package report `dev`.
+To build a single executable with the package version, run:
+
+```sh
+version=$(bash packaging/version.sh) &&
+  (cd cli && go build -ldflags="-X main.cliVersion=$version" -o ../spaces .)
+```
+
 Use a new output directory for each target. The build refuses to replace one.
 
 ```sh

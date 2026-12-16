@@ -1,8 +1,9 @@
-{ pkgs, registry ? {} }:
+{ pkgs, registry ? {}, version ? "dev" }:
 let
   cli = pkgs.buildGoModule {
     pname = "spaces";
-    version = pkgs.lib.removeSuffix "\n" (builtins.readFile ./cli/version.txt);
+    inherit version;
+    ldflags = [ "-X" "main.cliVersion=${version}" ];
     src = ./cli;
     vendorHash = "sha256-PogPMzmnzOhUyiwWhBAAaUDBtD/zeeGrCZ2bwmaqXF4=";
   };

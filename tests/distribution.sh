@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 target=${1:?Expected darwin-arm64, linux-amd64 or linux-arm64}
 dist=${2:?Expected package directory}
-version=$(<cli/version.txt)
+version=$(bash packaging/version.sh)
 archive="spaces-$version-$target.tar.gz"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT

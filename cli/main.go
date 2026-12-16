@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"os"
 
 	"github.com/itzcull/spaces/internal/app"
@@ -10,8 +9,7 @@ import (
 	"github.com/itzcull/spaces/internal/workspace"
 )
 
-//go:embed version.txt
-var cliVersion string
+var cliVersion = "dev"
 
 func main() {
 	local := workspace.Local{}

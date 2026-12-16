@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-version=$(<cli/version.txt)
+version=dev
 [[ $(spaces --version) == "spaces $version" ]]
 spaces --version --json | jq -e --arg version "$version" '.data == ("spaces " + $version)' >/dev/null
 spaces --help > "$tmp/help"

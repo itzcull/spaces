@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: cli/go.mod
@@ -47,7 +48,7 @@ jobs:
           uname -sm
           test "$(uname -m)" = "${{ matrix.arch }}"
           (cd cli && go vet ./... && go test ./... && test -z "$(gofmt -l .)")
-          for suite in cli content ownership migrations declarations \
+          for suite in version cli content ownership migrations declarations \
             standalone layouts evolution guards remount tree
           do
             echo "::group::$suite"
@@ -70,7 +71,7 @@ jobs:
           tap=$(brew --repo itzcull/spaces-ci)
           cp dist/spaces.rb dist/*.tar.gz "$tap/Formula/"
           brew install itzcull/spaces-ci/spaces
-          test "$(spaces --version)" = "spaces $(<cli/version.txt)"
+          test "$(spaces --version)" = "spaces $(bash packaging/version.sh)"
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           spaces init "$RUNNER_TEMP/study" >/dev/null
           spaces check "$RUNNER_TEMP/study"
@@ -112,7 +113,7 @@ jobs:
           nix flake check --all-systems --no-build
           pkg=$(nix build --no-link --print-out-paths .#default)
           export SPACES_CLI="$pkg/bin/spaces"
-          test "$("$SPACES_CLI" --version)" = "spaces $(<cli/version.txt)"
+          test "$("$SPACES_CLI" --version)" = "spaces dev"
           bash tests/declarations.sh
           bash tests/home.sh
           bash tests/activation.sh

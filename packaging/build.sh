@@ -10,21 +10,18 @@ case "$target" in
   *) echo "Unsupported target: $target" >&2; exit 2 ;;
 esac
 
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+version=$(bash "$root/packaging/version.sh")
 mkdir -- "$2"
 dist=$(cd "$2" && pwd -P)
-cd "$(dirname "$0")/.."
-version=$(<cli/version.txt)
-if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]; then
-  echo "Invalid version in cli/version.txt" >&2
-  exit 2
-fi
+cd "$root"
 name="spaces-$version-$target"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (
   cd cli
   GOOS=${target%-*} GOARCH=${target#*-} CGO_ENABLED=0 \
-    go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$tmp/spaces" .
+    go build -trimpath -buildvcs=false -ldflags="-s -w -X main.cliVersion=$version" -o "$tmp/spaces" .
 )
 # Do not ship the builder's account or extended file attributes.
 owner=(--owner=0 --group=0)
