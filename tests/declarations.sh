@@ -11,14 +11,14 @@ reject() {
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"../work":"work"}},"work":{"kind":"folder","accepts":[]}}}' 'unsafe child'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"A":"one","a":"one"}},"one":{"kind":"folder","accepts":[]}}}' 'same path'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"a":"unknown"}}}}' 'unknown type'
-reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]},"note":{"kind":"file","extensions":["txt"],"name":"["}}}' 'types.note'
+reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]},"note":{"kind":"file","extensions":["txt"],"name":""}}}' 'types.note'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"exclude":[".spaces"]}' 'unsafe exclude'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"unknown":1}' 'unknown field'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"name":"second"}' 'duplicate key'
 reject '{"version":1,"name":"study","root":"root","types":null}' 'null'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}}} {}' 'trailing'
 
-echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"research"}},"research":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"name":"[a-z]+","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
+echo '{"version":1,"name":"study","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"research"}},"research":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
 expect 2 config validate "$root"
 grep 'types.note.templates.short.*templates/short.md' "$tmp/err"
 mkdir "$root/templates"

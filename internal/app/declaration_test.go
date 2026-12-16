@@ -7,17 +7,17 @@ import (
 	"github.com/itzcull/spaces/internal/app"
 )
 
-func TestDeclarationIdentifiesInvalidNamePatterns(t *testing.T) {
-	for _, test := range []struct{ patterns, rule, reason string }{
-		{`"slug":"["`, `"name":"study"`, "patterns.slug"},
-		{`"slug":""`, `"pattern":"slug"`, "patterns.slug"},
-		{`"Bad":"study"`, `"pattern":"Bad"`, "invalid pattern name"},
-		{`"slug":"study"`, `"pattern":"missing"`, `types.root: unknown pattern "missing"`},
-		{`"slug":"study"`, `"pattern":"slug","name":"study"`, "name and pattern"},
-		{`"slug":"lab"`, `"pattern":"slug"`, "does not match root type"},
+func TestDeclarationIdentifiesInvalidNamingRules(t *testing.T) {
+	for _, test := range []struct{ rules, rule, reason string }{
+		{`"slug":"(?=x)"`, `"name":"study"`, "namingRules.slug"},
+		{`"slug":""`, `"namingRule":"slug"`, "namingRules.slug"},
+		{`"Bad":"study"`, `"namingRule":"Bad"`, "invalid naming rule key"},
+		{`"slug":"study"`, `"namingRule":"missing"`, `types.root: unknown naming rule "missing"`},
+		{`"slug":"study"`, `"namingRule":"slug","name":"study"`, "name and namingRule"},
+		{`"slug":"lab"`, `"namingRule":"slug"`, "does not match root type"},
 		{`"slug":"study"`, `"name":"slug"`, "does not match root type"},
 	} {
-		data := `{"version":1,"name":"study","root":"root","patterns":{` + test.patterns +
+		data := `{"version":1,"name":"study","root":"root","namingRules":{` + test.rules +
 			`},"types":{"root":{"kind":"folder",` + test.rule + `}}}`
 		_, err := app.Resolve([]byte(data))
 		if err == nil || !strings.Contains(err.Error(), test.reason) {
@@ -39,7 +39,7 @@ func TestDeclarationRejectsAmbiguousOrUnusableRules(t *testing.T) {
 		{`"root":{"kind":"folder","requires":{"\nnotes":"x"}},"x":{"kind":"folder"}`, "unsafe"},
 		{`"root":{"kind":"folder","requires":{"notes":"entry"}},"entry":{"kind":"folder","name":"note"}`, "notes"},
 		{`"root":{"kind":"folder","requires":{"README.txt":"index"}},"index":{"kind":"file","extensions":["md"]}`, "README.txt"},
-		{`"root":{"kind":"folder","name":"(?=x)"}`, "types.root"},
+		{`"root":{"kind":"folder","name":""}`, "types.root"},
 		{`"root":{"kind":"folder","kind":"file"}`, "duplicate key"},
 	} {
 		_, err := app.Resolve([]byte(`{"version":1,"name":"study","root":"root","types":{` + test.types + "}}"))

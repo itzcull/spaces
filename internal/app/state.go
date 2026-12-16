@@ -6,10 +6,11 @@ import (
 )
 
 type state struct {
-	journal   Journal
-	Synced    *config `json:"synced,omitempty"`
-	BirthTime string  `json:"birthTime,omitempty"`
-	History   []entry `json:"history"`
+	journal Journal
+	// Keep the original fields until Resolve can reject unsupported declarations.
+	Synced    json.RawMessage `json:"synced,omitempty"`
+	BirthTime string          `json:"birthTime,omitempty"`
+	History   []entry         `json:"history"`
 }
 
 func (svc Service) loadState(root string) (*state, error) {

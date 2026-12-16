@@ -109,7 +109,7 @@ func changesBetween(a, b *config) ([]Difference, error) {
 	if err := json.Unmarshal(pretty(b), &new); err != nil {
 		return nil, fmt.Errorf("decode current configuration: %w", err)
 	}
-	for _, k := range []string{"name", "description", "root", "patterns", "types", "exclude"} {
+	for _, k := range []string{"name", "description", "root", "namingRules", "types", "exclude"} {
 		if string(old[k]) != string(new[k]) {
 			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
 		}
@@ -125,7 +125,7 @@ func (s *state) baseline(files ResourceReader, root string, m manifest) (*config
 	if err != nil || s.Synced == nil {
 		return c, err
 	}
-	synced, err := Resolve(pretty(s.Synced))
+	synced, err := Resolve(s.Synced)
 	if err != nil {
 		return nil, fail(MigrationHistory, "invalid sync baseline: %w", err)
 	}

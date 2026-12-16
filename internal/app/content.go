@@ -18,12 +18,19 @@ func (f FileFinding) Message() string {
 	return f.Reason + ": " + f.Name
 }
 
+func (t *contentType) matchesName(name string) bool {
+	if t.Name != nil {
+		return name == *t.Name
+	}
+	return t.pattern == nil || t.pattern.MatchString(name)
+}
+
 func (t *contentType) matches(name string) bool {
 	if t.Kind == "folder" {
-		return t.pattern == nil || t.pattern.MatchString(name)
+		return t.matchesName(name)
 	}
 	for _, ext := range t.Extensions {
-		if stem, ok := strings.CutSuffix(name, "."+ext); ok && (t.pattern == nil || t.pattern.MatchString(stem)) {
+		if stem, ok := strings.CutSuffix(name, "."+ext); ok && t.matchesName(stem) {
 			return true
 		}
 	}

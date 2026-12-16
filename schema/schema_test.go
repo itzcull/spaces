@@ -34,21 +34,24 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const v1 = `{"version":1,"name":"study",`
 	const base = v1 + `"root":"home","types":{"home":{"kind":"folder","accepts":[]}`
 	const file = base + `,"note":{"kind":"file",`
-	const note = file + `"extensions":["md"],"name":"[a-z]+",`
-	const named = v1 + `"patterns":{"slug":"[a-z]+"},"root":"home","types":{`
+	const note = file + `"extensions":["md"],"name":"example",`
+	const named = v1 + `"namingRules":{"slug":"[a-z]+"},"root":"home","types":{`
 	valid := []string{
-		named + `"home":{"kind":"folder","pattern":"slug","accepts":["note"]},"note":{"kind":"file","pattern":"slug","extensions":["md"]}}}`,
+		file + `"extensions":["md"],"name":"["}}}`,
+		named + `"home":{"kind":"folder","namingRule":"slug","accepts":["note"]},"note":{"kind":"file","namingRule":"slug","extensions":["md"]}}}`,
 		base + `}}`,
-		v1 + `"description":"Example","root":"home","types":{"home":{"kind":"folder","requires":{"My Work":"reports"}},"reports":{"kind":"folder","accepts":["data","reports"]},"data":{"kind":"file","extensions":["csv","tar.gz"],"name":"\\d+"}},"exclude":["tmp/archive","draft.md"]}`,
+		v1 + `"description":"Example","root":"home","types":{"home":{"kind":"folder","requires":{"My Work":"reports"}},"reports":{"kind":"folder","accepts":["data","reports"]},"data":{"kind":"file","extensions":["csv","tar.gz"],"name":"report"}},"exclude":["tmp/archive","draft.md"]}`,
 		note + `"requires":{"fields":["source"],"sections":["Title","Notes"]},"templates":{"daily":{"source":"templates/note.md","filename":"{date}-{number}-{slug}"}}}}}`,
 	}
 	invalid := []string{
-		named + `"home":{"kind":"folder","pattern":"slug","name":"study"}}}`,
-		named + `"home":{"kind":"folder"},"note":{"kind":"file","extensions":["md"],"pattern":"slug","name":"study"}}}`,
-		named + `"home":{"kind":"folder","pattern":""}}}`,
-		base + `},"patterns":{"Bad":"[a-z]+"}}`,
-		base + `},"patterns":{"slug":""}}`,
-		base + `},"patterns":{"slug":"["}}`,
+		base + `},"patterns":{}}`,
+		base + `,"x":{"kind":"folder","pattern":"slug"}}}`,
+		named + `"home":{"kind":"folder","namingRule":"slug","name":"study"}}}`,
+		named + `"home":{"kind":"folder"},"note":{"kind":"file","extensions":["md"],"namingRule":"slug","name":"study"}}}`,
+		named + `"home":{"kind":"folder","namingRule":""}}}`,
+		base + `},"namingRules":{"Bad":"[a-z]+"}}`,
+		base + `},"namingRules":{"slug":""}}`,
+		base + `},"namingRules":{"slug":"["}}`,
 		`[]`, `{}`, `{"version":1,"name":"study","folders":{}}`,
 		strings.Replace(base, "version\":1", "version\":2", 1) + `}}`, strings.Replace(base, "study", "Study", 1) + `}}`,
 		base + `},"unknown":true}`, base + `,"Notes":{"kind":"folder"}}}`,
@@ -60,7 +63,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		base + `,"x":{"kind":"unknown"}}}`, base + `,"x":{"extensions":["md"]}}}`,
 		base + `},"exclude":["tmp","tmp"]}`,
 		file + `"extensions":[]}}}`, file + `"extensions":[".txt"]}}}`, file + `"extensions":["md","md"]}}}`,
-		file + `"extensions":["md"],"name":"["}}}`, note + `"accepts":[]}}}`,
+		file + `"extensions":["md"],"name":""}}}`, note + `"accepts":[]}}}`,
 		file + `"extensions":["pdf"],"requires":{"fields":["source"]}}}}`,
 		note + `"requires":{}}}}`, note + `"requires":{"fields":[]}}}}`, note + `"requires":{"sections":["a","a"]}}}}`,
 		note + `"requires":{"Fields":["Title"]}}}}`,
@@ -91,7 +94,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 }
 
 func TestSchemaAcceptsTheDocumentedVersion1Example(t *testing.T) {
-	for _, path := range []string{"../docs/declaration.md", "../adrs/ADR-0002-recursive-folder-types.md"} {
+	for _, path := range []string{"../docs/declaration.md", "../adrs/ADR-0006-literal-type-names.md"} {
 		doc, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

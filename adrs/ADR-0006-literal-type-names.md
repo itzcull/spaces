@@ -28,6 +28,25 @@ a valid expression. Guessing from punctuation cannot distinguish intent.
   the entire filename without its extension, or the space name for the root.
   Use the same rule when checking required children and generated names.
 
+### Example
+
+The folder name includes a literal dot. Only the file type accepts a
+range of names.
+
+```json
+{
+  "version": 1,
+  "name": "studio",
+  "root": "workspace",
+  "namingRules": {"number": "[0-9]+"},
+  "types": {
+    "workspace": {"kind": "folder", "requires": {"v1.0": "release"}},
+    "release": {"kind": "folder", "name": "v1.0", "accepts": ["report"]},
+    "report": {"kind": "file", "extensions": ["pdf"], "namingRule": "number"}
+  }
+}
+```
+
 ## Consequences
 
 One-off expressions need a key. Readers can now tell which names are

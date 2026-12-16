@@ -11,16 +11,17 @@ import (
 
 const writing = `{
   "version":1, "name":"writing",
+  "namingRules":{"note":"([0-9]+-)?[a-z-]+","nonempty":".+"},
   "root":"root", "types":{
     "root":{"kind":"folder","requires":{"Notes":"notes","Archive":"archive"}},
     "notes":{"kind":"folder","accepts":["note","import"]},
     "archive":{"kind":"folder","accepts":["note"]},
-    "note":{"kind":"file","extensions":["md"],"name":"([0-9]+-)?[a-z-]+","requires":{"sections":["Findings"]},
+    "note":{"kind":"file","extensions":["md"],"namingRule":"note","requires":{"sections":["Findings"]},
       "templates":{
         "plain":{"source":"templates/start.md","filename":"{slug}"},
         "series":{"source":"templates/start.md","filename":"{number}-{slug}"}
       }},
-    "import":{"kind":"file","extensions":["pdf"],"name":".+"}
+    "import":{"kind":"file","extensions":["pdf"],"namingRule":"nonempty"}
   },
   "exclude":["templates"]
 }`

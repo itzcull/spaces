@@ -11,7 +11,7 @@ echo original > "$tmp/new/.agents/skills/local/SKILL.md"
 PATH=/nonexistent "$SPACES_CLI" sync "$tmp/new"
 [[ $(<"$tmp/new/.agents/skills/local/SKILL.md") == original ]]
 
-echo '{"version":1,"name":"studio","root":"root","types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"notes"}},"notes":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"name":"[a-z]+"}}}' > "$tmp/input"
+echo '{"version":1,"name":"studio","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"notes"}},"notes":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"namingRule":"word"}}}' > "$tmp/input"
 expect 0 init "$tmp/design room" --config "$tmp/input"
 cmp "$tmp/input" "$tmp/design room/spaces.json"
 [[ -d "$tmp/design room/Client Work/Notes" ]]

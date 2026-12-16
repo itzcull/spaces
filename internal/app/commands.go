@@ -311,7 +311,7 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 			return false, err
 		}
 		if opt.Command == "sync" {
-			state.Synced = m.Config
+			state.Synced = pretty(m.Config)
 			return false, state.save()
 		}
 		return false, nil

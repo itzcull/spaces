@@ -65,6 +65,22 @@ func study() *memorySpace {
 	}}
 }
 
+func TestSyncDoesNotDiscardRetiredRulesFromTheSavedBaseline(t *testing.T) {
+	space := study()
+	const previous = `{"history":[],"synced":{
+		"version":1,"name":"study","root":"root","patterns":{"word":"[a-z]+"},
+		"types":{"root":{"kind":"folder","pattern":"word","accepts":[]}}
+	}}`
+	space.journal = []byte(previous)
+	got := space.service().Sync(app.Target{Path: "study"})
+	if app.FailureCodeOf(got.Err) != app.MigrationHistory || got.Changed {
+		t.Fatalf("sync: %+v", got)
+	}
+	if string(space.journal) != previous || space.MapFS["study/guide"] != nil {
+		t.Fatal("sync replaced the saved rules or created a folder")
+	}
+}
+
 func TestPlanAndCheckLeaveTheSpaceUnchangedUntilSync(t *testing.T) {
 	space := study()
 	service := space.service()

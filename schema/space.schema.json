@@ -15,7 +15,7 @@
     "name": {"$ref": "#/$defs/name"},
     "description": {"type": "string"},
     "root": {"$ref": "#/$defs/name"},
-    "patterns": {
+    "namingRules": {
       "type": "object",
       "propertyNames": {"$ref": "#/$defs/name"},
       "additionalProperties": {"$ref": "#/$defs/pattern"}
@@ -25,7 +25,7 @@
       "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/name"},
       "additionalProperties": {
-        "not": {"required": ["name", "pattern"]},
+        "not": {"required": ["name", "namingRule"]},
         "oneOf": [{"$ref": "#/$defs/folder"}, {"$ref": "#/$defs/file"}]
       }
     },
@@ -37,14 +37,15 @@
   },
   "$defs": {
     "pattern": {"type": "string", "minLength": 1, "format": "regex"},
+    "literalName": {"type": "string", "minLength": 1},
     "folder": {
       "type": "object",
       "required": ["kind"],
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "folder"},
-        "pattern": {"$ref": "#/$defs/name"},
-        "name": {"$ref": "#/$defs/pattern"},
+        "namingRule": {"$ref": "#/$defs/name"},
+        "name": {"$ref": "#/$defs/literalName"},
         "requires": {
           "type": "object",
           "propertyNames": {"$ref": "#/$defs/path", "pattern": "^[^/]+$"},
@@ -63,7 +64,8 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "file"},
-        "pattern": {"$ref": "#/$defs/name"},
+        "namingRule": {"$ref": "#/$defs/name"},
+        "name": {"$ref": "#/$defs/literalName"},
         "extensions": {
           "type": "array",
           "minItems": 1,
@@ -73,7 +75,6 @@
             "pattern": "^[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$"
           }
         },
-        "name": {"$ref": "#/$defs/pattern"},
         "requires": {
           "type": "object",
           "minProperties": 1,

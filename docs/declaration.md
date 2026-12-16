@@ -11,13 +11,17 @@ Put `spaces.json` in the root folder. This is a minimal declaration:
 `root` names a folder type in `types`. Its instance is the space root.
 Set `version` to 1 and give the space a `name`. You can add a text
 `description`. Use lowercase letters, digits and hyphens for the space name
-and the keys of types, patterns and templates. Start with a lowercase letter.
+and the keys of types, naming rules and templates. Start with a lowercase letter.
 
 ```json
 {
   "version": 1,
   "name": "studio",
   "root": "workspace",
+  "namingRules": {
+    "dated-note": "\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+",
+    "repository": "[a-z][a-z0-9-]*"
+  },
   "types": {
     "workspace": {
       "kind": "folder",
@@ -28,37 +32,39 @@ and the keys of types, patterns and templates. Start with a lowercase letter.
     "note": {
       "kind": "file",
       "extensions": ["md"],
-      "name": "\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+",
+      "namingRule": "dated-note",
       "requires": {"fields": ["source"], "sections": ["Findings"]},
       "templates": {
         "standard": {"source": "templates/note.md", "filename": "{date}-{slug}"}
       }
     },
     "projects": {"kind": "folder", "accepts": ["index", "repository"]},
-    "repository": {"kind": "folder", "name": "[a-z][a-z0-9-]*"}
+    "repository": {"kind": "folder", "namingRule": "repository"}
   },
   "exclude": ["templates", "scratch"]
 }
 ```
 
-### Name patterns
+### Naming rules
 
 Each type has a `kind`: `file` or `folder`. Both kinds can restrict names.
-Use `name` for an inline [Go regular expression](https://pkg.go.dev/regexp/syntax).
-To share a rule across types, define it once in `patterns` and use `pattern`
-to select its key. You can omit both `name` and `pattern`, but you cannot
-use them together on one type.
+
+- For one exact name, set `name` to a nonempty, case-sensitive string.
+  For example, `"name": "v1.0"` matches `v1.0` but not `v1x0`.
+- For a pattern, define a [Go regular expression](https://pkg.go.dev/regexp/syntax)
+  in `namingRules`. Set `namingRule` to its key, even if only one type uses it.
+- To allow any name, omit both fields. Do not use both on one type.
 
 ```json
 {
   "version": 1,
   "name": "studio",
   "root": "workspace",
-  "patterns": {"slug": "[a-z]+(-[a-z]+)*"},
+  "namingRules": {"slug": "[a-z]+(-[a-z]+)*"},
   "types": {
     "workspace": {"kind": "folder", "accepts": ["project"]},
-    "project": {"kind": "folder", "pattern": "slug", "accepts": ["note"]},
-    "note": {"kind": "file", "pattern": "slug", "extensions": ["md"]}
+    "project": {"kind": "folder", "namingRule": "slug", "accepts": ["note"]},
+    "note": {"kind": "file", "namingRule": "slug", "extensions": ["md"]}
   }
 }
 ```
@@ -67,9 +73,29 @@ Both forms match the entire folder name or filename without its extension.
 The root type checks the space name. In this example, `field-trip/day-one.md`
 passes. The folder `field-trip2` and the file `field-trip/day-one2.md` fail.
 
-`"name": "slug"` still matches only the text `slug`. Only `"pattern": "slug"`
+`"name": "slug"` matches only the text `slug`. Only `"namingRule": "slug"`
 uses the shared rule. Spaces rejects unknown keys and empty or invalid
-expressions, even in unused patterns.
+expressions, even in unused rules.
+
+#### Upgrade existing declarations
+
+This [breaking change](../adrs/ADR-0006-literal-type-names.md) keeps
+`version` at 1. Review every type's `name` before you run `sync`.
+An old expression such as `[a-z]+` now matches that exact text.
+
+1. Rename `patterns` to `namingRules` and `pattern` to `namingRule`.
+2. Move each inline expression into `namingRules`. Replace its `name` with
+   a `namingRule` reference. For an exact name, remove any regex escaping.
+3. Apply the same conversion to the [reviewed snapshot](lifecycle.md#establish-a-baseline)
+   if present. Preserve its original rules and paths. Do not copy the
+   current declaration over it or edit the private journal.
+4. Run `spaces config validate`, `spaces config diff` and `spaces check`.
+   Review unexpected differences before any writes.
+
+If the private journal contains `patterns` or `pattern`, the CLI rejects
+that sync baseline. It does not convert the journal. Stop and preserve the
+checkout and its [matching journal](lifecycle.md#restore-or-roll-back).
+Do not delete the journal to bypass this check.
 
 ### Folders
 

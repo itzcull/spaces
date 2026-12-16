@@ -13,7 +13,7 @@ func TestInvalidDeclarationsIdentifyTheProblemBeforeWriting(t *testing.T) {
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"../work":"work"}},"work":{"kind":"folder","accepts":[]}}}`, "unsafe child"},
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"A":"one","a":"one"}},"one":{"kind":"folder","accepts":[]}}}`, "same path"},
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"a":"unknown"}}}}`, "unknown type"},
-		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]},"note":{"kind":"file","extensions":["txt"],"name":"["}}}`, "types.note"},
+		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]},"note":{"kind":"file","extensions":["txt"],"name":""}}}`, "types.note"},
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"exclude":[".spaces"]}`, "unsafe exclude"},
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"unknown":1}`, "unknown field"},
 		{`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}},"name":"second"}`, "duplicate key"},
@@ -32,11 +32,11 @@ func TestInvalidDeclarationsIdentifyTheProblemBeforeWriting(t *testing.T) {
 }
 
 const research = `{
-  "version":1,"name":"study","root":"root","types":{
+  "version":1,"name":"study","root":"root","namingRules":{"word":"[a-z]+"},"types":{
     "root":{"kind":"folder","requires":{"Client Work":"work"}},
     "work":{"kind":"folder","requires":{"Notes":"research"}},
     "research":{"kind":"folder","accepts":["note"]},
-    "note":{"kind":"file","extensions":["md"],"name":"[a-z]+","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}
+    "note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}
   },"exclude":["templates"]
 }`
 
@@ -93,13 +93,13 @@ func TestInitCopiesAReviewedDeclarationForAPathWithSpaces(t *testing.T) {
 	s.run(0, "check", "design room")
 }
 
-func TestConfigDiffShowsAnEditToASharedPattern(t *testing.T) {
+func TestConfigDiffShowsAnEditToASharedNamingRule(t *testing.T) {
 	s := start(t)
 	const original = `{
-		"version":1,"name":"study","root":"home","patterns":{"slug":"[a-z]+"},
+		"version":1,"name":"study","root":"home","namingRules":{"slug":"[a-z]+"},
 		"types":{
-			"home":{"kind":"folder","pattern":"slug","accepts":["note"]},
-			"note":{"kind":"file","pattern":"slug","extensions":["md"]}
+			"home":{"kind":"folder","namingRule":"slug","accepts":["note"]},
+			"note":{"kind":"file","namingRule":"slug","extensions":["md"]}
 		}
 	}`
 	write(t, "input", original)
@@ -107,7 +107,7 @@ func TestConfigDiffShowsAnEditToASharedPattern(t *testing.T) {
 	equalJSON(t, string(s.json(0, "config", "show", "study").Data), original)
 	write(t, "study/spaces.json", strings.Replace(original, "[a-z]+", "[a-z-]+", 1))
 	changes := s.json(0, "config", "diff", "study").Items
-	if len(changes) != 1 || changes[0]["key"] != "patterns" {
+	if len(changes) != 1 || changes[0]["key"] != "namingRules" {
 		t.Fatalf("changes: %+v", changes)
 	}
 	before, _ := changes[0]["before"].(string)

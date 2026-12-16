@@ -16,7 +16,7 @@ type config struct {
 	Name        string                  `json:"name"`
 	Description string                  `json:"description,omitempty"`
 	Root        string                  `json:"root"`
-	Patterns    map[string]string       `json:"patterns,omitzero"`
+	NamingRules map[string]string       `json:"namingRules,omitzero"`
 	Types       map[string]*contentType `json:"types"`
 	Exclude     []string                `json:"exclude,omitzero"`
 	paths       map[string]string
@@ -25,7 +25,7 @@ type config struct {
 type contentType struct {
 	Kind       string                  `json:"kind"`
 	Name       *string                 `json:"name,omitempty"`
-	PatternKey *string                 `json:"pattern,omitempty"`
+	NamingRule *string                 `json:"namingRule,omitempty"`
 	Requires   json.RawMessage         `json:"requires,omitempty"`
 	Accepts    []string                `json:"accepts,omitzero"`
 	Extensions []string                `json:"extensions,omitzero"`
@@ -70,9 +70,9 @@ func requiredNames(field string, names []string) error {
 	return uniqueValues("requires."+field, names)
 }
 
-func compileNamePattern(expression string) (*regexp.Regexp, error) {
+func compileNamingRule(expression string) (*regexp.Regexp, error) {
 	if expression == "" {
-		return nil, fmt.Errorf("empty name regex")
+		return nil, fmt.Errorf("empty naming rule")
 	}
 	if _, err := regexp.Compile(expression); err != nil {
 		return nil, err
@@ -80,21 +80,17 @@ func compileNamePattern(expression string) (*regexp.Regexp, error) {
 	return regexp.Compile(`\A(?:` + expression + `)\z`)
 }
 
-func (t *contentType) parse(patterns map[string]*regexp.Regexp) error {
+func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 	switch {
-	case t.Name != nil && t.PatternKey != nil:
-		return fmt.Errorf("cannot use name and pattern together")
-	case t.PatternKey != nil:
-		t.pattern = patterns[*t.PatternKey]
+	case t.Name != nil && t.NamingRule != nil:
+		return fmt.Errorf("cannot use name and namingRule together")
+	case t.Name != nil && *t.Name == "":
+		return fmt.Errorf("name must not be empty")
+	case t.NamingRule != nil:
+		t.pattern = rules[*t.NamingRule]
 		if t.pattern == nil {
-			return fmt.Errorf("unknown pattern %q", *t.PatternKey)
+			return fmt.Errorf("unknown naming rule %q", *t.NamingRule)
 		}
-	case t.Name != nil:
-		pattern, err := compileNamePattern(*t.Name)
-		if err != nil {
-			return fmt.Errorf("name: %w", err)
-		}
-		t.pattern = pattern
 	}
 	switch t.Kind {
 	case "folder":
@@ -157,16 +153,16 @@ func (t *contentType) parse(patterns map[string]*regexp.Regexp) error {
 }
 
 func (c *config) validateTypes() error {
-	patterns := make(map[string]*regexp.Regexp, len(c.Patterns))
-	for _, key := range sortedKeys(c.Patterns) {
+	rules := make(map[string]*regexp.Regexp, len(c.NamingRules))
+	for _, key := range sortedKeys(c.NamingRules) {
 		if !namePattern.MatchString(key) {
-			return fmt.Errorf("invalid pattern name %q", key)
+			return fmt.Errorf("invalid naming rule key %q", key)
 		}
-		pattern, err := compileNamePattern(c.Patterns[key])
+		pattern, err := compileNamingRule(c.NamingRules[key])
 		if err != nil {
-			return fmt.Errorf("patterns.%s: %w", key, err)
+			return fmt.Errorf("namingRules.%s: %w", key, err)
 		}
-		patterns[key] = pattern
+		rules[key] = pattern
 	}
 
 	keys := sortedKeys(c.Types)
@@ -174,7 +170,7 @@ func (c *config) validateTypes() error {
 		if !namePattern.MatchString(key) {
 			return fmt.Errorf("invalid type name %q", key)
 		}
-		if err := c.Types[key].parse(patterns); err != nil {
+		if err := c.Types[key].parse(rules); err != nil {
 			return fmt.Errorf("types.%s: %w", key, err)
 		}
 	}

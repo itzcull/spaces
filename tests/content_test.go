@@ -10,15 +10,16 @@ import (
 
 const library = `{
   "version":1, "name":"study",
+  "namingRules":{"note":"[a-z]+|[0-9]+","number":"[0-9]+"},
   "root":"root", "types":{
     "root":{"kind":"folder","requires":{"Notes":"notes"},"accepts":["readme"]},
     "notes":{"kind":"folder","requires":{"closed":"closed"},"accepts":["note","archive","special","subfolder"]},
     "subfolder":{"kind":"folder","accepts":["note","archive","special","subfolder"]},
     "closed":{"kind":"folder","accepts":[]},
     "readme":{"kind":"file","extensions":["md"],"name":"README"},
-    "note":{"kind":"file","extensions":["md","txt"],"name":"[a-z]+|[0-9]+"},
+    "note":{"kind":"file","extensions":["md","txt"],"namingRule":"note"},
     "special":{"kind":"file","extensions":["md"],"name":"both"},
-    "archive":{"kind":"file","extensions":["tar.gz"],"name":"[0-9]+"}
+    "archive":{"kind":"file","extensions":["tar.gz"],"namingRule":"number"}
   },
   "exclude":["private","ignored.txt"]
 }`
@@ -92,16 +93,17 @@ func TestCheckReportsInvalidMetadataWithoutPrintingPrivateValues(t *testing.T) {
 
 const writing = `{
   "version":1, "name":"writing",
+  "namingRules":{"note":"([0-9]+-)?[a-z-]+","nonempty":".+"},
   "root":"root", "types":{
     "root":{"kind":"folder","requires":{"Notes":"notes","Archive":"archive"}},
     "notes":{"kind":"folder","accepts":["note","import"]},
     "archive":{"kind":"folder","accepts":["note"]},
-    "note":{"kind":"file","extensions":["md"],"name":"([0-9]+-)?[a-z-]+","requires":{"sections":["Findings"]},
+    "note":{"kind":"file","extensions":["md"],"namingRule":"note","requires":{"sections":["Findings"]},
       "templates":{
         "plain":{"source":"templates/start.md","filename":"{slug}"},
         "series":{"source":"templates/start.md","filename":"{number}-{slug}"}
       }},
-    "import":{"kind":"file","extensions":["pdf"],"name":".+"}
+    "import":{"kind":"file","extensions":["pdf"],"namingRule":"nonempty"}
   },
   "exclude":["templates"]
 }`

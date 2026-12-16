@@ -7,14 +7,14 @@ import (
 )
 
 const workspace = `{
- "version":1,"name":"lab","root":"workspace","types":{
+ "version":1,"name":"lab","root":"workspace","namingRules":{"slug":"[a-z-]+"},"types":{
  "workspace":{"kind":"folder","requires":{"design":"domain","research":"domain","repos":"collection","empty":"empty"}},
  "domain":{"kind":"folder","requires":{"README.md":"index","domains":"domains"},"accepts":["note"]},
  "domains":{"kind":"folder","accepts":["domain"]},
  "index":{"kind":"file","extensions":["md"],"name":"README","requires":{"sections":["Scope"]}},
  "note":{"kind":"file","extensions":["md"]},
  "collection":{"kind":"folder","accepts":["repository","index"]},
- "repository":{"kind":"folder","name":"[a-z-]+"},
+ "repository":{"kind":"folder","namingRule":"slug"},
  "empty":{"kind":"folder","accepts":[]}
  }}`
 

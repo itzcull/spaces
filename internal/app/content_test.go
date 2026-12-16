@@ -8,14 +8,35 @@ import (
 	"github.com/itzcull/spaces/internal/app"
 )
 
-func TestCheckAppliesOnePatternToWholeFolderNamesAndFileStems(t *testing.T) {
+func TestCheckMatchesPunctuationInLiteralNamesExactly(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json": `{"version":1,"name":"lab","root":"home","types":{
+			"home":{"kind":"folder","accepts":["release"]},
+			"release":{"kind":"folder","name":"v1.0","accepts":["archive"]},
+			"archive":{"kind":"file","name":"data[1]","extensions":["tar.gz"]}
+		}}`,
+		"lab/v1.0/data[1].tar.gz": "",
+		"lab/v1.0/data1.tar.gz":   "",
+		"lab/v1x0/data[1].tar.gz": "",
+	})
+	got := svc.Check(app.Target{Path: "lab"})
+	want := []any{
+		app.FileFinding{Path: "v1.0/data1.tar.gz", Reason: "no_matching_type"},
+		app.FileFinding{Path: "v1x0", Reason: "no_matching_type"},
+	}
+	if got.Err != nil || !got.Drift || !slices.Equal(got.Items, want) {
+		t.Fatalf("got %+v, want %v", got, want)
+	}
+}
+
+func TestCheckAppliesOneNamingRuleToWholeFolderNamesAndFileStems(t *testing.T) {
 	svc := treeService(map[string]string{
 		"lab/spaces.json": `{
-			"version":1,"name":"lab","root":"home","patterns":{"slug":"[a-z]+(-[a-z]+)*"},
+			"version":1,"name":"lab","root":"home","namingRules":{"slug":"[a-z]+(-[a-z]+)*"},
 			"types":{
 				"home":{"kind":"folder","accepts":["project"]},
-				"project":{"kind":"folder","pattern":"slug","accepts":["note"]},
-				"note":{"kind":"file","pattern":"slug","extensions":["md"]}
+				"project":{"kind":"folder","namingRule":"slug","accepts":["note"]},
+				"note":{"kind":"file","namingRule":"slug","extensions":["md"]}
 			}
 		}`,
 		"lab/field-trip/notes.md":  "",
@@ -43,8 +64,8 @@ func (f unreadableAttachment) ReadFile(p string) ([]byte, error) {
 
 func TestCheckReportsOnlyMissingRequirementsAndSkipsAttachmentContents(t *testing.T) {
 	svc := treeService(map[string]string{
-		"lab/spaces.json": `{"version":1,"name":"lab","root":"root","types":{"root":{"kind":"folder","accepts":["note","attachment"]},
- "note":{"kind":"file","extensions":["md"],"name":"[a-z]+","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
+		"lab/spaces.json": `{"version":1,"name":"lab","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","accepts":["note","attachment"]},
+ "note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
  "attachment":{"kind":"file","extensions":["pdf"],"name":"data"}}}`,
 		"lab/data.pdf": "",
 		"lab/bad.md":   "---\nowner: [private\n---\n## Question\n# Results\n",

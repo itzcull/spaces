@@ -9,11 +9,11 @@ import (
 	"github.com/itzcull/spaces/internal/app"
 )
 
-const studio = `{"version":1,"name":"studio","root":"root","types":{
+const studio = `{"version":1,"name":"studio","root":"root","namingRules":{"word":"[a-z]+"},"types":{
  "root":{"kind":"folder","requires":{"Client Work":"work"}},
  "work":{"kind":"folder","requires":{"Notes":"notes"}},
  "notes":{"kind":"folder","accepts":["note"]},
- "note":{"kind":"file","extensions":["md"],"name":"[a-z]+"}}}`
+ "note":{"kind":"file","extensions":["md"],"namingRule":"word"}}}`
 
 func TestAdoptionRecordsTheReviewedLayoutButLeavesProvisioningToSync(t *testing.T) {
 	svc := treeService(map[string]string{"input": studio, "study/meetings/a": "keep"})
