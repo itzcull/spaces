@@ -1,10 +1,8 @@
 # Commands
 
-Use `spaces COMMAND [TARGET]`. The target is a registered name or a path.
-The default is the current directory. Use `./` to force a path. For commands
-with a required argument, use `--space NAME` or `--config PATH` to select
-the space. Do not combine or repeat selectors. An explicit configuration selects its
-parent directory, even if the directory name matches a registered name.
+Use `spaces COMMAND [PATH]`. The default is the current directory.
+For commands with a required argument, use `--config PATH` to select
+the space. The parent directory of the file is the space root.
 A missing configuration file or an empty selector is an error.
 For init and adopt, specify a target and use `--config INPUT` to copy a
 reviewed declaration into the root. For other commands, `--config` selects
@@ -12,7 +10,7 @@ a file named `spaces.json`.
 
 | Space command | Effect |
 | --- | --- |
-| list | Print registered names and roots. An empty registry has no entries. |
+| list | Print the selected space name and root path. Use `--recursive` to include nested spaces. |
 | init | Create a new root, declaration, snapshot and declared folders. Refuse an existing root. |
 | adopt | Record the [baseline](lifecycle.md#establish-a-baseline) without moving or installing content. Use `--dry-run` to preview it. |
 | inspect | Report differences at declared paths. |
@@ -28,11 +26,9 @@ Recursive sync checks the tree before writing.
 It is not one transaction. If it stops, inspect each reported root before
 retrying. Use `spaces list --recursive .` to select one local tree.
 
-`sync --directories-only` checks local conflicts without recording migration history.
-
 ## Configuration and resources
 
-Run `spaces GROUP --help` for command syntax. Edit host declarations at their source.
+Run `spaces GROUP --help` for command syntax.
 
 | Group | Operations |
 | --- | --- |

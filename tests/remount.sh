@@ -4,7 +4,6 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export XDG_STATE_HOME="$tmp/state"
-unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
 bin="$tmp/spaces"
 go build -o "$bin" .
 mkdir "$tmp/study"

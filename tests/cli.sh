@@ -12,19 +12,18 @@ for group in skill repo decision meeting; do
   grep -q 'unknown command' "$tmp/err"
 done
 root="$tmp/research"
-printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
-[[ $(spaces list) == "study $root" ]]
 mkdir "$root"
 echo '{"version":1,"name":"research","root":"root","types":{"root":{"kind":"folder","requires":{"repos":"empty","scratch":"empty"}},"empty":{"kind":"folder","accepts":[]}}}' >"$root/spaces.json"
-spaces inspect study | grep -q 'missing repos'
+[[ $(spaces list "$root") == "research $(cd "$root" && pwd -P)" ]]
+spaces inspect "$root" | grep -q 'missing repos'
 ln -s "$tmp" "$root/scratch"
 spaces inspect "$root" | grep -q 'conflict scratch'
 unlink "$root/scratch"
-expect 1 check study
+expect 1 check "$root"
 mkdir "$root/repos" "$root/scratch"
-expect 0 check study
+expect 0 check "$root"
 rmdir "$root/scratch"
-spaces plan study | grep -q '^mkdir scratch'
+spaces plan "$root" | grep -q '^mkdir scratch'
 [[ ! -e $root/scratch && ! -e $XDG_STATE_HOME ]]
 expect 0 init "$tmp/new"
 jq -e '.types[.root]=={"kind":"folder","accepts":[]}' "$tmp/new/spaces.json"
@@ -32,12 +31,12 @@ expect 2 init "$tmp/new"
 ln -s "$tmp" "$root/repos/link"
 cp "$root/spaces.json" "$tmp/config"
 echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"first":"empty","repos":"repos"}},"empty":{"kind":"folder","accepts":[]},"repos":{"kind":"folder","requires":{"link":"link"}},"link":{"kind":"folder","requires":{"escape":"empty"}}}}' > "$root/spaces.json"
-expect 2 config validate study
-expect 2 sync study
+expect 2 config validate "$root"
+expect 2 sync "$root"
 [[ ! -e $root/first && ! -e $tmp/escape ]]
 cp "$tmp/config" "$root/spaces.json"
-expect 0 sync study
-expect 0 sync study
+expect 0 sync "$root"
+expect 0 sync "$root"
 [[ -d $root/scratch && ! -s $tmp/out ]]
 mkdir "$tmp/existing"
 echo original > "$tmp/existing/AGENTS.md"
@@ -49,9 +48,8 @@ expect 1 check "$tmp/existing"
 grep -q "AGENTS.md: no_matching_type" "$tmp/out"
 mkdir "$tmp/outside"
 ln -s "$tmp/outside" "$tmp/link"
-printf '{"external":{"root":"%s/link/space","home":"%s","declaration":{"version":1,"name":"host","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
-expect 2 sync external
-[[ ! -d $tmp/outside/space ]]
+expect 2 sync "$tmp/link"
+[[ ! -e $tmp/outside/spaces.json ]]
 python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
 import fcntl, json, os, subprocess, sys
 directory = os.open(sys.argv[1], os.O_RDONLY)
@@ -64,17 +62,3 @@ PY
 echo 'not JSON' > "$tmp/existing/spaces.json"
 expect 2 check "$tmp/existing"
 grep -q 'spaces.json' "$tmp/err"
-
-mkdir "$tmp/managed"
-printf '{"host":{"root":"%s/managed","home":"%s","declaration":{"version":1,"name":"host","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
-expect 0 check host
-expect 0 check "$tmp/managed"
-(
-  cd "$tmp/managed"
-  spaces plan .
-  spaces sync
-  spaces check
-)
-expect 2 adopt "$tmp/managed"
-[[ ! -e $tmp/managed/spaces.json ]]
-expect 0 sync host

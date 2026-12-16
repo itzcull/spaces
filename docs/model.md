@@ -2,8 +2,7 @@
 
 A **space** is a folder tree with its own [declaration](declaration.md).
 The [Go application](../internal/app/manifest.go) reads the declaration
-from `spaces.json` or the host registry. It rejects two declarations for
-the same root. A nested space has a separate declaration.
+from `spaces.json` at the root. A nested space has a separate declaration.
 
 The [snapshot](../internal/app/snapshot.go) records the declaration
 for [migration planning](lifecycle.md). A private journal records local

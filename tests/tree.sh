@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-unset SPACES_REGISTRY
 root="$tmp/lab"
 child="$root/projects/apollo"
 nested="$child/rig"
@@ -12,6 +11,8 @@ echo invalid > "$tmp/outside/spaces.json"
 echo '{"version":1,"name":"lab","root":"root","types":{"root":{"kind":"folder","requires":{"parent":"empty","projects":"projects","ignored":"ignored"}},"empty":{"kind":"folder","accepts":[]},"projects":{"kind":"folder","accepts":[]},"ignored":{"kind":"folder","requires":{"test":"empty"}}},"exclude":["cache","ignored"]}' > "$root/spaces.json"
 echo '{"version":1,"name":"mission","root":"root","types":{"root":{"kind":"folder","requires":{"cache":"notes"}},"notes":{"kind":"folder","accepts":[]}}}' > "$child/spaces.json"
 echo invalid > "$nested/spaces.json"
+expect 0 list "$root" --json
+jq -e '[.items[].name]==["lab"]' "$tmp/out"
 expect 2 sync "$root" --recursive --json
 jq -e '.phase=="discovery" and .errorCode=="child_conflict" and (.root|endswith("/apollo/rig"))' "$tmp/out"
 [[ ! -e $root/parent ]]
@@ -53,8 +54,3 @@ echo '{"version":1,"name":"lab","root":"root","types":{"root":{"kind":"folder","
 expect 2 config validate "$root"
 expect 2 sync "$root"
 [[ ! -e $root/first && ! -e $child/private ]]
-export SPACES_REGISTRY="$tmp/registry"
-jq -n --arg root "$root/projects" '{host:{root:$root,declaration:{version:1,name:"host",root:"r",types:{r:{kind:"folder"}}}}}' > "$SPACES_REGISTRY"
-expect 2 sync "$root"
-expect 0 list "$root" --recursive --json
-jq -e '[.items[].name]==["lab"]' "$tmp/out"

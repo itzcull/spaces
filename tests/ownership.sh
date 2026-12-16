@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-echo '{}' > "$SPACES_REGISTRY"
 echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"work":"work"}},"work":{"kind":"folder","accepts":[]}}}' > "$tmp/input"
 
 (
@@ -11,13 +10,11 @@ echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder"
   jq '.types.root.requires={archive:"archive"} | .types.archive={kind:"folder",requires:{notes:"work"}}' "$tmp/input" > "$shared/spaces.json"
   expect 0 migration generate Archive --move work=archive/notes --config "$shared/spaces.json"
   expect 0 migrate "$shared"
-  jq -n --arg root "$tmp/host" --slurpfile config "$tmp/input" '{host:{root:$root,declaration:$config[0]}}' > "$SPACES_REGISTRY"
-  expect 0 sync host --directories-only
   python3 - "$tmp" "$XDG_STATE_HOME" <<'PY'
 from pathlib import Path
 import sys
 for name in ('team', 'team/project', 'team/project/archive/notes',
-             'team/project/archive', 'host', 'host/work'):
+             'team/project/archive'):
     path = Path(sys.argv[1]) / name
     assert path.stat().st_mode & 0o777 == 0o775, path
 assert (Path(sys.argv[2]) / 'spaces').stat().st_mode & 0o777 == 0o700

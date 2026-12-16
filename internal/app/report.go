@@ -14,7 +14,6 @@ type ResourceFinding struct {
 }
 
 type Adoption struct{ Resource, Path, Origin string }
-type RegisteredSpace struct{ Name, Path string }
 type PlannedMove struct {
 	Version              int
 	From, To, Definition string

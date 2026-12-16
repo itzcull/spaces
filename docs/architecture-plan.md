@@ -33,7 +33,7 @@ function or a general wrapper around `os` or `exec`.
 
 | Area | Boundary | Integration checks |
 | --- | --- | --- |
-| Declarations and targets | [Resolution](../internal/app/manifest.go) selects a registry entry or checkout file and [validates the declaration](../internal/app/layout.go). | [Standalone](../tests/standalone.sh), [guards](../tests/guards.sh) |
+| Declarations and targets | [Resolution](../internal/app/manifest.go) selects a local `spaces.json` file and [validates the declaration](../internal/app/layout.go). | [Standalone](../tests/standalone.sh), [guards](../tests/guards.sh) |
 | Resources and private state | [Sync](../internal/app/resources.go) rechecks [paths](../internal/workspace/paths.go) before creating folders. The application controls the [root lock](../internal/workspace/lock.go). The [journal adapter](../internal/journal/store.go) checks checkout identity. | [Ownership](../tests/ownership.sh), [remount](../tests/remount.sh) |
 | Layout and recovery | [Layout matching](../internal/app/evolution.go) and [local history](../internal/app/migrations.go) determine eligible moves. The [workspace adapter](../internal/workspace/migrations.go) executes them. | [Migrations](../tests/migrations.sh), [evolution](../tests/evolution.sh) |
 | Recursive commands | [Tree sync](../internal/app/tree.go) finds nested spaces and checks existing roots before writes. The [CLI](../internal/cli/presentation.go) converts reports into text, JSON and exit codes. [Main](../main.go) supplies adapters. | [Tree](../tests/tree.sh), [CLI automation](../tests/cli.sh) |

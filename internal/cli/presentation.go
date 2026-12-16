@@ -130,8 +130,6 @@ func present(item any) (any, string) {
 			m["reason"] = "unsafe path or expected a folder"
 		}
 		return m, line
-	case app.RegisteredSpace:
-		return map[string]string{"name": v.Name, "path": v.Path}, v.Name + " " + v.Path
 	case app.SpaceNode:
 		return v, v.Name + " " + v.Path
 	case app.Adoption:

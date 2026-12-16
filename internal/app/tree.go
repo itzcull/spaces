@@ -10,51 +10,12 @@ import (
 	"github.com/itzcull/spaces/internal/resource"
 )
 
-// Host declarations have no spaces.json marker for filesystem checks to find.
-func (o execution) protectChildren(root string, m manifest) error {
+func (m manifest) checkMoveExclusions() error {
 	for _, version := range m.Migrations {
 		for _, op := range version {
 			for _, exclude := range m.Config.Exclude {
 				if overlaps(op.From, exclude) || overlaps(op.To, exclude) {
 					return fail(MigrationEndpoint, "move overlaps excluded path: %s", exclude)
-				}
-			}
-		}
-	}
-	for _, entry := range o.registry {
-		if !entry.hostDefined() {
-			continue
-		}
-		child, err := o.Locations.Canonical(entry.Root)
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(root, child)
-		if err != nil || rel == "." || !filepath.IsLocal(rel) {
-			continue
-		}
-		boundary := resource.PathKey(rel)
-		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
-		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
-		for key, typ := range m.Config.Types {
-			for name, t := range typ.Templates {
-				if conflict(t.Source) {
-					return fmt.Errorf("types.%s.templates.%s: protected host space: %s", key, name, t.Source)
-				}
-			}
-		}
-		if blocked(".spaces") {
-			return fmt.Errorf("protected host space: %s", child)
-		}
-		for _, p := range m.Directories {
-			if conflict(p) {
-				return &PathConflict{p}
-			}
-		}
-		for _, version := range m.Migrations {
-			for _, op := range version {
-				if blocked(op.From) || blocked(op.To) {
-					return fail(MigrationEndpoint, "refusing to move host space: %s", child)
 				}
 			}
 		}
@@ -68,11 +29,9 @@ func overlaps(a, b string) bool {
 }
 
 type SpaceNode struct {
-	Name       string `json:"name"`
-	Path       string `json:"path"`
-	Parent     string `json:"parent,omitempty"`
-	item       registration
-	configPath string
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Parent string `json:"parent,omitempty"`
 }
 
 type spaceEntry struct {
@@ -86,16 +45,6 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 		return nil
 	}
 	parents := map[string]string{".": c.Root}
-	skipped := map[string]bool{}
-	for _, item := range o.registry {
-		if item.hostDefined() {
-			path, err := o.Locations.Canonical(item.Root)
-			if err != nil {
-				return err
-			}
-			skipped[resource.PathKey(path)] = true
-		}
-	}
 	return o.Layouts.Walk(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -107,7 +56,7 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 		if err != nil {
 			return err
 		}
-		if c.excluded(rel) || skipped[resource.PathKey(path)] || strings.EqualFold(entry.Name(), ".git") || strings.EqualFold(entry.Name(), ".spaces") {
+		if c.excluded(rel) || strings.EqualFold(entry.Name(), ".git") || strings.EqualFold(entry.Name(), ".spaces") {
 			if entry.IsDir() {
 				return filepath.SkipDir
 			}
@@ -141,11 +90,11 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 	})
 }
 
-func (o execution) forRoot(command, configPath string) execution {
-	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, Target: Target{ConfigPath: configPath}}, out: &Report{}}
+func (o execution) forRoot(command string) execution {
+	return execution{Service: o.Service, Request: Request{Command: command}, out: &Report{}}
 }
 
-func (o execution) tree(roots []SpaceNode) (bool, error) {
+func (o execution) tree(root string) (bool, error) {
 	var nodes []SpaceNode
 	seen := map[string]bool{}
 	var physical []fs.FileInfo
@@ -166,7 +115,7 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 			}
 		}
 		physical = append(physical, info)
-		m, err := loadManifest(n.Path, n.item, o.forRoot("inspect", n.configPath))
+		m, err := loadManifest(n.Path, o.forRoot("inspect"))
 		if err != nil {
 			return err
 		}
@@ -174,11 +123,6 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 		nodes = append(nodes, n)
 		var children []SpaceNode
 		err = o.walkSpace(n.Path, m.Config, func(path string) {
-			for _, root := range roots {
-				if resource.PathKey(path) == resource.PathKey(root.Path) {
-					return
-				}
-			}
 			children = append(children, SpaceNode{Parent: n.Path, Path: path})
 		}, nil)
 		if err != nil {
@@ -194,14 +138,12 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 		}
 		return nil
 	}
-	for _, n := range roots {
-		if err := visit(n); err != nil {
-			o.out.Phase = "discovery"
-			if o.out.Root == "" {
-				o.out.Root = n.Path
-			}
-			return false, err
+	if err := visit(SpaceNode{Path: root}); err != nil {
+		o.out.Phase = "discovery"
+		if o.out.Root == "" {
+			o.out.Root = root
 		}
+		return false, err
 	}
 	if o.Command == "list" {
 		for _, n := range nodes {
@@ -211,9 +153,9 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 	}
 	if o.Command == "sync" {
 		for _, n := range nodes {
-			probe := o.forRoot("plan", n.configPath)
+			probe := o.forRoot("plan")
 			probe.preflight = true
-			if _, err := probe.execute(n.Path, n.item); err != nil {
+			if _, err := probe.execute(n.Path); err != nil {
 				o.out.Root = n.Path
 				o.out.Phase = "preflight"
 				return false, fmt.Errorf("preflight %s: %w", n.Path, err)
@@ -222,10 +164,10 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 	}
 	drift := false
 	for i, n := range nodes {
-		step := o.forRoot(o.Command, n.configPath)
+		step := o.forRoot(o.Command)
 		step.out.Root = n.Path
 		o.emit(step.out)
-		stepDrift, err := step.execute(n.Path, n.item)
+		stepDrift, err := step.execute(n.Path)
 		step.out.Drift, step.out.Err = stepDrift, err
 		o.out.Changed = o.out.Changed || step.out.Changed
 		if err != nil {
@@ -244,12 +186,12 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 	return drift, nil
 }
 
-func (o execution) doctor(root string, item registration) (bool, error) {
+func (o execution) doctor(root string) (bool, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(Diagnostic{path, severity, reason, action})
 	}
-	probe := o.forRoot("doctor", o.ConfigPath)
-	drift, err := probe.execute(root, item)
+	probe := o.forRoot("doctor")
+	drift, err := probe.execute(root)
 	if err != nil {
 		action := "review config validate and plan"
 		switch FailureCodeOf(err) {

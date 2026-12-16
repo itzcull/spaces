@@ -262,7 +262,7 @@ func (o execution) generate(root string, m manifest, s *state) error {
 	if !t.Draft {
 		// A proposal must pass the same checks as a plan before it can replace the baseline.
 		m.addTransition(t)
-		if err := o.protectChildren(root, m); err != nil {
+		if err := m.checkMoveExclusions(); err != nil {
 			return err
 		}
 		pending, err := s.pendingVersions(o.Layouts, root, m)

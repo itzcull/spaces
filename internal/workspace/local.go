@@ -9,15 +9,6 @@ import (
 
 type Local struct{}
 
-func (Local) Registry() (string, []byte, error) {
-	path := os.Getenv("SPACES_REGISTRY")
-	if path == "" {
-		return "", nil, nil
-	}
-	data, err := os.ReadFile(path)
-	return path, data, err
-}
-
 func (Local) Absolute(path string) (string, error)               { return filepath.Abs(path) }
 func (Local) Stat(path string) (os.FileInfo, error)              { return os.Stat(path) }
 func (Local) SameFile(a, b os.FileInfo) bool                     { return os.SameFile(a, b) }
@@ -33,7 +24,7 @@ func (l Local) CreateRoot(root string) error {
 	return os.Mkdir(root, os.ModePerm)
 }
 
-// A registered root can be missing before the first sync.
+// Init can create a root whose parent directories do not exist yet.
 func (l Local) Canonical(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if !os.IsNotExist(err) {

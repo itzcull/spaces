@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -10,17 +9,17 @@ import (
 )
 
 type Target struct {
-	Path, Space, ConfigPath string
-	Recursive               bool
+	Path, ConfigPath string
+	Recursive        bool
 }
 
 type Request struct {
 	Target
-	Command                        string
-	DryRun, Fresh, DirectoriesOnly bool
-	Argument                       string
-	Title, Template, Folder        string
-	Moves                          []string
+	Command                 string
+	DryRun, Fresh           bool
+	Argument                string
+	Title, Template, Folder string
+	Moves                   []string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -38,7 +37,6 @@ func (svc Service) Sync(target Target) Report {
 type execution struct {
 	Service
 	Request
-	registry  map[string]registration
 	preflight bool
 	out       *Report
 }
@@ -67,18 +65,18 @@ func (o execution) run() (bool, error) {
 	if o.DryRun && o.Command != "adopt" {
 		return false, errors.New("dry run requires adopt")
 	}
-	if (o.Fresh || o.DirectoriesOnly) && o.Command != "sync" {
-		return false, errors.New("fresh and directories-only require sync")
+	if o.Fresh && o.Command != "sync" {
+		return false, errors.New("fresh requires sync")
 	}
-	if o.Recursive && (o.DirectoriesOnly || o.Fresh) || o.Fresh && o.DirectoriesOnly {
-		return false, errors.New("use --recursive, --fresh or --directories-only separately")
+	if o.Recursive && o.Fresh {
+		return false, errors.New("use --recursive or --fresh separately")
 	}
 	if o.Recursive && o.Command != "list" && o.Command != "sync" && o.Command != "check" && o.Command != "plan" {
 		return false, errors.New("unsupported recursive operation")
 	}
-	target, space := o.Path, o.Space
+	target := o.Path
 	creating := o.Command == "init" || o.Command == "adopt"
-	if space != "" && (target != "" || o.ConfigPath != "") || o.ConfigPath != "" && creating != (target != "") {
+	if o.ConfigPath != "" && creating != (target != "") {
 		return false, fail(InvalidSelector, "conflicting selectors or extra arguments")
 	}
 	if target == "" {
@@ -88,76 +86,32 @@ func (o execution) run() (bool, error) {
 		if filepath.Base(o.ConfigPath) != resource.Declaration {
 			return false, fail(InvalidSelector, "select a %s file", resource.Declaration)
 		}
-		// A configuration directory is a path, even if its basename is registered.
-		path, err := o.Locations.Absolute(o.ConfigPath)
-		if err != nil {
-			return false, err
-		}
-		o.ConfigPath = path
-		target = filepath.Dir(path)
+		target = filepath.Dir(o.ConfigPath)
 	}
-	if space != "" {
-		target = space
-	}
-	registry := map[string]registration{}
-	path, data, err := o.Locations.Registry()
-	if err != nil {
-		return false, err
-	}
-	if path != "" {
-		if json.Unmarshal(data, &registry) != nil || registry == nil {
-			return false, fmt.Errorf("invalid registry: %s", path)
-		}
-	}
-	o.registry = registry
-	if space != "" && registry[space].Root == "" {
-		return false, fail(InvalidSelector, "unknown space %s", space)
-	}
-	if o.Command == "list" && o.Recursive && o.Path == "" && space == "" && o.ConfigPath == "" && len(registry) > 0 {
-		var roots []SpaceNode
-		for _, name := range sortedKeys(registry) {
-			root, item, err := o.resolveTarget(registry, name)
-			if err != nil {
-				return false, err
-			}
-			roots = append(roots, SpaceNode{Name: name, Path: root, item: item})
-		}
-		return o.tree(roots)
-	}
-	if o.Command == "list" && !o.Recursive {
-		if space != "" || o.ConfigPath != "" || o.Path != "" {
-			return false, fail(InvalidSelector, "list requires --recursive to select a root")
-		}
-		for _, name := range sortedKeys(registry) {
-			p := registry[name].Root
-			o.emit(RegisteredSpace{Name: name, Path: p})
-		}
-		return false, nil
-	}
-	root, item, err := o.resolveTarget(registry, target)
+	root, err := o.resolveTarget(target)
 	if err != nil {
 		return false, err
 	}
 	if o.Recursive {
-		return o.tree([]SpaceNode{{Path: root, item: item, configPath: o.ConfigPath}})
+		return o.tree(root)
 	}
 	if o.Command == "doctor" {
-		return o.doctor(root, item)
+		return o.doctor(root)
 	}
-	return o.execute(root, item)
+	return o.execute(root)
 }
 
-func (opt execution) execute(root string, item registration) (drift bool, resultErr error) {
+func (opt execution) execute(root string) (drift bool, resultErr error) {
 	opt.out.Root = root
-	m, err := loadManifest(root, item, opt)
+	m, err := loadManifest(root, opt)
 	if err != nil {
 		return false, err
 	}
 	opt.out.Source = m.Source
-	if m.Source == "" {
-		opt.out.Source = "host registry"
-	}
 	switch opt.Command {
+	case "list":
+		opt.emit(SpaceNode{Name: m.Config.Name, Path: root})
+		return false, nil
 	case "adopt":
 		if opt.DryRun {
 			opt.data(m.Config)
@@ -169,9 +123,6 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		opt.data(m.Config)
 		return false, nil
 	case "config validate":
-		if err := opt.protectChildren(root, m); err != nil {
-			return false, err
-		}
 		for _, dir := range m.Directories {
 			if _, err := m.checkedFolder(opt.Files, root, dir); err != nil {
 				return false, err
@@ -210,7 +161,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 	if err := m.loadTransitions(opt.Files, root); err != nil {
 		return false, fail(MigrationHistory, "%w", err)
 	}
-	if err := opt.protectChildren(root, m); err != nil {
+	if err := m.checkMoveExclusions(); err != nil {
 		return false, err
 	}
 	m.Fresh = opt.Fresh
@@ -324,7 +275,7 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 		if err := opt.synchronize(root, m, changes); err != nil {
 			return false, err
 		}
-		if opt.Command == "sync" && !opt.DirectoriesOnly {
+		if opt.Command == "sync" {
 			state.Synced = m.Config
 			return false, state.save()
 		}

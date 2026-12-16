@@ -20,9 +20,6 @@ func (m *memorySpace) service() app.Service {
 	return app.Service{Layouts: memoryLayouts{space: m}, Files: m, Locations: m, Locks: m, Journals: m}
 }
 
-func (m *memorySpace) Registry() (string, []byte, error) {
-	return "registry", []byte(`{"study":{"root":"study"}}`), nil
-}
 func (m *memorySpace) Absolute(p string) (string, error)    { return path.Clean(p), nil }
 func (m *memorySpace) Canonical(p string) (string, error)   { return p, nil }
 func (m *memorySpace) SameFile(a, b fs.FileInfo) bool       { return a.Sys() == b.Sys() }
@@ -71,7 +68,7 @@ func study() *memorySpace {
 func TestPlanAndCheckLeaveTheSpaceUnchangedUntilSync(t *testing.T) {
 	space := study()
 	service := space.service()
-	target := app.Target{Space: "study"}
+	target := app.Target{Path: "study"}
 	plan := service.Plan(target)
 	if plan.Err != nil || plan.Root != "study" || len(plan.Items) != 1 {
 		t.Fatalf("plan: %+v", plan)
@@ -96,8 +93,8 @@ func TestPlanAndCheckLeaveTheSpaceUnchangedUntilSync(t *testing.T) {
 func TestUnsupportedWriteModesCannotFallBackToAFullSync(t *testing.T) {
 	for _, request := range []app.Request{
 		{Command: "sync", DryRun: true},
-		{Command: "init", DirectoriesOnly: true},
-		{Command: "sync", Fresh: true, DirectoriesOnly: true},
+		{Command: "init", Fresh: true},
+		{Command: "sync", Fresh: true, Target: app.Target{Recursive: true}},
 	} {
 		space := study()
 		request.Path = "study"
@@ -164,7 +161,7 @@ func listedPaths(t *testing.T, report app.Report) []string {
 
 const emptySpace = `{"version":1,"name":"lab","root":"tree","types":{"tree":{"kind":"folder","accepts":["tree"]}}}`
 
-func TestRecursiveListFindsUnlistedSpacesAtAnyDepth(t *testing.T) {
+func TestRecursiveListFindsSpacesAtAnyDepth(t *testing.T) {
 	service := treeService(map[string]string{
 		"lab/spaces.json":                         emptySpace,
 		"lab/projects/apollo/spaces.json":         emptySpace,
@@ -199,7 +196,7 @@ func TestRecursiveListUsesEachSpacesOwnExclusions(t *testing.T) {
 	}
 }
 
-func TestRecursiveCheckEnforcesAnUnlistedDeclaration(t *testing.T) {
+func TestRecursiveCheckEnforcesANestedDeclaration(t *testing.T) {
 	service := treeService(map[string]string{
 		"lab/spaces.json":                 emptySpace,
 		"lab/projects/apollo/spaces.json": `{"version":1,"name":"apollo","root":"root","types":{"root":{"kind":"folder","requires":{"reports":"empty"}},"empty":{"kind":"folder","accepts":[]}}}`,
@@ -225,20 +222,5 @@ func TestRecursiveCheckRefusesAnInvalidNestedDeclaration(t *testing.T) {
 	got := service.Check(app.Target{Path: "lab", Recursive: true})
 	if app.FailureCodeOf(got.Err) != app.ChildConflict || got.Root != "lab/apollo" || got.Phase != "discovery" {
 		t.Fatalf("got %+v", got)
-	}
-}
-
-type registeredSpaces struct{ app.Locations }
-
-func (registeredSpaces) Registry() (string, []byte, error) {
-	return "registry", []byte(`{"apollo":{"root":"lab/apollo"},"lab":{"root":"lab"}}`), nil
-}
-
-func TestListingTheRegistryShowsANestedRegisteredSpaceOnce(t *testing.T) {
-	service := treeService(map[string]string{"lab/spaces.json": emptySpace, "lab/apollo/spaces.json": emptySpace})
-	service.Locations = registeredSpaces{service.Locations}
-	got := listedPaths(t, service.Run(app.Request{Command: "list", Target: app.Target{Recursive: true}}))
-	if !slices.Equal(got, []string{"lab/apollo", "lab"}) {
-		t.Fatalf("got %v", got)
 	}
 }

@@ -18,7 +18,6 @@ type Service struct {
 }
 
 type Locations interface {
-	Registry() (path string, data []byte, err error)
 	Absolute(string) (string, error)
 	Canonical(string) (string, error)
 	Stat(string) (fs.FileInfo, error)

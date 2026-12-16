@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-unset SPACES_REGISTRY
 
 expect 2 init "$tmp/design room"
 grep 'design room.*--config' "$tmp/err"

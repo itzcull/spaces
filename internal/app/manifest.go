@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,16 +9,6 @@ import (
 
 	"github.com/itzcull/spaces/internal/resource"
 )
-
-type registration struct {
-	Declaration json.RawMessage `json:"declaration"`
-	Root        string          `json:"root"`
-	Home        string          `json:"home"`
-}
-
-func (r registration) hostDefined() bool {
-	return len(r.Declaration) > 0 && string(r.Declaration) != "null"
-}
 
 type manifest struct {
 	Versions    []transition
@@ -39,85 +28,26 @@ type move struct {
 	To         string `json:"to"`
 }
 
-func (opt Service) resolveTarget(registry map[string]registration, target string) (string, registration, error) {
-	var item registration
-	var named bool
-	if !filepath.IsAbs(target) {
-		item, named = registry[target]
-	}
-	if named {
-		target = item.Root
-	}
-	if target == "" {
-		return "", item, errors.New("empty space root")
-	}
+func (opt Service) resolveTarget(target string) (string, error) {
 	path, err := opt.Locations.Absolute(target)
 	if err != nil {
-		return "", item, err
+		return "", err
 	}
 	info, err := opt.Files.Lookup(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", item, err
+		return "", err
 	}
 	if info != nil && (info.Mode()&fs.ModeSymlink != 0 || !info.IsDir()) {
-		return "", item, fmt.Errorf("expected a directory, not a link or file: %s", path)
+		return "", fmt.Errorf("expected a directory, not a link or file: %s", path)
 	}
-	root, err := opt.Locations.Canonical(path)
-	if err != nil {
-		return "", item, err
-	}
-	if !named {
-		for _, entry := range registry {
-			registered, err := opt.Locations.Canonical(entry.Root)
-			other, statErr := opt.Locations.Stat(entry.Root)
-			if (err == nil && registered == root) || (info != nil && statErr == nil && opt.Locations.SameFile(info, other)) {
-				item = entry
-				break
-			}
-		}
-	}
-	if item.Home != "" {
-		home, err := opt.Locations.Canonical(item.Home)
-		if err != nil {
-			return "", item, err
-		}
-		rel, err := filepath.Rel(item.Home, item.Root)
-		if err != nil || !filepath.IsLocal(rel) {
-			return "", item, fmt.Errorf("invalid host path: %s", item.Root)
-		}
-		registered, err := opt.Locations.Canonical(item.Root)
-		if err != nil || registered != filepath.Join(home, rel) {
-			return "", item, fmt.Errorf("refusing linked host path: %s", item.Root)
-		}
-		root = registered
-	}
-	return root, item, nil
+	return opt.Locations.Canonical(path)
 }
 
-func loadManifest(root string, item registration, opt execution) (manifest, error) {
+func loadManifest(root string, opt execution) (manifest, error) {
 	local := filepath.Join(root, resource.Declaration)
 	info, err := opt.Files.Lookup(local)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return manifest{}, err
-	}
-	if item.hostDefined() {
-		if opt.Command == "init" || opt.Command == "adopt" {
-			return manifest{}, errors.New("space already declared by host")
-		}
-		if info != nil || opt.ConfigPath != "" {
-			return manifest{}, errors.New("both host and checkout declare this space")
-		}
-		m, err := Resolve(item.Declaration)
-		if err != nil {
-			return m, fmt.Errorf("host declaration: %w", err)
-		}
-		if opt.Command == "sync" {
-			if err := opt.protectChildren(root, m); err != nil {
-				return m, err
-			}
-			return m, opt.Files.EnsureDir(root)
-		}
-		return m, nil
 	}
 	if opt.Command == "init" || opt.Command == "adopt" {
 		if info != nil {
@@ -153,9 +83,6 @@ func (opt execution) createDeclaration(root, local string) (manifest, error) {
 		if opt.ConfigPath == "" && !namePattern.MatchString(filepath.Base(root)) {
 			return m, fmt.Errorf("%w; try spaces %s %q --config INPUT", err, opt.Command, root)
 		}
-		return m, err
-	}
-	if err := opt.protectChildren(root, m); err != nil {
 		return m, err
 	}
 	m.Source = local

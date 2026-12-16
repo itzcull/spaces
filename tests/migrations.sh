@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-unset SPACES_REGISTRY
 echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"old":"notes","work":"work"}},"work":{"kind":"folder","accepts":[]},"notes":{"kind":"folder","accepts":["note","extra"]},"note":{"kind":"file","extensions":["md"],"name":"a"},"extra":{"kind":"folder","accepts":[]}}}' > "$tmp/input"
 root="$tmp/docs"
 expect 0 init "$root" --config "$tmp/input"

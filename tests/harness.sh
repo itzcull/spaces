@@ -3,7 +3,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export SPACES_REGISTRY="$tmp/registry.json"
 export XDG_STATE_HOME="$tmp/state"
 if [[ -z ${SPACES_CLI:-} ]]; then
   SPACES_CLI="$tmp/spaces"

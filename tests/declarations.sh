@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-unset SPACES_REGISTRY
 root="$tmp/study"
 mkdir "$root"
 reject() {
