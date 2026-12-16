@@ -201,7 +201,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 	}
 	switch opt.Command {
-	case "check", "doctor":
+	case "plan", "check", "doctor", "inspect", "sync", "content create":
 		if err := opt.inspectContents(root, &m); err != nil {
 			return false, err
 		}

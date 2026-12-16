@@ -18,6 +18,38 @@ const workspace = `{
  "empty":{"kind":"folder","accepts":[]}
  }}`
 
+func TestEachDomainRequiresItsOwnIndexAndCollection(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json":                  workspace,
+		"lab/design/README.md":             "# Scope",
+		"lab/design/domains/sub/README.md": "# Scope",
+		"lab/repos/project-a/spaces.json":  "invalid",
+		"lab/repos/project-a/notes.txt":    "private",
+	})
+	target := app.Target{Path: "lab", Recursive: true}
+	if got := svc.Sync(target); got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	for _, p := range []string{"research/domains", "design/domains/sub/domains", "empty"} {
+		if info, err := svc.Files.Lookup("lab/" + p); err != nil || !info.IsDir() {
+			t.Errorf("missing %s: %v", p, err)
+		}
+	}
+	if _, err := svc.Files.Lookup("lab/research/README.md"); err == nil {
+		t.Fatal("sync created a user file")
+	}
+	got := svc.Check(app.Target{Path: "lab"})
+	if got.Err != nil || !got.Drift || len(got.Items) != 1 || got.Items[0] != (app.FileFinding{Path: "research/README.md", Reason: "missing_file"}) {
+		t.Fatalf("check: %+v", got)
+	}
+	if err := svc.Files.CreateFile("lab/research/README.md", []byte("# Scope")); err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.Check(target); got.Err != nil || got.Drift || len(got.Items) != 1 {
+		t.Fatalf("recursive check: %+v", got)
+	}
+}
+
 func TestCheckRejectsUnexpectedEmptyFoldersAndWrongKinds(t *testing.T) {
 	svc := treeService(map[string]string{"lab/spaces.json": workspace, "lab/repos/notes.txt": "", "lab/design/README.md": "# Missing", "lab/research/README.md/file": "x"})
 	for _, p := range []string{"lab/empty/extra", "lab/repos/Bad Name", "lab/design/domains", "lab/research/domains"} {

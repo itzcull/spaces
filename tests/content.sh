@@ -97,6 +97,14 @@ mv "$tmp/config" "$root/spaces.json"
 expect 2 "${create[@]}" --template series --folder Notes
 grep -q ambiguous_type "$tmp/err"
 [[ ! -e $root/Notes/12-new-note.md ]]
+# Select a specific instance when several folders share one type.
+mkdir -p "$root/Projects/alpha" "$root/Projects/beta"
+jq '.types.root.requires.Projects="projects" |
+    .types.projects={kind:"folder",accepts:["archive"]}' "$root/spaces.json" > "$tmp/config"
+mv "$tmp/config" "$root/spaces.json"
+expect 0 "${create[@]}" --template plain --folder Projects/beta --json
+jq -e '.data=="Projects/beta/new-note.md"' "$tmp/out"
+[[ ! -e $root/Projects/alpha/new-note.md ]]
 printf 'modified\n' > "$root/templates/start.md"
 expect 2 "${create[@]}" --template series --folder Notes
 [[ ! -e $root/Notes/12-new-note.md ]]

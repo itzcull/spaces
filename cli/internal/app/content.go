@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -59,6 +60,11 @@ func (c *config) classify(parent, name string, dir bool) (string, string) {
 func (o execution) inspectContents(root string, m *manifest) error {
 	check := o.Command == "check" || o.Command == "doctor"
 	err := o.walkSpace(root, m.Config, nil, func(e spaceEntry) error {
+		if e.dir && e.key != "" && m.folders[e.rel] == "" {
+			if err := m.includeFolder(e.rel, e.key); err != nil {
+				return err
+			}
+		}
 		if !check {
 			return nil
 		}
@@ -87,6 +93,7 @@ func (o execution) inspectContents(root string, m *manifest) error {
 	if err != nil {
 		return err
 	}
+	slices.Sort(m.Directories)
 	if check {
 		for _, rel := range sortedKeys(m.files) {
 			m.findings = append(m.findings, FileFinding{Path: rel, Reason: "missing_file"})

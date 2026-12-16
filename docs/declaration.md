@@ -58,7 +58,8 @@ the space name.
   inside `my-project`.
 - Reuse a folder type at many paths. A type can refer to itself through
   `accepts`, but a chain of required children cannot form a cycle.
-- `sync` creates required folders. It never creates a required file or an optional child.
+- `sync` creates required folders, including those inside existing accepted
+  folders. It never creates a required file or an optional child.
 
 ### Files
 
