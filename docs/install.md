@@ -1,7 +1,7 @@
 # Install Spaces
 
 Use [Go 1.26 or later](https://go.dev/doc/install) on macOS or Linux.
-You need Git access to the private repository to download Spaces.
+To install a release or switch versions, see [Install or update Spaces](../README.md#install-or-update-spaces).
 
 ## From a checkout
 
@@ -12,19 +12,13 @@ including local edits.
 go install .
 ```
 
-## From GitHub
+## From the development branch
 
-Configure [private module access](https://go.dev/ref/mod#private-modules)
-for `github.com/itzcull/spaces`. To install the development branch without
-changing your Go settings, run:
+To try the latest commit on `main` without a local checkout, run:
 
 ```sh
-GOPRIVATE=github.com/itzcull/spaces go install github.com/itzcull/spaces@main
+go install github.com/itzcull/spaces@main
 ```
-
-Once a release includes the [root Go module](../go.mod), use
-`@latest` instead of `@main` for the latest release. To install a specific
-release, use its Git tag instead.
 
 ## Verify the installation
 

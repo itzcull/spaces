@@ -22,26 +22,6 @@ Use [Go 1.26 or later](https://go.dev/doc/install) on macOS or Linux.
 Make sure the [Go executable directory](docs/install.md#verify-the-installation)
 is on your `PATH`.
 
-### Private repository access
-
-You need read access to this repository. If Git cannot already authenticate
-with GitHub over HTTPS, use the [GitHub CLI](https://cli.github.com/):
-
-```sh
-gh auth login
-gh auth setup-git
-```
-
-If you have not configured [private Go modules](https://go.dev/ref/mod#private-modules),
-run this once. If you already use `GOPRIVATE`, add `github.com/itzcull/spaces`
-to your comma-separated list instead of replacing it.
-
-```sh
-go env -w GOPRIVATE=github.com/itzcull/spaces
-```
-
-### Install the latest version
-
 Run these commands from any directory. Repeat them to update Spaces.
 
 ```sh
