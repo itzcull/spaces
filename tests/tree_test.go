@@ -3,6 +3,7 @@ package tests_test
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/itzcull/spaces/internal/app"
@@ -202,4 +203,58 @@ func TestDoctorDistinguishesMissingFoldersUnexpectedFilesAndInvalidConfiguration
 	write(t, "lab/spaces.json", "invalid")
 	contains(t, s.run(2, "doctor", "lab").out, "review config validate and plan")
 	absent(t, "lab/Notes")
+}
+
+func TestAnUnreadableRequiredDocumentIsNotAHealthySpace(t *testing.T) {
+	s := start(t)
+	write(t, "lab/spaces.json", `{"version":1,"name":"lab","root":"home","types":{
+ "home":{"kind":"folder","requires":{"links.md":"index"}},
+ "index":{"kind":"file","extensions":["md"],"requires":{"sections":["Links"]}}}}`)
+	write(t, "lab/links.md", "# Links")
+	s.service.Files = unreadableNote{s.service.Files}
+	for _, recursive := range []bool{false, true} {
+		got := s.service.Check(app.Target{Path: "lab", Recursive: recursive})
+		if got.Err == nil || got.Changed {
+			t.Fatalf("unreadable document: %+v", got)
+		}
+	}
+}
+
+func TestAnUnmanagedRootDoesNotDiscoverNestedDeclarations(t *testing.T) {
+	s := start(t)
+	write(t, "lab/spaces.json", `{"version":1,"name":"lab","root":"home","types":{"home":{"kind":"folder"}}}`)
+	write(t, "lab/private/spaces.json", "invalid")
+	s.run(0, "check", "lab", "--recursive")
+	if list := s.json(0, "list", "lab", "--recursive").Items; len(list) != 1 || list[0]["name"] != "lab" {
+		t.Fatalf("discovered unmanaged roots: %+v", list)
+	}
+}
+
+func TestSyncRejectsLinkedDeclarationsAndSnapshots(t *testing.T) {
+	s := start(t)
+	write(t, "input", study)
+	must(t, os.Mkdir("lab", 0755))
+	must(t, os.Symlink(s.base+"/input", "lab/spaces.json"))
+	got := s.json(2, "sync", "lab", "--recursive")
+	if got.Root != s.base+"/lab" || got.Phase != "discovery" {
+		t.Fatalf("linked declaration: %+v", got)
+	}
+	must(t, os.Remove("lab/spaces.json"))
+	write(t, "lab/spaces.json", study)
+	must(t, os.Mkdir("lab/.spaces", 0755))
+	must(t, os.Symlink(s.base+"/input", "lab/.spaces/snapshot.json"))
+	contains(t, s.run(2, "sync", "lab").err, "linked path")
+	absent(t, "lab/Notes", "state")
+}
+
+func TestInvalidInputsNeverFallBackToDefaultInitialization(t *testing.T) {
+	s := start(t)
+	write(t, "input", "not JSON")
+	failed := s.run(2, "init", "lab", "--config", "input")
+	if strings.Contains(failed.err, "try spaces init") {
+		t.Fatalf("invalid input treated as implicit declaration: %s", failed.err)
+	}
+	s.run(2, "init", "input/nested")
+	s.run(2, "sync", "input")
+	absent(t, "lab")
 }

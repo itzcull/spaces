@@ -92,6 +92,9 @@ func TestPlanAndCheckLeaveTheSpaceUnchangedUntilSync(t *testing.T) {
 
 func TestUnsupportedWriteModesCannotFallBackToAFullSync(t *testing.T) {
 	for _, request := range []app.Request{
+		{Command: "unknown"},
+		{Command: "sync", Moves: []string{"old=new"}},
+		{Command: "adopt", Target: app.Target{Recursive: true}},
 		{Command: "sync", DryRun: true},
 		{Command: "init", Fresh: true},
 		{Command: "sync", Fresh: true, Target: app.Target{Recursive: true}},
