@@ -84,7 +84,9 @@ rename folders to match a changed declaration before planning the move.
 
 ## Contributing
 
-See the [Go architecture](docs/architecture-plan.md) for the application interface, adapters and tests.
+See the [Go architecture](ARCHITECTURE.md) for the application interface,
+adapters and tests. The [architecture decision records](adrs/) explain
+why we chose the current design.
 
 The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
 Use `bash tests/standalone.sh` for the offline CLI. The layouts, evolution,

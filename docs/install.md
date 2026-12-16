@@ -31,8 +31,7 @@ command -v spaces
 spaces --version
 ```
 
-Check that your shell selects the executable you installed. The CLI reads
-the [Go build information](https://pkg.go.dev/runtime/debug#ReadBuildInfo).
-It reports `dev` if the build has no module version.
+Check that your shell selects the executable you installed. If the build
+has no module version, `spaces --version` reports `dev`.
 
 Installing Spaces does not migrate a space. See [upgrade and recovery](lifecycle.md).

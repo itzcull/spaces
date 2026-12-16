@@ -3,7 +3,7 @@
 ## Status
 
 Accepted. [ADR-0002](ADR-0002-recursive-folder-types.md) supersedes the folder and
-content type model only. See the [declaration reference](../declaration.md)
+content type model only. See the [declaration reference](../docs/declaration.md)
 for current support.
 
 - Date: 2026-12-16
@@ -140,7 +140,7 @@ Neutral:
 
 - `sync` creates only the declared folders.
 - The CLI contains no code or tests for space.json.
-- The [declaration schema](../../schema/space.schema.json) and the CLI
+- The [declaration schema](../schema/space.schema.json) and the CLI
   accept and reject the same test declarations.
 - A parent space does not read or change files in a nested space.
 - `config validate` rejects a template that does not meet its contract.

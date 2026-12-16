@@ -1,9 +1,9 @@
 # Ownership
 
-- Create missing declared directories. Never prune extra paths.
-- If a file or symbolic link blocks a declared folder, stop before writing.
-- Leave user files unchanged. Only an explicit [migration](lifecycle.md)
-  can move folders. Do not merge directories or move nested spaces.
+- `spaces sync` creates missing required folders. It never removes extra paths.
+- If a file or symbolic link blocks a required folder, sync stops before writing.
+- Sync leaves your files unchanged. Only an explicit [migration](lifecycle.md)
+  can move folders. Spaces does not merge folders or move nested spaces.
 - Review `spaces plan --recursive` before you sync a tree. Each
   [nested space](declaration.md#nested-spaces) owns its folders.
 

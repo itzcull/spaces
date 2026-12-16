@@ -83,7 +83,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 }
 
 func TestSchemaAcceptsTheDocumentedVersion1Example(t *testing.T) {
-	for _, path := range []string{"../docs/declaration.md", "../docs/decisions/ADR-0002-recursive-folder-types.md"} {
+	for _, path := range []string{"../docs/declaration.md", "../adrs/ADR-0002-recursive-folder-types.md"} {
 		doc, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)

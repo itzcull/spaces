@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted and implemented. See the [declaration reference](../declaration.md).
+Accepted and implemented. See the [declaration reference](../docs/declaration.md).
 
 - Date: 2026-12-16
 - Decider: Will Cullen
@@ -126,7 +126,7 @@ children: no finite folder tree can satisfy them.
 - Omitting both child properties stops inspection. An accidental omission
   can hide drift. Review these boundaries when adopting a declaration.
 - A type can have many instances. Its key cannot identify a particular
-  folder during a [migration](../lifecycle.md#change-a-folder-path).
+  folder during a [migration](../docs/lifecycle.md#change-a-folder-path).
   Require explicit source and destination paths. Do not infer a move
   from a shared type.
 - This decision does not introduce minimum or maximum counts for unnamed
