@@ -10,12 +10,15 @@ import (
 func TestDeclarationIdentifiesInvalidNamingRules(t *testing.T) {
 	for _, test := range []struct{ rules, rule, reason string }{
 		{`"slug":"(?=x)"`, `"name":"study"`, "namingRules.slug"},
-		{`"slug":""`, `"namingRule":"slug"`, "namingRules.slug"},
+		{`"slug":""`, `"namingRule":{"$ref":"#/namingRules/slug"}`, "namingRules.slug"},
 		{`"Bad":"study"`, `"namingRule":"Bad"`, "invalid naming rule key"},
-		{`"slug":"study"`, `"namingRule":"missing"`, `types.root: unknown naming rule "missing"`},
-		{`"slug":"study"`, `"namingRule":"slug","name":"study"`, "name and namingRule"},
-		{`"slug":"lab"`, `"namingRule":"slug"`, "does not match root type"},
+		{`"slug":"study"`, `"namingRule":{"$ref":"#/namingRules/missing"}`, `unknown naming rule "missing"`},
+		{`"slug":"study"`, `"namingRule":{"$ref":"#/namingRules/slug"},"name":"study"`, "name and namingRule"},
+		{`"slug":"lab"`, `"namingRule":{"$ref":"#/namingRules/slug"}`, "does not match root type"},
 		{`"slug":"study"`, `"name":"slug"`, "does not match root type"},
+		{`"slug":"study"`, `"namingRule":"#/namingRules/slug"`, "does not match root type"},
+		{`"slug":"study"`, `"namingRule":"(?=x)"`, "types.root: namingRule"},
+		{`"slug":"study"`, `"namingRule":{"$ref":"#/namingRules/slug","$ref":"#/namingRules/slug"}`, "duplicate key"},
 	} {
 		data := `{"version":1,"name":"study","root":"root","namingRules":{` + test.rules +
 			`},"types":{"root":{"kind":"folder",` + test.rule + `}}}`

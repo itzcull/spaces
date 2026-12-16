@@ -13,7 +13,7 @@ const studio = `{"version":1,"name":"studio","root":"root","namingRules":{"word"
  "root":{"kind":"folder","requires":{"Client Work":"work"}},
  "work":{"kind":"folder","requires":{"Notes":"notes"}},
  "notes":{"kind":"folder","accepts":["note"]},
- "note":{"kind":"file","extensions":["md"],"namingRule":"word"}}}`
+ "note":{"kind":"file","extensions":["md"],"namingRule":{"$ref":"#/namingRules/word"}}}}`
 
 func TestAdoptionRecordsTheReviewedLayoutButLeavesProvisioningToSync(t *testing.T) {
 	svc := treeService(map[string]string{"input": studio, "study/meetings/a": "keep"})

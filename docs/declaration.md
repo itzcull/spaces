@@ -18,10 +18,6 @@ and the keys of types, naming rules and templates. Start with a lowercase letter
   "version": 1,
   "name": "studio",
   "root": "workspace",
-  "namingRules": {
-    "dated-note": "\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+",
-    "repository": "[a-z][a-z0-9-]*"
-  },
   "types": {
     "workspace": {
       "kind": "folder",
@@ -32,14 +28,14 @@ and the keys of types, naming rules and templates. Start with a lowercase letter
     "note": {
       "kind": "file",
       "extensions": ["md"],
-      "namingRule": "dated-note",
+      "namingRule": "\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+",
       "requires": {"fields": ["source"], "sections": ["Findings"]},
       "templates": {
         "standard": {"source": "templates/note.md", "filename": "{date}-{slug}"}
       }
     },
     "projects": {"kind": "folder", "accepts": ["index", "repository"]},
-    "repository": {"kind": "folder", "namingRule": "repository"}
+    "repository": {"kind": "folder", "namingRule": "[a-z][a-z0-9-]*"}
   },
   "exclude": ["templates", "scratch"]
 }
@@ -51,8 +47,10 @@ Each type has a `kind`: `file` or `folder`. Both kinds can restrict names.
 
 - For one exact name, set `name` to a nonempty, case-sensitive string.
   For example, `"name": "v1.0"` matches `v1.0` but not `v1x0`.
-- For a pattern, define a [Go regular expression](https://pkg.go.dev/regexp/syntax)
-  in `namingRules`. Set `namingRule` to its key, even if only one type uses it.
+- For an inline rule, set `namingRule` to a nonempty
+  [Go regular expression](https://pkg.go.dev/regexp/syntax).
+- To share a rule, define the expression in `namingRules`. Set `namingRule`
+  to an object with one field: `"$ref": "#/namingRules/<key>"`.
 - To allow any name, omit both fields. Do not use both on one type.
 
 ```json
@@ -63,29 +61,34 @@ Each type has a `kind`: `file` or `folder`. Both kinds can restrict names.
   "namingRules": {"slug": "[a-z]+(-[a-z]+)*"},
   "types": {
     "workspace": {"kind": "folder", "accepts": ["project"]},
-    "project": {"kind": "folder", "namingRule": "slug", "accepts": ["note"]},
-    "note": {"kind": "file", "namingRule": "slug", "extensions": ["md"]}
+    "project": {"kind": "folder", "namingRule": {"$ref": "#/namingRules/slug"}, "accepts": ["note"]},
+    "note": {"kind": "file", "namingRule": {"$ref": "#/namingRules/slug"}, "extensions": ["md"]}
   }
 }
 ```
 
-Both forms match the entire folder name or filename without its extension.
+Spaces matches the entire folder name or filename without its extension.
 The root type checks the space name. In this example, `field-trip/day-one.md`
 passes. The folder `field-trip2` and the file `field-trip/day-one2.md` fail.
 
-`"name": "slug"` matches only the text `slug`. Only `"namingRule": "slug"`
-uses the shared rule. Spaces rejects unknown keys and empty or invalid
-expressions, even in unused rules.
+`"namingRule": "slug"` is an inline expression. It matches only `slug`,
+even when a shared rule has that key. Only a `$ref` object selects a shared
+rule. The key must exist in this declaration. Spaces rejects external
+references, references to other fields and chains of references.
+Spaces checks every shared expression, even if no type uses it.
 
 #### Upgrade existing declarations
 
-This [breaking change](../adrs/ADR-0006-literal-type-names.md) keeps
-`version` at 1. Review every type's `name` before you run `sync`.
-An old expression such as `[a-z]+` now matches that exact text.
+These [literal name](../adrs/ADR-0006-literal-type-names.md) and
+[explicit reference](../adrs/ADR-0007-explicit-naming-rule-references.md)
+changes keep `version` at 1. Review each type before running `sync`.
+A bare key can still pass validation with a different meaning.
 
-1. Rename `patterns` to `namingRules` and `pattern` to `namingRule`.
-2. Move each inline expression into `namingRules`. Replace its `name` with
-   a `namingRule` reference. For an exact name, remove any regex escaping.
+1. For a shared rule, replace `"namingRule": "slug"` or `"pattern": "slug"`
+   with `"namingRule": {"$ref": "#/namingRules/slug"}`. If your declaration
+   uses `patterns`, rename that map to `namingRules`.
+2. If a type used `name` for an expression, move it to `namingRule`.
+   For an exact name, keep `name` and remove any regex escaping.
 3. Apply the same conversion to the [reviewed snapshot](lifecycle.md#establish-a-baseline)
    if present. Preserve its original rules and paths. Do not copy the
    current declaration over it or edit the private journal.

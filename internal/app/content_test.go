@@ -29,14 +29,33 @@ func TestCheckMatchesPunctuationInLiteralNamesExactly(t *testing.T) {
 	}
 }
 
+func TestInlineRulesNeverLookUpMatchingKeys(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json": `{
+			"version":1,"name":"lab","root":"home","namingRules":{"slug":"[a-z]+"},
+			"types":{
+				"home":{"kind":"folder","namingRule":"lab|studio","accepts":["note"]},
+				"note":{"kind":"file","namingRule":"slug","extensions":["md"]}
+			}
+		}`,
+		"lab/slug.md":  "",
+		"lab/other.md": "",
+	})
+	got := svc.Check(app.Target{Path: "lab"})
+	want := []any{app.FileFinding{Path: "other.md", Reason: "no_matching_type"}}
+	if got.Err != nil || !got.Drift || !slices.Equal(got.Items, want) {
+		t.Fatalf("got %+v, want %v", got, want)
+	}
+}
+
 func TestCheckAppliesOneNamingRuleToWholeFolderNamesAndFileStems(t *testing.T) {
 	svc := treeService(map[string]string{
 		"lab/spaces.json": `{
 			"version":1,"name":"lab","root":"home","namingRules":{"slug":"[a-z]+(-[a-z]+)*"},
 			"types":{
 				"home":{"kind":"folder","accepts":["project"]},
-				"project":{"kind":"folder","namingRule":"slug","accepts":["note"]},
-				"note":{"kind":"file","namingRule":"slug","extensions":["md"]}
+				"project":{"kind":"folder","namingRule":{"$ref":"#/namingRules/slug"},"accepts":["note"]},
+				"note":{"kind":"file","namingRule":{"$ref":"#/namingRules/slug"},"extensions":["md"]}
 			}
 		}`,
 		"lab/field-trip/notes.md":  "",
@@ -65,7 +84,7 @@ func (f unreadableAttachment) ReadFile(p string) ([]byte, error) {
 func TestCheckReportsOnlyMissingRequirementsAndSkipsAttachmentContents(t *testing.T) {
 	svc := treeService(map[string]string{
 		"lab/spaces.json": `{"version":1,"name":"lab","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","accepts":["note","attachment"]},
- "note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
+ "note":{"kind":"file","extensions":["md"],"namingRule":{"$ref":"#/namingRules/word"},"requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
  "attachment":{"kind":"file","extensions":["pdf"],"name":"data"}}}`,
 		"lab/data.pdf": "",
 		"lab/bad.md":   "---\nowner: [private\n---\n## Question\n# Results\n",

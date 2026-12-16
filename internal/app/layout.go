@@ -25,7 +25,7 @@ type config struct {
 type contentType struct {
 	Kind       string                  `json:"kind"`
 	Name       *string                 `json:"name,omitempty"`
-	NamingRule *string                 `json:"namingRule,omitempty"`
+	NamingRule json.RawMessage         `json:"namingRule,omitempty"`
 	Requires   json.RawMessage         `json:"requires,omitempty"`
 	Accepts    []string                `json:"accepts,omitzero"`
 	Extensions []string                `json:"extensions,omitzero"`
@@ -80,6 +80,32 @@ func compileNamingRule(expression string) (*regexp.Regexp, error) {
 	return regexp.Compile(`\A(?:` + expression + `)\z`)
 }
 
+func resolveNamingRule(data json.RawMessage, rules map[string]*regexp.Regexp) (*regexp.Regexp, error) {
+	if data[0] == '"' {
+		var expression string
+		if err := json.Unmarshal(data, &expression); err != nil {
+			return nil, err
+		}
+		return compileNamingRule(expression)
+	}
+
+	var ref struct {
+		Pointer string `json:"$ref"`
+	}
+	if err := decode(data, &ref); err != nil {
+		return nil, fmt.Errorf("expected an expression or a $ref object: %w", err)
+	}
+	key, ok := strings.CutPrefix(ref.Pointer, "#/namingRules/")
+	if !ok || !namePattern.MatchString(key) {
+		return nil, fmt.Errorf("expected $ref of the form #/namingRules/<key>, got %q", ref.Pointer)
+	}
+	pattern := rules[key]
+	if pattern == nil {
+		return nil, fmt.Errorf("unknown naming rule %q", key)
+	}
+	return pattern, nil
+}
+
 func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 	switch {
 	case t.Name != nil && t.NamingRule != nil:
@@ -87,10 +113,11 @@ func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 	case t.Name != nil && *t.Name == "":
 		return fmt.Errorf("name must not be empty")
 	case t.NamingRule != nil:
-		t.pattern = rules[*t.NamingRule]
-		if t.pattern == nil {
-			return fmt.Errorf("unknown naming rule %q", *t.NamingRule)
+		pattern, err := resolveNamingRule(t.NamingRule, rules)
+		if err != nil {
+			return fmt.Errorf("namingRule: %w", err)
 		}
+		t.pattern = pattern
 	}
 	switch t.Kind {
 	case "folder":

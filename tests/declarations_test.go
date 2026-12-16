@@ -36,7 +36,7 @@ const research = `{
     "root":{"kind":"folder","requires":{"Client Work":"work"}},
     "work":{"kind":"folder","requires":{"Notes":"research"}},
     "research":{"kind":"folder","accepts":["note"]},
-    "note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}
+    "note":{"kind":"file","extensions":["md"],"namingRule":{"$ref":"#/namingRules/word"},"requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}
   },"exclude":["templates"]
 }`
 
@@ -98,8 +98,8 @@ func TestConfigDiffShowsAnEditToASharedNamingRule(t *testing.T) {
 	const original = `{
 		"version":1,"name":"study","root":"home","namingRules":{"slug":"[a-z]+"},
 		"types":{
-			"home":{"kind":"folder","namingRule":"slug","accepts":["note"]},
-			"note":{"kind":"file","namingRule":"slug","extensions":["md"]}
+			"home":{"kind":"folder","namingRule":"[a-z]+","accepts":["note"]},
+			"note":{"kind":"file","namingRule":{"$ref":"#/namingRules/slug"},"extensions":["md"]}
 		}
 	}`
 	write(t, "input", original)

@@ -14,7 +14,7 @@ const workspace = `{
  "index":{"kind":"file","extensions":["md"],"name":"README","requires":{"sections":["Scope"]}},
  "note":{"kind":"file","extensions":["md"]},
  "collection":{"kind":"folder","accepts":["repository","index"]},
- "repository":{"kind":"folder","namingRule":"slug"},
+ "repository":{"kind":"folder","namingRule":{"$ref":"#/namingRules/slug"}},
  "empty":{"kind":"folder","accepts":[]}
  }}`
 

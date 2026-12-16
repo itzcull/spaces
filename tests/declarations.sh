@@ -18,7 +18,7 @@ reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folde
 reject '{"version":1,"name":"study","root":"root","types":null}' 'null'
 reject '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}}} {}' 'trailing'
 
-echo '{"version":1,"name":"study","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"research"}},"research":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"namingRule":"word","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
+echo '{"version":1,"name":"study","root":"root","namingRules":{"word":"[a-z]+"},"types":{"root":{"kind":"folder","requires":{"Client Work":"work"}},"work":{"kind":"folder","requires":{"Notes":"research"}},"research":{"kind":"folder","accepts":["note"]},"note":{"kind":"file","extensions":["md"],"namingRule":{"$ref":"#/namingRules/word"},"requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
 expect 2 config validate "$root"
 grep 'types.note.templates.short.*templates/short.md' "$tmp/err"
 mkdir "$root/templates"

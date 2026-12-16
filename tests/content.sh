@@ -12,9 +12,9 @@ cat > "$root/spaces.json" <<'JSON'
     "subfolder":{"kind":"folder","accepts":["note","archive","special","subfolder"]},
     "closed":{"kind":"folder","accepts":[]},
     "readme":{"kind":"file","extensions":["md"],"name":"README"},
-    "note":{"kind":"file","extensions":["md","txt"],"namingRule":"note"},
+    "note":{"kind":"file","extensions":["md","txt"],"namingRule":{"$ref":"#/namingRules/note"}},
     "special":{"kind":"file","extensions":["md"],"name":"both"},
-    "archive":{"kind":"file","extensions":["tar.gz"],"namingRule":"number"}
+    "archive":{"kind":"file","extensions":["tar.gz"],"namingRule":{"$ref":"#/namingRules/number"}}
   },
   "exclude":["private","ignored.txt"]
 }
@@ -59,12 +59,12 @@ cat > "$root/spaces.json" <<'JSON'
     "root":{"kind":"folder","requires":{"Notes":"notes","Archive":"archive"}},
     "notes":{"kind":"folder","accepts":["note","import"]},
     "archive":{"kind":"folder","accepts":["note"]},
-    "note":{"kind":"file","extensions":["md"],"namingRule":"note","requires":{"sections":["Findings"]},
+    "note":{"kind":"file","extensions":["md"],"namingRule":{"$ref":"#/namingRules/note"},"requires":{"sections":["Findings"]},
       "templates":{
         "plain":{"source":"templates/start.md","filename":"{slug}"},
         "series":{"source":"templates/start.md","filename":"{number}-{slug}"}
       }},
-    "import":{"kind":"file","extensions":["pdf"],"namingRule":"nonempty"}
+    "import":{"kind":"file","extensions":["pdf"],"namingRule":{"$ref":"#/namingRules/nonempty"}}
   },
   "exclude":["templates"]
 }
