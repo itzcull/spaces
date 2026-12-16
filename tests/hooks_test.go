@@ -69,3 +69,44 @@ func TestInstallationNeverWritesToCustomOrLinkedHookDirectories(t *testing.T) {
 	s.run(2, "hooks", "install")
 	absent(t, shared+"/pre-commit")
 }
+
+func TestHookOwnershipRequiresBothOriginalContentAndExecutePermission(t *testing.T) {
+	s := gitProject(t)
+	write(t, "spaces.json", study)
+	contains(t, s.run(0, "hooks", "install").out, "Installed")
+	contains(t, s.run(0, "hooks", "install").out, "already installed")
+	original := read(t, hook)
+	must(t, os.Chmod(hook, 0644))
+	s.run(2, "hooks", "install")
+	s.run(2, "hooks", "uninstall")
+	if read(t, hook) != original {
+		t.Fatal("changed disabled hook")
+	}
+	must(t, os.Chmod(hook, 0755))
+	edited := strings.Replace(original, "check", "audit", 1)
+	write(t, hook, edited)
+	s.run(2, "hooks", "install")
+	s.run(2, "hooks", "uninstall")
+	if read(t, hook) != edited {
+		t.Fatal("removed a same-length edit")
+	}
+	write(t, hook, original)
+	contains(t, s.run(0, "hooks", "uninstall").out, "Removed")
+	contains(t, s.run(0, "hooks", "uninstall").out, "No Spaces")
+}
+
+func TestLinkedWorktreeCannotManageTheSharedHook(t *testing.T) {
+	s := gitProject(t)
+	write(t, "spaces.json", study)
+	execute(t, 0, "git", "add", "spaces.json")
+	execute(t, 0, "git", "commit", "-qm", "baseline")
+	execute(t, 0, "git", "worktree", "add", "-q", "--detach", "../linked")
+	s.run(2, "hooks", "install", "../linked")
+	absent(t, hook)
+	s.run(0, "hooks", "install")
+	original := read(t, hook)
+	s.run(2, "hooks", "uninstall", "../linked")
+	if read(t, hook) != original {
+		t.Fatal("changed the shared hook")
+	}
+}
