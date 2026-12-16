@@ -1,0 +1,145 @@
+package tests_test
+
+import (
+	"os"
+	"testing"
+)
+
+func TestRecursiveSyncChecksEveryRootBeforeWritingAndKeepsRulesLocal(t *testing.T) {
+	s := start(t)
+	const child = "lab/projects/apollo"
+	const rig = child + "/rig"
+	write(t, "lab/spaces.json", `{
+  "version":1,"name":"lab","root":"root","types":{
+    "root":{"kind":"folder","requires":{"parent":"empty","projects":"projects","ignored":"ignored"}},
+    "empty":{"kind":"folder","accepts":[]},
+    "projects":{"kind":"folder","accepts":[]},
+    "ignored":{"kind":"folder","requires":{"test":"empty"}}
+  },"exclude":["cache","ignored"]
+}`)
+	write(t, child+"/spaces.json", `{
+  "version":1,"name":"mission","root":"root","types":{
+    "root":{"kind":"folder","requires":{"cache":"notes"}},
+    "notes":{"kind":"folder","accepts":[]}
+  }
+}`)
+	must(t, os.Mkdir(child+"/.git", 0755))
+	write(t, rig+"/spaces.json", "invalid")
+	write(t, "lab/cache/sub/spaces.json", "invalid")
+	write(t, "lab/ignored/spaces.json", "invalid")
+	write(t, "outside/spaces.json", "invalid")
+	must(t, os.Symlink(s.base+"/outside", "lab/link"))
+
+	if items := s.json(0, "list", "lab").Items; len(items) != 1 || items[0]["name"] != "lab" {
+		t.Fatalf("local list: %+v", items)
+	}
+	discovery := s.json(2, "sync", "lab", "--recursive")
+	if discovery.Phase != "discovery" || discovery.ErrorCode != "child_conflict" || discovery.Root != s.base+"/"+rig {
+		t.Fatalf("discovery: %+v", discovery)
+	}
+	absent(t, "lab/parent")
+	s.run(0, "sync", "lab")
+	s.run(0, "check", "lab")
+	folders(t, "lab/parent")
+	absent(t, child+"/cache", "lab/ignored/test")
+
+	write(t, rig+"/spaces.json", `{
+  "version":1,"name":"rig","root":"root","types":{
+    "root":{"kind":"folder","requires":{"parts":"parts"}},
+    "parts":{"kind":"folder","accepts":[]}
+  }
+}`)
+	spaces := s.json(0, "list", "lab", "--recursive").Items
+	if len(spaces) != 3 || spaces[0]["name"] != "lab" || spaces[1]["name"] != "mission" || spaces[2]["name"] != "rig" || spaces[2]["parent"] != s.base+"/"+child || spaces[2]["parent"] != spaces[1]["path"] {
+		t.Fatalf("tree: %+v", spaces)
+	}
+	checks := s.json(1, "check", "lab", "--recursive").Items
+	if len(checks) != 3 || checks[0]["outcome"] != "success" || checks[1]["outcome"] != "drift" || checks[2]["outcome"] != "drift" {
+		t.Fatalf("checks: %+v", checks)
+	}
+	s.run(0, "plan", "lab", "--recursive")
+	absent(t, child+"/cache", rig+"/parts")
+
+	write(t, rig+"/parts", "local")
+	conflict := s.json(2, "sync", "lab", "--recursive")
+	if conflict.Phase != "preflight" || conflict.Root != s.base+"/"+rig || conflict.ErrorCode != "resource_conflict" || conflict.Details["path"] != "parts" {
+		t.Fatalf("preflight: %+v", conflict)
+	}
+	absent(t, child+"/cache")
+	if read(t, rig+"/parts") != "local" {
+		t.Fatal("overwrote a local file")
+	}
+	must(t, os.Remove(rig+"/parts"))
+	s.run(0, "sync", "lab", "--recursive")
+	folders(t, child+"/cache", rig+"/parts")
+	absent(t, child+"/parent", rig+"/cache", "lab/ignored/test")
+	s.run(0, "check", "lab", "--recursive")
+	s.run(0, "doctor", "lab")
+}
+
+func TestAnUnmanagedFolderHidesItsContentsButCannotBeASymlink(t *testing.T) {
+	s := start(t)
+	write(t, "library/spaces.json", `{
+  "version":1,"name":"library","root":"library","types":{
+    "library":{"kind":"folder","requires":{"repos":"collection"}},
+    "collection":{"kind":"folder","requires":{"sample":"repository"}},
+    "repository":{"kind":"folder"}
+  }
+}`)
+	write(t, "library/repos/sample/spaces.json", "invalid")
+	s.run(0, "config", "validate", "library")
+	s.run(0, "sync", "library", "--recursive")
+	s.run(0, "check", "library", "--recursive")
+	must(t, os.Rename("library/repos/sample", "repository"))
+	must(t, os.Symlink(s.base+"/repository", "library/repos/sample"))
+	s.run(2, "sync", "library")
+	if read(t, "repository/spaces.json") != "invalid" {
+		t.Fatal("changed unmanaged declaration")
+	}
+}
+
+func TestRequiredPathsCannotCrossIntoAnotherSpaceOrFollowLinks(t *testing.T) {
+	s := start(t)
+	write(t, "lab/spaces.json", `{
+  "version":1,"name":"lab","root":"root","types":{
+    "root":{"kind":"folder","requires":{"first":"empty","projects":"projects"}},
+    "empty":{"kind":"folder","accepts":[]},
+    "projects":{"kind":"folder","requires":{"apollo":"child"}},
+    "child":{"kind":"folder","requires":{"private":"empty"}}
+  },"exclude":["cache","ignored"]
+}`)
+	write(t, "lab/projects/apollo/spaces.json", study)
+	s.run(2, "config", "validate", "lab")
+	s.run(2, "sync", "lab")
+	absent(t, "lab/first", "lab/projects/apollo/private")
+
+	write(t, "study/spaces.json", `{
+  "version":1,"name":"study","root":"root","types":{
+    "root":{"kind":"folder","requires":{"first":"empty","repos":"repos"}},
+    "empty":{"kind":"folder","accepts":[]},
+    "repos":{"kind":"folder","requires":{"link":"link"}},
+    "link":{"kind":"folder","requires":{"escape":"empty"}}
+  }
+}`)
+	must(t, os.Mkdir("study/repos", 0755))
+	must(t, os.Mkdir("outside", 0755))
+	must(t, os.Symlink(s.base+"/outside", "study/repos/link"))
+	s.run(2, "config", "validate", "study")
+	s.run(2, "sync", "study")
+	absent(t, "study/first", "outside/escape")
+	must(t, os.Symlink(s.base+"/outside", "link"))
+	s.run(2, "sync", "link")
+	absent(t, "outside/spaces.json")
+}
+
+func TestEquivalentFolderNamesStopSyncBeforeAnyWrites(t *testing.T) {
+	s := start(t)
+	write(t, "aliases/spaces.json", `{
+  "version":1,"name":"aliases","root":"root","types":{
+    "root":{"kind":"folder","requires":{"first":"empty","Café":"empty","CAFE\u0301":"empty"}},
+    "empty":{"kind":"folder","accepts":[]}
+  }
+}`)
+	s.run(2, "sync", "aliases")
+	absent(t, "aliases/first", "aliases/Café")
+}
