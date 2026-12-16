@@ -7,7 +7,7 @@ export SPACES_REGISTRY="$tmp/registry.json"
 export XDG_STATE_HOME="$tmp/state"
 if [[ -z ${SPACES_CLI:-} ]]; then
   SPACES_CLI="$tmp/spaces"
-  (cd cli && go build -o "$SPACES_CLI" .)
+  go build -o "$SPACES_CLI" .
 fi
 spaces() { "$SPACES_CLI" "$@"; }
 expect() {

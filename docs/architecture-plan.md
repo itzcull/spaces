@@ -1,14 +1,13 @@
 # Spaces architecture in Go
 
-**Migration complete.** Go callers can [plan, check and sync](../cli/internal/app/commands.go)
-one space or a recursive tree without CLI types. The [in-memory tests](../cli/internal/app/spaces_test.go)
-show how to supply the ports and read a [report](../cli/internal/app/report.go).
+**Migration complete.** Go callers can [plan, check and sync](../internal/app/commands.go)
+one space or a recursive tree without CLI types. The [in-memory tests](../internal/app/spaces_test.go)
+show how to supply the ports and read a [report](../internal/app/report.go).
 Check `Err` before using `Drift`. If a write fails, inspect `Changed`, `Items`
 and `NotProcessed` for partial work.
 
 The goals are faster feedback on rules and a reusable application interface.
-The application interface stays internal. Keep [the Go module](../cli/go.mod) and `go build .` in `cli/`.
-Both [packaging](../packaging/build.sh) and [Nix](../package.nix) use that layout.
+The application interface stays internal. The [Go module](../go.mod) starts at the repository root so developers can [install the CLI](install.md) with `go install`.
 
 ## Where each decision belongs
 
@@ -17,7 +16,7 @@ application to a caller or provides a capability using an external system.
 Use [small Go interfaces defined by the caller](https://go.dev/wiki/CodeReviewComments#interfaces).
 Create each package only when the first behaviour needs it.
 
-| Location under `cli/` | Responsibility |
+| Location | Responsibility |
 | --- | --- |
 | `main.go` | Construct adapters, supply the version and start the CLI. |
 | `internal/cli` | Parse flags and translate typed results into text, JSON, stderr and exit codes. |
@@ -34,21 +33,21 @@ function or a general wrapper around `os` or `exec`.
 
 | Area | Boundary | Integration checks |
 | --- | --- | --- |
-| Declarations and targets | [Resolution](../cli/internal/app/manifest.go) selects a registry entry or checkout file and [validates the declaration](../cli/internal/app/layout.go). | [Standalone](../tests/standalone.sh), [guards](../tests/guards.sh) |
-| Resources and private state | [Sync](../cli/internal/app/resources.go) rechecks [paths](../cli/internal/workspace/paths.go) before creating folders. The application controls the [root lock](../cli/internal/workspace/lock.go). The [journal adapter](../cli/internal/journal/store.go) checks checkout identity. | [Ownership](../tests/ownership.sh), [remount](../tests/remount.sh) |
-| Layout and recovery | [Layout matching](../cli/internal/app/evolution.go) and [local history](../cli/internal/app/migrations.go) determine eligible moves. The [workspace adapter](../cli/internal/workspace/migrations.go) executes them. | [Migrations](../tests/migrations.sh), [evolution](../tests/evolution.sh) |
-| Recursive commands | [Tree sync](../cli/internal/app/tree.go) finds nested spaces and checks existing roots before writes. The [CLI](../cli/internal/cli/presentation.go) converts reports into text, JSON and exit codes. [Main](../cli/main.go) supplies adapters. | [Tree](../tests/tree.sh), [CLI automation](../tests/cli.sh) |
+| Declarations and targets | [Resolution](../internal/app/manifest.go) selects a registry entry or checkout file and [validates the declaration](../internal/app/layout.go). | [Standalone](../tests/standalone.sh), [guards](../tests/guards.sh) |
+| Resources and private state | [Sync](../internal/app/resources.go) rechecks [paths](../internal/workspace/paths.go) before creating folders. The application controls the [root lock](../internal/workspace/lock.go). The [journal adapter](../internal/journal/store.go) checks checkout identity. | [Ownership](../tests/ownership.sh), [remount](../tests/remount.sh) |
+| Layout and recovery | [Layout matching](../internal/app/evolution.go) and [local history](../internal/app/migrations.go) determine eligible moves. The [workspace adapter](../internal/workspace/migrations.go) executes them. | [Migrations](../tests/migrations.sh), [evolution](../tests/evolution.sh) |
+| Recursive commands | [Tree sync](../internal/app/tree.go) finds nested spaces and checks existing roots before writes. The [CLI](../internal/cli/presentation.go) converts reports into text, JSON and exit codes. [Main](../main.go) supplies adapters. | [Tree](../tests/tree.sh), [CLI automation](../tests/cli.sh) |
 
 ## How to verify changes
 
-- **Fast feedback:** From `cli/`, run `go vet ./... && go test -count=1 ./...`
+- **Fast feedback:** From the repository root, run `go vet ./... && go test -count=1 ./...`
   for core tests. Keep real filesystem tests in adapter packages.
   Use the same machine and a warm build cache. Record the median wall time of five
   runs and the package test times. Compare equivalent cases, not a pure function
   against the entire shell suite. Aim for under 100 ms of core test execution
   initially. Treat this as a target, not a CI timeout.
 - **Every change:** Run the affected Go and shell tests. Keep the existing
-  [CI checks](../.github/workflows/verify.yml), including packaging and Home Manager. Use `go list` to check
+  [CI checks](../.github/workflows/verify.yml), including `go install .`. Use `go list` to check
   direct imports in CI. Reject CLI, adapter, `os`, `os/exec` and Unix dependencies
   in application and domain packages.
 - **If a check fails:** Stop and fix or revert the last change. Use one production

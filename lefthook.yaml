@@ -4,13 +4,11 @@ pre-commit:
   parallel: false
   jobs:
     - name: Format staged Go files
-      root: cli/
       glob: "*.go"
       run: for file in {staged_files}; do go fmt "$file" || exit 1; done
       stage_fixed: true
 
     - name: Fix and lint staged Go changes
-      root: cli/
       glob: "*.{go,mod,sum}"
       run: |
         git diff --cached --relative --no-ext-diff -- '*.go' |

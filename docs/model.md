@@ -1,15 +1,11 @@
 # How Spaces works
 
 A **space** is a folder tree with its own [declaration](declaration.md).
-The [Go application](../cli/internal/app/manifest.go) reads the declaration
+The [Go application](../internal/app/manifest.go) reads the declaration
 from `spaces.json` or the host registry. It rejects two declarations for
 the same root. A nested space has a separate declaration.
 
-The [Nix package](../package.nix) builds the CLI.
-[Home Manager](../home.nix) checks registration names and root paths,
-passes the registry to the CLI and runs directory-only sync.
-
-The [snapshot](../cli/internal/app/snapshot.go) records the declaration
+The [snapshot](../internal/app/snapshot.go) records the declaration
 for [migration planning](lifecycle.md). A private journal records local
 moves. Keeping these separate prevents one checkout from undoing work
 that another checkout performed.

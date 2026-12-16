@@ -2,6 +2,8 @@ package main
 
 import (
 	"os"
+	"runtime/debug"
+	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
 	"github.com/itzcull/spaces/internal/cli"
@@ -9,7 +11,13 @@ import (
 	"github.com/itzcull/spaces/internal/workspace"
 )
 
-var cliVersion = "dev"
+func cliVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return "dev"
+	}
+	return strings.TrimPrefix(info.Main.Version, "v")
+}
 
 func main() {
 	local := workspace.Local{}
@@ -17,5 +25,5 @@ func main() {
 		Layouts: local, Locations: local, Files: local, Locks: local,
 		Journals: journal.Store{},
 	}
-	os.Exit(cli.Run(service, os.Args[1:], cliVersion))
+	os.Exit(cli.Run(service, os.Args[1:], cliVersion()))
 }

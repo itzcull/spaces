@@ -85,7 +85,7 @@ Discovery does not follow symbolic links or enter unmanaged folders.
 
 ## Validation
 
-Map `spaces.json` to the [JSON Schema](../cli/schema/space.schema.json)
+Map `spaces.json` to the [JSON Schema](../schema/space.schema.json)
 in your [editor settings](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings).
 Do not add a `$schema` field. Run `spaces config validate` in the root.
 The CLI also checks duplicate keys, folder path conflicts, type references

@@ -10,7 +10,7 @@ case "$arch" in
   x86_64|amd64) arch=amd64 ;;
   *) exit 2 ;;
 esac
-(cd cli && GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -o "$tmp/spaces" .)
+GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -o "$tmp/spaces" .
 tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpine:latest sh -eu -c '
   cd /tmp
   tar xf -

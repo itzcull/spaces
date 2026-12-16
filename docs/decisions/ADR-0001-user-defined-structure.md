@@ -140,7 +140,7 @@ Neutral:
 
 - `sync` creates only the declared folders.
 - The CLI contains no code or tests for space.json.
-- The [declaration schema](../../cli/schema/space.schema.json) and the CLI
+- The [declaration schema](../../schema/space.schema.json) and the CLI
   accept and reject the same test declarations.
 - A parent space does not read or change files in a nested space.
 - `config validate` rejects a template that does not meet its contract.

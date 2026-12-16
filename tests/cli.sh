@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
-version=dev
+version=$(go version -m "$SPACES_CLI" | awk '$1 == "mod" {print $3}')
+if [[ $version == "(devel)" ]]; then version=dev; fi
+version=${version#v}
 [[ $(spaces --version) == "spaces $version" ]]
 spaces --version --json | jq -e --arg version "$version" '.data == ("spaces " + $version)' >/dev/null
 spaces --help > "$tmp/help"

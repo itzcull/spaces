@@ -28,8 +28,7 @@ Recursive sync checks the tree before writing.
 It is not one transaction. If it stops, inspect each reported root before
 retrying. Use `spaces list --recursive .` to select one local tree.
 
-Home Manager uses `sync --directories-only`. This mode checks local
-conflicts without recording migration history.
+`sync --directories-only` checks local conflicts without recording migration history.
 
 ## Configuration and resources
 

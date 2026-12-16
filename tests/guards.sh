@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_STATE_HOME="$tmp/state"
 unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
 bin="$tmp/spaces"
-(cd cli && go build -o "$bin" .)
+go build -o "$bin" .
 mkdir "$tmp/study"
 cd "$tmp/study"
 refuse() { if "$bin" "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }

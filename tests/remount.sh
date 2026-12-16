@@ -6,7 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 export XDG_STATE_HOME="$tmp/state"
 unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
 bin="$tmp/spaces"
-(cd cli && go build -o "$bin" .)
+go build -o "$bin" .
 mkdir "$tmp/study"
 cd "$tmp/study"
 echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"work":"work"}},"work":{"kind":"folder","accepts":[]}}}' > "$tmp/input"
