@@ -88,3 +88,57 @@ func TestInspectPlanAndCheckReportDriftWithoutWriting(t *testing.T) {
 	write(t, "study/spaces.json", "not JSON")
 	contains(t, s.run(2, "check", "study").err, "spaces.json")
 }
+
+func TestCommandHelpShowsOnlyApplicableOptions(t *testing.T) {
+	s := start(t)
+	for _, command := range []string{"init", "adopt"} {
+		help := s.run(0, command, "--help").out
+		contains(t, help, "spaces "+command+" ./study --config", "--config")
+		if strings.Contains(help, "--move") || strings.Contains(help, "--recursive") {
+			t.Fatalf("unrelated flags for %s: %s", command, help)
+		}
+	}
+	contains(t, s.run(0, "sync", "--help").out, "--recursive", "--fresh", "separately")
+	contains(t, s.run(2, "unknown", "--help").err, "unknown command")
+	equalJSON(t, string(s.json(0, "--version").Data), `"spaces dev"`)
+}
+
+func TestUsageErrorsStopBeforeTheCommandCanWrite(t *testing.T) {
+	s := start(t)
+	write(t, "study/spaces.json", study)
+	for _, tc := range []struct {
+		args   []string
+		reason string
+	}{
+		{[]string{"sync", "study", "--dry-run"}, "--dry-run"},
+		{[]string{"sync", "study", "other"}, "conflicting selectors"},
+		{[]string{"sync", ""}, "empty space root"},
+		{[]string{"content", "create", "note"}, "TYPE"},
+		{[]string{"content", "create", "note", "Title", "extra"}, "TYPE"},
+		{[]string{"migration", "generate"}, "one argument"},
+		{[]string{"migration", "show", "1", "2"}, "one argument"},
+	} {
+		got := s.json(2, tc.args...)
+		contains(t, got.Error, tc.reason)
+		if got.Root != "" || got.Retryable {
+			t.Fatalf("%v: %+v", tc.args, got)
+		}
+	}
+	human := s.run(2, "sync", "study", "--unknown", "--", "--json")
+	contains(t, human.err, "unknown")
+	if human.out != "" {
+		t.Fatalf("--json after -- changed output: %s", human.out)
+	}
+	absent(t, "study/Notes", "state")
+}
+
+func TestHumanPreviewDoesNotWriteUntilAdoptionIsConfirmed(t *testing.T) {
+	s := start(t)
+	write(t, "input", study)
+	must(t, os.Mkdir("study", 0755))
+	preview := s.run(0, "adopt", "study", "--config", "input", "--dry-run")
+	contains(t, preview.out, "Preview only: "+s.base+"/study", "Notes", "configured")
+	absent(t, "study/spaces.json", "study/.spaces", "study/Notes")
+	s.run(0, "adopt", "study", "--config", "input")
+	equalJSON(t, s.run(0, "config", "show", "study").out, study)
+}
