@@ -9,7 +9,7 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-echo '{"version":1,"name":"study","folders":{"notes":{"path":"Notes","accepts":[]}}}' > spaces.json
+echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"Notes":"notes"}},"notes":{"kind":"folder","accepts":[]}}}' > spaces.json
 PATH=/nonexistent "$bin" plan | grep 'mkdir Notes'
 "$bin" config validate --config "$PWD/spaces.json"
 "$bin" --json config --help | jq -e '.data|contains("show")'
@@ -24,10 +24,10 @@ for args in '--bad-flag --json' '--json --bad-flag'; do
 done
 mkdir "$tmp/host"
 export SPACES_REGISTRY="$tmp/hosts"
-printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","folders":{"work":{"path":"notes","accepts":[]}}}}}' "$tmp/host" > "$SPACES_REGISTRY"
+printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","root":"root","types":{"root":{"kind":"folder","requires":{"notes":"work"}},"work":{"kind":"folder","accepts":[]}}}}}' "$tmp/host" > "$SPACES_REGISTRY"
 "$bin" sync --space remote --directories-only
 [[ -d "$tmp/host/notes" && ! -d "$tmp/host/.agents" ]]
-"$bin" config show --space remote --json | jq -e ' .data.folders.work.path=="notes"'
+"$bin" config show --space remote --json | jq -e ' .data.types.root.requires.notes=="work"'
 # Never substitute a registered declaration or the current directory for a missing selector.
 (
   cd "$tmp/host"

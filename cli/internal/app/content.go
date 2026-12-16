@@ -1,11 +1,7 @@
 package app
 
 import (
-	"io/fs"
-	"path/filepath"
 	"strings"
-
-	"github.com/itzcull/spaces/internal/resource"
 )
 
 type FileFinding struct {
@@ -21,28 +17,33 @@ func (f FileFinding) Message() string {
 	return f.Reason + ": " + f.Name
 }
 
-func (t contentType) matches(filename string) bool {
+func (t *contentType) matches(name string) bool {
+	if t.Kind == "folder" {
+		return t.pattern == nil || t.pattern.MatchString(name)
+	}
 	for _, ext := range t.Extensions {
-		if stem, ok := strings.CutSuffix(filename, "."+ext); ok && t.filename.MatchString(stem) {
+		if stem, ok := strings.CutSuffix(name, "."+ext); ok && (t.pattern == nil || t.pattern.MatchString(stem)) {
 			return true
 		}
 	}
 	return false
 }
 
-func (c *config) classify(dir, filename string) (string, string) {
-	parent := resource.PathKey(dir)
-	nearest, ok := c.foldersByPath[parent]
-	for !ok && parent != "." {
-		parent = filepath.Dir(parent)
-		nearest, ok = c.foldersByPath[parent]
+func (c *config) classify(parent, name string, dir bool) (string, string) {
+	t := c.Types[parent]
+	if t == nil {
+		return "", ""
 	}
-	if !ok || parent != resource.PathKey(dir) && !nearest.Subfolders {
-		return "", "undeclared_folder"
+	if key, ok := t.children[name]; ok {
+		if (c.Types[key].Kind == "folder") != dir {
+			return "", "wrong_kind"
+		}
+		return key, ""
 	}
 	match := ""
-	for _, key := range nearest.Accepts {
-		if c.ContentTypes[key].matches(filename) {
+	for _, key := range t.Accepts {
+		child := c.Types[key]
+		if (child.Kind == "folder") == dir && child.matches(name) {
 			if match != "" {
 				return "", "ambiguous_type"
 			}
@@ -55,31 +56,41 @@ func (c *config) classify(dir, filename string) (string, string) {
 	return match, ""
 }
 
-func (o execution) checkFiles(root string, c *config) (bool, error) {
-	drift := false
-	err := o.walkSpace(root, c, nil, func(path, rel string, d fs.DirEntry) error {
-		if rel == resource.Declaration || !d.Type().IsRegular() {
+func (o execution) inspectContents(root string, m *manifest) error {
+	check := o.Command == "check" || o.Command == "doctor"
+	err := o.walkSpace(root, m.Config, nil, func(e spaceEntry) error {
+		if !check {
 			return nil
 		}
-		key, reason := c.classify(filepath.Dir(rel), d.Name())
-		if reason != "" {
-			drift = true
-			o.emit(FileFinding{Path: rel, Reason: reason})
+		delete(m.files, e.rel)
+		if e.reason != "" {
+			// inspectTree reports conflicts at required folder paths.
+			if m.folders[e.rel] == "" {
+				m.findings = append(m.findings, FileFinding{Path: e.rel, Reason: e.reason})
+			}
 			return nil
 		}
-		required := c.ContentTypes[key].Requires
+		if e.dir || e.key == "" {
+			return nil
+		}
+		required := m.Config.Types[e.key].markdown
 		if required == nil {
 			return nil
 		}
-		data, err := o.Files.ReadFile(path)
+		data, err := o.Files.ReadFile(e.path)
 		if err != nil {
 			return err
 		}
-		for _, issue := range required.check(rel, data) {
-			drift = true
-			o.emit(issue)
-		}
+		m.findings = append(m.findings, required.check(e.rel, data)...)
 		return nil
 	})
-	return drift, err
+	if err != nil {
+		return err
+	}
+	if check {
+		for _, rel := range sortedKeys(m.files) {
+			m.findings = append(m.findings, FileFinding{Path: rel, Reason: "missing_file"})
+		}
+	}
+	return nil
 }

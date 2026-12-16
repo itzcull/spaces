@@ -36,10 +36,10 @@ func (o execution) protectChildren(root string, m manifest) error {
 		boundary := resource.PathKey(rel)
 		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
 		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
-		for key, typ := range m.Config.ContentTypes {
+		for key, typ := range m.Config.Types {
 			for name, t := range typ.Templates {
 				if conflict(t.Source) {
-					return fmt.Errorf("contentTypes.%s.templates.%s: protected host space: %s", key, name, t.Source)
+					return fmt.Errorf("types.%s.templates.%s: protected host space: %s", key, name, t.Source)
 				}
 			}
 		}
@@ -75,8 +75,17 @@ type SpaceNode struct {
 	configPath string
 }
 
-// Discovery and reference scans must stop before reading another space's files.
-func (o execution) walkSpace(root string, c *config, child func(string), file func(string, string, fs.DirEntry) error) error {
+type spaceEntry struct {
+	path, rel, key, reason string
+	dir                    bool
+}
+
+// A parent must not read even the declaration inside an unmanaged folder.
+func (o execution) walkSpace(root string, c *config, child func(string), visit func(spaceEntry) error) error {
+	if !c.Types[c.Root].managed() {
+		return nil
+	}
+	parents := map[string]string{".": c.Root}
 	skipped := map[string]bool{}
 	for _, item := range o.registry {
 		if item.hostDefined() {
@@ -104,21 +113,31 @@ func (o execution) walkSpace(root string, c *config, child func(string), file fu
 			}
 			return nil
 		}
-		if !entry.IsDir() {
-			if file != nil {
-				return file(path, rel, entry)
+		if rel == resource.Declaration || !entry.IsDir() && !entry.Type().IsRegular() {
+			return nil
+		}
+		key, reason := c.classify(parents[filepath.Dir(rel)], entry.Name(), entry.IsDir())
+		opaque := entry.IsDir() && key != "" && !c.Types[key].managed()
+		if entry.IsDir() && !opaque {
+			if _, err := o.Files.Lookup(filepath.Join(path, resource.Declaration)); err == nil {
+				if child != nil {
+					child(path)
+				}
+				return filepath.SkipDir
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return err
 			}
-			return nil
+			parents[rel] = key
 		}
-		if _, err := o.Files.Lookup(filepath.Join(path, resource.Declaration)); errors.Is(err, fs.ErrNotExist) {
-			return nil
-		} else if err != nil {
-			return err
+		if visit != nil {
+			if err := visit(spaceEntry{path, rel, key, reason, entry.IsDir()}); err != nil {
+				return err
+			}
 		}
-		if child != nil {
-			child(path)
+		if opaque || entry.IsDir() && key == "" && child == nil && o.Command != "migration plan" && o.Command != "plan" {
+			return filepath.SkipDir
 		}
-		return filepath.SkipDir
+		return nil
 	})
 }
 

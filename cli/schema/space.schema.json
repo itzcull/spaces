@@ -4,7 +4,8 @@
   "required": [
     "version",
     "name",
-    "folders"
+    "root",
+    "types"
   ],
   "additionalProperties": false,
   "properties": {
@@ -13,41 +14,14 @@
     },
     "name": {"$ref": "#/$defs/name"},
     "description": {"type": "string"},
-    "folders": {
+    "root": {"$ref": "#/$defs/name"},
+    "types": {
       "type": "object",
+      "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/name"},
       "additionalProperties": {
-        "type": "object",
-        "required": [
-          "path",
-          "accepts"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "anyOf": [
-              {
-                "const": "."
-              },
-              {"$ref": "#/$defs/path"}
-            ]
-          },
-          "accepts": {
-            "type": "array",
-            "uniqueItems": true,
-            "items": {"$ref": "#/$defs/name"}
-          },
-          "subfolders": {
-            "type": "boolean",
-            "default": false
-          }
-        }
+        "oneOf": [{"$ref": "#/$defs/folder"}, {"$ref": "#/$defs/file"}]
       }
-    },
-    "contentTypes": {
-      "type": "object",
-      "propertyNames": {"$ref": "#/$defs/name"},
-      "additionalProperties": {"$ref": "#/$defs/contentType"}
     },
     "exclude": {
       "type": "array",
@@ -56,14 +30,32 @@
     }
   },
   "$defs": {
-    "contentType": {
+    "pattern": {"type": "string", "minLength": 1, "format": "regex"},
+    "folder": {
       "type": "object",
-      "required": [
-        "extensions",
-        "name"
-      ],
+      "required": ["kind"],
       "additionalProperties": false,
       "properties": {
+        "kind": {"const": "folder"},
+        "name": {"$ref": "#/$defs/pattern"},
+        "requires": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/path", "pattern": "^[^/]+$"},
+          "additionalProperties": {"$ref": "#/$defs/name"}
+        },
+        "accepts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/name"}
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["kind", "extensions"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"const": "file"},
         "extensions": {
           "type": "array",
           "minItems": 1,
@@ -73,11 +65,7 @@
             "pattern": "^[A-Za-z0-9]+(\\.[A-Za-z0-9]+)*$"
           }
         },
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "format": "regex"
-        },
+        "name": {"$ref": "#/$defs/pattern"},
         "requires": {
           "type": "object",
           "minProperties": 1,

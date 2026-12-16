@@ -9,16 +9,23 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-echo '{"version":1,"name":"study","folders":{"root":{"path":".","accepts":["text"]},"meetings":{"path":"meetings","accepts":["text"]}},"contentTypes":{"text":{"extensions":["md"],"name":".+"}},"exclude":["private","preview","report","failure"]}' > "$tmp/input"
+echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"meetings":"collection"},"accepts":["text","extra"]},"collection":{"kind":"folder","accepts":["text"]},"text":{"kind":"file","extensions":["md"]},"extra":{"kind":"folder","accepts":[]}},"exclude":["private","preview","report","failure"]}' > "$tmp/input"
 "$bin" adopt . --config "$tmp/input"
 "$bin" sync
 echo text > meetings/a.md
 printf '%s\n' '[mixed](MEETINGS/Board(East).md)' '[escaped](meetings/Board\(East\).md)' > cases.md
 echo text > 'meetings/a file.md'
 echo '[notes](meetings/a.md)' > README.md
-mapto() { jq --arg p "$1" '.folders.meetings.path=$p' spaces.json > next && mv next spaces.json; }
+mapto() {
+  jq --arg p "$1" '
+    ($p | split("/")) as $parts |
+    if ($parts|length)==1 then .types.root.requires={($p):"collection"}
+    else .types.root.requires={($parts[0]):"section"} |
+      .types.section={kind:"folder",requires:{($parts[1]):"collection"}} end' spaces.json > next
+  mv next spaces.json
+}
 mapto context/meetings
-"$bin" migration generate 'Move notes'
+"$bin" migration generate 'Move notes' --move meetings=context/meetings
 "$bin" migration generate 'Move notes'
 [[ -f .spaces/migrations/001-move-notes.json && ! -e context && ! -f .spaces/migrations/002-move-notes.json ]]
 printf '%s\n' '[Angle](<meetings/a file.md>) [Encoded](%6Deetings/a%20file.md#intro)' '[Outside](https://example.org/meetings/a.md)' >> README.md
@@ -45,16 +52,16 @@ if "$bin" sync; then exit 1; fi
 [[ -f context/meetings/a.md ]]
 "$bin" migration show 1 --json | jq -e '.items[0].status=="applied"'
 mapto meetings
-if "$bin" migration generate 'Revisit'; then exit 1; fi
+if "$bin" migration generate 'Revisit' --move context/meetings=meetings; then exit 1; fi
 mapto meetings/archive
-if "$bin" migration generate 'Reuse ancestor'; then exit 1; fi
+if "$bin" migration generate 'Reuse ancestor' --move context/meetings=meetings/archive; then exit 1; fi
 mapto context/meetings
-jq '.folders.archive={"path":"meetings","accepts":[]}' spaces.json > next && mv next spaces.json
+jq '.types.root.requires.meetings="extra"' spaces.json > next && mv next spaces.json
 if "$bin" sync; then exit 1; fi
 [[ ! -e meetings ]]
-jq 'del(.folders.archive)' spaces.json > next && mv next spaces.json
+jq 'del(.types.root.requires.meetings)' spaces.json > next && mv next spaces.json
 mapto notes
-"$bin" migration generate 'Shorten'
+"$bin" migration generate 'Shorten' --move context/meetings=notes
 "$bin" migration apply
 "$bin" check
 cp -R "$PWD" "$tmp/copy"
@@ -79,13 +86,13 @@ grep edit notes/a.md
 "$bin" migration create 'Review'
 if "$bin" migration apply; then exit 1; fi
 [[ -s notes/a.md ]]
-jq '.folders.spaces={"path":"spaces","accepts":[]}' "$tmp/input" > "$tmp/parent-input"
+jq '.types.root.requires.spaces="extra"' "$tmp/input" > "$tmp/parent-input"
 "$bin" init "$tmp/parent" --config "$tmp/parent-input"
 cd "$tmp/parent"
 "$bin" init spaces/child
 cp .spaces/snapshot.json original
-jq '.folders.spaces.path="practices"' spaces.json > next && mv next spaces.json
-if "$bin" migration generate 'Move children' 2>err; then exit 1; fi
+jq 'del(.types.root.requires.spaces) | .types.root.requires.practices="extra"' spaces.json > next && mv next spaces.json
+if "$bin" migration generate 'Move children' --move spaces=practices 2>err; then exit 1; fi
 grep 'child space' err
 cmp original .spaces/snapshot.json
 [[ ! -d .spaces/migrations && -f spaces/child/spaces.json ]]
@@ -93,8 +100,12 @@ cmp original .spaces/snapshot.json
 mkdir occupied
 echo preserve > occupied/note
 for target in "annex/calls" occupied; do
-  jq --arg path "$target" '.folders.spaces.path="spaces" | .folders.meetings.path=$path' spaces.json > next && mv next spaces.json
-  if "$bin" migration generate Impossible --json > result; then exit 1; fi
+  jq --arg p "$target" '
+    .types.root.requires={spaces:"extra"} |
+    if $p=="occupied" then .types.root.requires.occupied="collection"
+    else .types.root.requires.annex="section" |
+      .types.section={kind:"folder",requires:{calls:"collection"}} end' "$tmp/parent-input" > spaces.json
+  if "$bin" migration generate Impossible --move "meetings=$target" --json > result; then exit 1; fi
   jq -e --arg path "$target" '.errorCode=="migration_endpoint" and .details.resource=="meetings" and .details.from=="meetings" and .details.to==$path and .recovery=="review_endpoints" and (.error | contains($path))' result
   cmp original .spaces/snapshot.json
   [[ ! -e .spaces/migrations && ! -e annex/calls && -s occupied/note ]]

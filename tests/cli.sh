@@ -13,7 +13,7 @@ root="$tmp/research"
 printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
 [[ $(spaces list) == "study $root" ]]
 mkdir "$root"
-echo '{"version":1,"name":"research","folders":{"code":{"path":"repos","accepts":[]},"temp":{"path":"scratch","accepts":[]}}}' >"$root/spaces.json"
+echo '{"version":1,"name":"research","root":"root","types":{"root":{"kind":"folder","requires":{"repos":"empty","scratch":"empty"}},"empty":{"kind":"folder","accepts":[]}}}' >"$root/spaces.json"
 spaces inspect study | grep -q 'missing repos'
 ln -s "$tmp" "$root/scratch"
 spaces inspect "$root" | grep -q 'conflict scratch'
@@ -25,11 +25,11 @@ rmdir "$root/scratch"
 spaces plan study | grep -q '^mkdir scratch'
 [[ ! -e $root/scratch && ! -e $XDG_STATE_HOME ]]
 expect 0 init "$tmp/new"
-jq -e '.folders=={} and (.contentTypes // {})=={}' "$tmp/new/spaces.json"
+jq -e '.types[.root]=={"kind":"folder","accepts":[]}' "$tmp/new/spaces.json"
 expect 2 init "$tmp/new"
 ln -s "$tmp" "$root/repos/link"
 cp "$root/spaces.json" "$tmp/config"
-echo '{"version":1,"name":"study","folders":{"first":{"path":"first","accepts":[]},"second":{"path":"repos/link/escape","accepts":[]}}}' > "$root/spaces.json"
+echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"first":"empty","repos":"repos"}},"empty":{"kind":"folder","accepts":[]},"repos":{"kind":"folder","requires":{"link":"link"}},"link":{"kind":"folder","requires":{"escape":"empty"}}}}' > "$root/spaces.json"
 expect 2 config validate study
 expect 2 sync study
 [[ ! -e $root/first && ! -e $tmp/escape ]]
@@ -44,10 +44,10 @@ expect 0 adopt "$tmp/existing"
 expect 2 adopt "$tmp/existing"
 expect 0 sync "$tmp/existing"
 expect 1 check "$tmp/existing"
-grep -q "AGENTS.md: undeclared_folder" "$tmp/out"
+grep -q "AGENTS.md: no_matching_type" "$tmp/out"
 mkdir "$tmp/outside"
 ln -s "$tmp/outside" "$tmp/link"
-printf '{"external":{"root":"%s/link/space","home":"%s","declaration":{"version":1,"name":"host","folders":{}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+printf '{"external":{"root":"%s/link/space","home":"%s","declaration":{"version":1,"name":"host","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 2 sync external
 [[ ! -d $tmp/outside/space ]]
 python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
@@ -64,7 +64,7 @@ expect 2 check "$tmp/existing"
 grep -q 'spaces.json' "$tmp/err"
 
 mkdir "$tmp/managed"
-printf '{"host":{"root":"%s/managed","home":"%s","declaration":{"version":1,"name":"host","folders":{}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+printf '{"host":{"root":"%s/managed","home":"%s","declaration":{"version":1,"name":"host","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 0 check host
 expect 0 check "$tmp/managed"
 (

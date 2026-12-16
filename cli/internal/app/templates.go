@@ -13,7 +13,7 @@ func (t fileTemplate) filename(date, titleSlug, number, extension string) string
 	return stem + "." + extension
 }
 
-func (o execution) readTemplate(root string, typ contentType, t fileTemplate) ([]byte, error) {
+func (o execution) readTemplate(root string, typ *contentType, t fileTemplate) ([]byte, error) {
 	info, err := o.Files.Checked(root, t.Source)
 	if err != nil {
 		return nil, err
@@ -25,18 +25,18 @@ func (o execution) readTemplate(root string, typ contentType, t fileTemplate) ([
 	if err != nil {
 		return nil, err
 	}
-	if issues := typ.Requires.check(t.Source, data); len(issues) > 0 {
+	if issues := typ.markdown.check(t.Source, data); len(issues) > 0 {
 		return nil, fmt.Errorf("%s: %s", t.Source, issues[0].Message())
 	}
 	return data, nil
 }
 
 func (o execution) validateTemplates(root string, c *config) error {
-	for _, key := range sortedKeys(c.ContentTypes) {
-		typ := c.ContentTypes[key]
+	for _, key := range sortedKeys(c.Types) {
+		typ := c.Types[key]
 		for _, name := range sortedKeys(typ.Templates) {
 			t := typ.Templates[name]
-			label := "contentTypes." + key + ".templates." + name
+			label := "types." + key + ".templates." + name
 			if _, err := o.readTemplate(root, typ, t); err != nil {
 				return fmt.Errorf("%s: %w", label, err)
 			}

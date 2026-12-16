@@ -20,6 +20,7 @@ type Request struct {
 	DryRun, Fresh, DirectoriesOnly bool
 	Argument                       string
 	Title, Template, Folder        string
+	Moves                          []string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -59,6 +60,9 @@ func (o execution) run() (bool, error) {
 		"config show", "config validate", "config diff", "content create":
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
+	}
+	if len(o.Moves) > 0 && o.Command != "migration generate" {
+		return false, errors.New("move requires migration generate")
 	}
 	if o.DryRun && o.Command != "adopt" {
 		return false, errors.New("dry run requires adopt")
@@ -196,6 +200,12 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return false, err
 		}
 	}
+	switch opt.Command {
+	case "check", "doctor":
+		if err := opt.inspectContents(root, &m); err != nil {
+			return false, err
+		}
+	}
 	if err := m.loadTransitions(opt.Files, root); err != nil {
 		return false, fail(MigrationHistory, "%w", err)
 	}
@@ -229,7 +239,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 		switch opt.Command {
 		case "sync", "migrate", "content create":
-			return false, errors.New("layout changed; generate and review a migration first")
+			return false, errors.New("layout changed; review config diff and use migration generate NAME --move FROM=TO")
 		case "check", "doctor":
 			return true, nil
 		case "plan":
@@ -257,7 +267,7 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 		if len(pending) > 0 {
 			return false, errors.New("pending moves require explicit migration")
 		}
-		return false, opt.createContent(root, m.Config)
+		return false, opt.createContent(root, m)
 	}
 	if opt.Command == "doctor" && len(state.History) > 0 {
 		last := state.History[len(state.History)-1]
@@ -329,8 +339,10 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 		opt.emit(change)
 	}
 	if opt.Command == "check" || opt.Command == "doctor" {
-		drift, err := opt.checkFiles(root, m.Config)
-		return drift || len(changes) > 0 || len(pending) > 0, err
+		for _, issue := range m.findings {
+			opt.emit(issue)
+		}
+		return len(m.findings) > 0 || len(changes) > 0 || len(pending) > 0, nil
 	}
 	return false, nil
 }

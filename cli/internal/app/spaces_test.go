@@ -64,7 +64,7 @@ func (m *memorySpace) Open(string) (app.Journal, error) {
 
 func study() *memorySpace {
 	return &memorySpace{MapFS: fstest.MapFS{
-		"study/spaces.json": {Data: []byte(`{"version":1,"name":"study","folders":{"work":{"path":"guide","accepts":[]}}}`)},
+		"study/spaces.json": {Data: []byte(`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"guide":"work"}},"work":{"kind":"folder","accepts":[]}}}`)},
 	}}
 }
 
@@ -110,7 +110,7 @@ func TestUnsupportedWriteModesCannotFallBackToAFullSync(t *testing.T) {
 
 func TestSyncStopsIfANewFileBlocksAFolderAfterTheFirstWrite(t *testing.T) {
 	space := study()
-	space.MapFS["study/spaces.json"].Data = []byte(`{"version":1,"name":"study","folders":{"a":{"path":"a","accepts":[]},"b":{"path":"b","accepts":[]}}}`)
+	space.MapFS["study/spaces.json"].Data = []byte(`{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"a":"empty","b":"empty"}},"empty":{"kind":"folder","accepts":[]}}}`)
 	svc := space.service()
 	svc.Files = editingSpace{space}
 	got := svc.Sync(app.Target{Path: "study"})
@@ -162,7 +162,7 @@ func listedPaths(t *testing.T, report app.Report) []string {
 	return paths
 }
 
-const emptySpace = `{"version":1,"name":"lab","folders":{}}`
+const emptySpace = `{"version":1,"name":"lab","root":"tree","types":{"tree":{"kind":"folder","accepts":["tree"]}}}`
 
 func TestRecursiveListFindsUnlistedSpacesAtAnyDepth(t *testing.T) {
 	service := treeService(map[string]string{
@@ -180,7 +180,7 @@ func TestRecursiveListFindsUnlistedSpacesAtAnyDepth(t *testing.T) {
 
 func TestRecursiveListUsesEachSpacesOwnExclusions(t *testing.T) {
 	service := treeService(map[string]string{
-		"lab/spaces.json":                      `{"version":1,"name":"lab","folders":{},"exclude":["cache","tmp/work"]}`,
+		"lab/spaces.json":                      `{"version":1,"name":"lab","root":"tree","types":{"tree":{"kind":"folder","accepts":["tree"]}},"exclude":["cache","tmp/work"]}`,
 		"lab/.git/backup/spaces.json":          "invalid",
 		"lab/.spaces/backup/spaces.json":       "invalid",
 		"lab/cache/ignored/spaces.json":        "invalid",
@@ -202,7 +202,7 @@ func TestRecursiveListUsesEachSpacesOwnExclusions(t *testing.T) {
 func TestRecursiveCheckEnforcesAnUnlistedDeclaration(t *testing.T) {
 	service := treeService(map[string]string{
 		"lab/spaces.json":                 emptySpace,
-		"lab/projects/apollo/spaces.json": `{"version":1,"name":"apollo","folders":{"reports":{"path":"reports","accepts":[]}}}`,
+		"lab/projects/apollo/spaces.json": `{"version":1,"name":"apollo","root":"root","types":{"root":{"kind":"folder","requires":{"reports":"empty"}},"empty":{"kind":"folder","accepts":[]}}}`,
 	})
 	if got := service.Check(app.Target{Path: "lab"}); got.Err != nil || got.Drift {
 		t.Fatalf("root only: %+v", got)

@@ -19,9 +19,9 @@ func (f unreadableAttachment) ReadFile(p string) ([]byte, error) {
 
 func TestCheckReportsOnlyMissingRequirementsAndSkipsAttachmentContents(t *testing.T) {
 	svc := treeService(map[string]string{
-		"lab/spaces.json": `{"version":1,"name":"lab","folders":{"root":{"path":".","accepts":["note","attachment"]}},"contentTypes":{
- "note":{"extensions":["md"],"name":"[a-z]+","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
- "attachment":{"extensions":["pdf"],"name":"data"}}}`,
+		"lab/spaces.json": `{"version":1,"name":"lab","root":"root","types":{"root":{"kind":"folder","accepts":["note","attachment"]},
+ "note":{"kind":"file","extensions":["md"],"name":"[a-z]+","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
+ "attachment":{"kind":"file","extensions":["pdf"],"name":"data"}}}`,
 		"lab/data.pdf": "",
 		"lab/bad.md":   "---\nowner: [private\n---\n## Question\n# Results\n",
 		"lab/empty.md": "    # Question\n\n~~~\n## Results\n~~~\n",

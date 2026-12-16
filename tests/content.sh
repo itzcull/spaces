@@ -2,20 +2,19 @@
 source "$(dirname "$0")/harness.sh"
 unset SPACES_REGISTRY
 root="$tmp/study"
-mkdir -p "$root"/{Notes/deep,Notes/closed/sub,private,child,extra,empty,.spaces/cache,.git}
+mkdir -p "$root"/{Notes/deep,Notes/closed,private,child,.spaces/cache,.git}
 cat > "$root/spaces.json" <<'JSON'
 {
   "version":1, "name":"study",
-  "folders":{
-    "root":{"path":".","accepts":["readme"]},
-    "notes":{"path":"Notes","accepts":["note","archive","special"],"subfolders":true},
-    "closed":{"path":"Notes/closed","accepts":[]}
-  },
-  "contentTypes":{
-    "readme":{"extensions":["md"],"name":"README"},
-    "note":{"extensions":["md","txt"],"name":"[a-z]+|[0-9]+"},
-    "special":{"extensions":["md"],"name":"both"},
-    "archive":{"extensions":["tar.gz"],"name":"[0-9]+"}
+  "root":"root", "types":{
+    "root":{"kind":"folder","requires":{"Notes":"notes"},"accepts":["readme"]},
+    "notes":{"kind":"folder","requires":{"closed":"closed"},"accepts":["note","archive","special","subfolder"]},
+    "subfolder":{"kind":"folder","accepts":["note","archive","special","subfolder"]},
+    "closed":{"kind":"folder","accepts":[]},
+    "readme":{"kind":"file","extensions":["md"],"name":"README"},
+    "note":{"kind":"file","extensions":["md","txt"],"name":"[a-z]+|[0-9]+"},
+    "special":{"kind":"file","extensions":["md"],"name":"both"},
+    "archive":{"kind":"file","extensions":["tar.gz"],"name":"[0-9]+"}
   },
   "exclude":["private","ignored.txt"]
 }
@@ -24,20 +23,22 @@ touch "$root"/{README.md,Notes/deep/42.tar.gz,Notes/abc.txt,private/x,ignored.tx
 echo invalid > "$root/child/spaces.json"
 touch "$root/child/unknown"
 expect 0 check "$root"
+mkdir "$root"/{extra,empty,Notes/closed/sub}
 touch "$root"/{extra/a.md,Notes/closed/sub/x.md,Notes/both.md,Notes/wrong.pdf,Notes/bad1.md}
 expect 1 check "$root" --json
 jq -e '[.items[] | [.path,.reason]] == [
   ["Notes/bad1.md","no_matching_type"],
   ["Notes/both.md","ambiguous_type"],
-  ["Notes/closed/sub/x.md","undeclared_folder"],
+  ["Notes/closed/sub","no_matching_type"],
   ["Notes/wrong.pdf","no_matching_type"],
-  ["extra/a.md","undeclared_folder"]
+  ["empty","no_matching_type"],
+  ["extra","no_matching_type"]
 ]' "$tmp/out"
 cp -R "$root" "$tmp/before"
 expect 0 sync "$root"
 diff -r "$tmp/before" "$root"
 
-jq '.contentTypes.readme.requires={"fields":["owner"],"sections":["Status"]}' "$root/spaces.json" > "$tmp/config"
+jq '.types.readme.requires={"fields":["owner"],"sections":["Status"]}' "$root/spaces.json" > "$tmp/config"
 mv "$tmp/config" "$root/spaces.json"
 printf '%s\n' '---' 'private: [secret' '---' '```md' '# Status' '```' > "$root/README.md"
 expect 1 check "$root" --json
@@ -53,17 +54,16 @@ mkdir -p "$root"/{templates,Notes,Archive}
 cat > "$root/spaces.json" <<'JSON'
 {
   "version":1, "name":"writing",
-  "folders":{
-    "notes":{"path":"Notes","accepts":["note","import"]},
-    "archive":{"path":"Archive","accepts":["note"]}
-  },
-  "contentTypes":{
-    "note":{"extensions":["md"],"name":"([0-9]+-)?[a-z-]+","requires":{"sections":["Findings"]},
+  "root":"root", "types":{
+    "root":{"kind":"folder","requires":{"Notes":"notes","Archive":"archive"}},
+    "notes":{"kind":"folder","accepts":["note","import"]},
+    "archive":{"kind":"folder","accepts":["note"]},
+    "note":{"kind":"file","extensions":["md"],"name":"([0-9]+-)?[a-z-]+","requires":{"sections":["Findings"]},
       "templates":{
         "plain":{"source":"templates/start.md","filename":"{slug}"},
         "series":{"source":"templates/start.md","filename":"{number}-{slug}"}
       }},
-    "import":{"extensions":["pdf"],"name":".+"}
+    "import":{"kind":"file","extensions":["pdf"],"name":".+"}
   },
   "exclude":["templates"]
 }
@@ -78,25 +78,25 @@ grep -q 'no templates' "$tmp/err"
 expect 2 "${create[@]}"
 grep -q -- '--template.*plain.*series' "$tmp/err"
 expect 2 "${create[@]}" --template series
-grep -q -- '--folder.*archive.*notes' "$tmp/err"
-expect 0 "${create[@]}" --template series --folder notes --json
+grep -q -- '--folder.*Archive.*Notes' "$tmp/err"
+expect 0 "${create[@]}" --template series --folder Notes --json
 jq -e '.data=="Notes/11-new-note.md"' "$tmp/out"
 cmp "$root/templates/start.md" "$root/Notes/11-new-note.md"
-expect 0 "${create[@]}" --template plain --folder notes
+expect 0 "${create[@]}" --template plain --folder Notes
 echo extra >> "$root/Notes/new-note.md"
-expect 2 "${create[@]}" --template plain --folder notes
+expect 2 "${create[@]}" --template plain --folder Notes
 grep -q extra "$root/Notes/new-note.md"
 expect 0 check "$root"
-expect 2 content create note "Invalid 4" --config "$root/spaces.json" --template plain --folder notes
+expect 2 content create note "Invalid 4" --config "$root/spaces.json" --template plain --folder Notes
 [[ ! -e $root/Notes/invalid-4.md ]]
-echo '{"version":1,"name":"child","folders":{}}' > "$root/Archive/spaces.json"
-expect 2 "${create[@]}" --template plain --folder archive
+echo '{"version":1,"name":"child","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}' > "$root/Archive/spaces.json"
+expect 2 "${create[@]}" --template plain --folder Archive
 [[ ! -e $root/Archive/new-note.md ]]
-jq '.contentTypes.other={"extensions":["md"],"name":"12-new-note"} | .folders.notes.accepts+=["other"]' "$root/spaces.json" > "$tmp/config"
+jq '.types.other={"kind":"file","extensions":["md"],"name":"12-new-note"} | .types.notes.accepts+=["other"]' "$root/spaces.json" > "$tmp/config"
 mv "$tmp/config" "$root/spaces.json"
-expect 2 "${create[@]}" --template series --folder notes
+expect 2 "${create[@]}" --template series --folder Notes
 grep -q ambiguous_type "$tmp/err"
 [[ ! -e $root/Notes/12-new-note.md ]]
 printf 'modified\n' > "$root/templates/start.md"
-expect 2 "${create[@]}" --template series --folder notes
+expect 2 "${create[@]}" --template series --folder Notes
 [[ ! -e $root/Notes/12-new-note.md ]]

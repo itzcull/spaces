@@ -25,7 +25,7 @@ func (o execution) initialDeclaration(root string) ([]byte, error) {
 		}
 		return o.Files.ReadFile(o.ConfigPath)
 	}
-	return pretty(config{Version: 1, Name: filepath.Base(root), Folders: map[string]folder{}}), nil
+	return pretty(config{Version: 1, Name: filepath.Base(root), Root: "root", Types: map[string]*contentType{"root": {Kind: "folder", Accepts: []string{}}}}), nil
 }
 
 func saveBaseline(files ResourceStore, root string, c *config) error {
@@ -67,14 +67,11 @@ type Difference struct {
 
 func changesBetween(a, b *config) ([]Difference, error) {
 	var changes []Difference
-	keys := append(sortedKeys(a.Folders), sortedKeys(b.Folders)...)
+	keys := append(sortedKeys(a.paths), sortedKeys(b.paths)...)
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {
-		from, to := a.Folders[k].Path, b.Folders[k].Path
+		from, to := a.paths[k], b.paths[k]
 		if from == to {
-			if before, after := pretty(a.Folders[k]), pretty(b.Folders[k]); string(before) != string(after) {
-				changes = append(changes, Difference{"folders." + k, "update", string(before), string(after)})
-			}
 			continue
 		}
 		kind := "relocate"
@@ -85,17 +82,15 @@ func changesBetween(a, b *config) ([]Difference, error) {
 		}
 		changes = append(changes, Difference{k, kind, from, to})
 	}
-	left, right := *a, *b
-	left.Folders = nil
-	right.Folders = nil
+
 	var old, new map[string]json.RawMessage
-	if err := json.Unmarshal(pretty(left), &old); err != nil {
+	if err := json.Unmarshal(pretty(a), &old); err != nil {
 		return nil, fmt.Errorf("decode previous configuration: %w", err)
 	}
-	if err := json.Unmarshal(pretty(right), &new); err != nil {
+	if err := json.Unmarshal(pretty(b), &new); err != nil {
 		return nil, fmt.Errorf("decode current configuration: %w", err)
 	}
-	for _, k := range []string{"name", "description", "contentTypes", "exclude"} {
+	for _, k := range []string{"name", "description", "root", "types", "exclude"} {
 		if string(old[k]) != string(new[k]) {
 			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
 		}
@@ -117,9 +112,19 @@ func (s *state) baseline(files ResourceReader, root string) (*config, error) {
 	if c == nil {
 		return synced.Config, nil
 	}
-	for key, f := range synced.Config.Folders {
-		if _, ok := c.Folders[key]; !ok {
-			c.Folders[key] = f
+	// A reviewed migration replaces the old paths from the last sync.
+	for _, e := range s.History {
+		for _, step := range e.Moves {
+			for path := range synced.Config.paths {
+				if containsPath(step.From, path) {
+					delete(synced.Config.paths, path)
+				}
+			}
+		}
+	}
+	for key, path := range synced.Config.paths {
+		if _, ok := c.paths[key]; !ok {
+			c.paths[key] = path
 		}
 	}
 	return c, nil
@@ -153,7 +158,7 @@ func (o execution) compare(root string, c *config, s *state) (bool, error) {
 	}
 	if added && removed {
 		moves = true
-		if o.Command == "config diff" || o.Command == "plan" {
+		if o.Command == "config diff" || o.Command == "plan" || o.Command == "check" || o.Command == "doctor" {
 			o.emit(AmbiguousChange{})
 		}
 	}

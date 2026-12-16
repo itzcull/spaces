@@ -27,6 +27,9 @@ type manifest struct {
 	Config      *config
 	Source      string
 	Directories []string
+	folders     map[string]string
+	files       map[string]string
+	findings    []FileFinding
 	Migrations  [][]move
 }
 
@@ -170,8 +173,8 @@ func (opt execution) createDeclaration(root, local string) (manifest, error) {
 				return m, &PathConflict{dir}
 			}
 		}
-		for _, key := range sortedKeys(m.Config.Folders) {
-			opt.emit(Adoption{key, m.Config.Folders[key].Path, "configured"})
+		for _, path := range m.Directories {
+			opt.emit(Adoption{m.folders[path], path, "configured"})
 		}
 	}
 	if info, err := opt.Files.Checked(root, snapshotPath); err != nil || info != nil {

@@ -16,12 +16,12 @@ tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpi
   tar xf -
   export PATH=/tmp:$PATH XDG_STATE_HOME=/tmp/state
   uname -sm
-  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"meetings\",\"accepts\":[\"note\"]}},\"contentTypes\":{\"note\":{\"extensions\":[\"md\"],\"name\":\"a\"}}}" > input
+  echo "{\"version\":1,\"name\":\"study\",\"root\":\"root\",\"types\":{\"root\":{\"kind\":\"folder\",\"requires\":{\"meetings\":\"meetings\"}},\"meetings\":{\"kind\":\"folder\",\"accepts\":[\"note\"]},\"note\":{\"kind\":\"file\",\"extensions\":[\"md\"],\"name\":\"a\"}}}" > input
   spaces init study --config input
   cd study
   echo body > meetings/a.md
-  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"notes\",\"accepts\":[\"note\"]}},\"contentTypes\":{\"note\":{\"extensions\":[\"md\"],\"name\":\"a\"}}}" > spaces.json
-  spaces migration generate Move
+  echo "{\"version\":1,\"name\":\"study\",\"root\":\"root\",\"types\":{\"root\":{\"kind\":\"folder\",\"requires\":{\"notes\":\"meetings\"}},\"meetings\":{\"kind\":\"folder\",\"accepts\":[\"note\"]},\"note\":{\"kind\":\"file\",\"extensions\":[\"md\"],\"name\":\"a\"}}}" > spaces.json
+  spaces migration generate Move --move meetings=notes
   spaces migration plan
   spaces migration apply
   test -f notes/a.md

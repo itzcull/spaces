@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"fmt"
-	"io/fs"
 	"maps"
 	"net/url"
 	"path/filepath"
@@ -158,7 +157,7 @@ func (m *manifest) loadTransitions(store DocumentReader, root string) error {
 		if err != nil {
 			return err
 		}
-		if snapshot == nil || !maps.Equal(previous, snapshot.layout()) {
+		if snapshot == nil || len(snapshot.paths) != len(previous) || !maps.Equal(previous, snapshot.layout(previous)) {
 			return fmt.Errorf("migration target differs from %s; restore the reviewed version and snapshot", snapshotPath)
 		}
 	}
@@ -174,6 +173,58 @@ func (m *manifest) addTransition(t transition) {
 	m.Versions = append(m.Versions, t)
 }
 
+// The first reviewed path identifies an instance through later renames.
+// Never pair removed and added paths by type, even for a single match.
+func (t *transition) bindMoves(moves []string) error {
+	sources := map[string]string{}
+	for id, path := range t.Before {
+		sources[path] = id
+	}
+	for _, pair := range moves {
+		from, to, ok := strings.Cut(pair, "=")
+		id := sources[from]
+		if !ok || id == "" || t.After[id] != "" || to == "" || t.After[to] != to || t.Before[to] != "" {
+			return fmt.Errorf("expected --move FROM=TO from a removed to a new required folder, got %q", pair)
+		}
+		for key, old := range t.Before {
+			if !containsPath(from, old) {
+				continue
+			}
+			dest := to + strings.TrimPrefix(old, from)
+			if t.After[dest] != dest || t.After[key] != "" {
+				return fmt.Errorf("move %s must preserve nested folder %s", pair, old)
+			}
+			delete(t.After, dest)
+			t.After[key] = dest
+		}
+		t.Operations = append(t.Operations, operation{"move", id, from, to})
+	}
+	added, removed := false, false
+	for key := range t.Before {
+		if t.After[key] == "" {
+			// An empty former parent is left on disk, not moved.
+			parent := false
+			for _, op := range t.Operations {
+				if containsPath(t.Before[key], op.From) {
+					parent = true
+				}
+			}
+			if !parent {
+				removed = true
+			}
+		}
+	}
+	for key := range t.After {
+		if t.Before[key] == "" {
+			added = true
+		}
+	}
+	if added && removed {
+		return fmt.Errorf("ambiguous folder change; specify --move FROM=TO for each move")
+	}
+	return nil
+}
+
 func (o execution) generate(root string, m manifest, s *state) error {
 	prior, err := s.baseline(o.Files, root)
 	if err != nil {
@@ -182,35 +233,17 @@ func (o execution) generate(root string, m manifest, s *state) error {
 	if prior == nil {
 		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
 	}
-	t := transition{Version: len(m.Versions) + 1, Name: o.Argument, Before: prior.layout(), After: m.Config.layout(), Operations: []operation{}, Draft: o.Command == "migration create"}
-	if slug(t.Name) == "" {
+	if slug(o.Argument) == "" {
 		return fmt.Errorf("provide a migration name")
 	}
 	var previous map[string]string
 	if len(m.Versions) > 0 {
 		previous = m.Versions[len(m.Versions)-1].After
 	}
-	changes, err := changesBetween(prior, m.Config)
-	if err != nil {
-		return err
-	}
-	var removed, added bool
-	for _, d := range changes {
-		switch d.Kind {
-		case "relocate":
-			if t.carried(d.Key) {
-				continue
-			}
-			t.Operations = append(t.Operations, operation{"move", d.Key, d.Before, d.After})
-		case "add":
-			added = true
-		case "unmanage":
-			removed = true
-		}
-	}
+	t := transition{Version: len(m.Versions) + 1, Name: o.Argument, Before: prior.layout(previous), After: m.Config.layout(previous), Operations: []operation{}, Draft: o.Command == "migration create"}
 	if !t.Draft {
-		if removed && added {
-			return fmt.Errorf("ambiguous identity change; retain the logical key or review manually")
+		if err := t.bindMoves(o.Moves); err != nil {
+			return err
 		}
 		if len(t.Operations) == 0 {
 			return nil
@@ -320,11 +353,11 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 			}
 		}
 	}
-	layout := m.Config.layout()
+	layout := m.Versions[len(m.Versions)-1].After
 	for key, e := range endpoints {
-		for name, p := range layout {
+		for _, p := range m.Directories {
 			candidate := resource.PathKey(p)
-			if key != candidate && containsPath(candidate, key) && name != e.op.Resource {
+			if key != candidate && containsPath(candidate, key) && p != layout[e.op.Resource] {
 				continue
 			}
 			if key != candidate && containsPath(key, candidate) && layout[e.op.Resource] == e.path {
@@ -495,8 +528,9 @@ func (o execution) references(root string, c *config, pending [][]move) error {
 		}
 		return path
 	}
-	return o.walkSpace(root, c, nil, func(path, rel string, d fs.DirEntry) error {
-		if !d.Type().IsRegular() || filepath.Ext(path) != ".md" {
+	return o.walkSpace(root, c, nil, func(e spaceEntry) error {
+		path, rel := e.path, e.rel
+		if e.dir || filepath.Ext(path) != ".md" {
 			return nil
 		}
 		b, err := o.Files.ReadFile(path)

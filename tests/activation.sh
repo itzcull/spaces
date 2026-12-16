@@ -25,8 +25,11 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
               declaration = {
                 version = 1;
                 name = "sample";
-                folders.reports = { path = "work/reports"; accepts = [ "report" ]; };
-                contentTypes.report = { extensions = [ "pdf" ]; name = "[a-z]+"; };
+                root = "root";
+                types.root = { kind = "folder"; requires.work = "work"; };
+                types.work = { kind = "folder"; requires.reports = "reports"; };
+                types.reports = { kind = "folder"; accepts = [ "report" ]; };
+                types.report = { kind = "file"; extensions = [ "pdf" ]; name = "[a-z]+"; };
                 exclude = [ "private" ];
               };
             };
@@ -42,11 +45,11 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
     "set -eu\nrun() { \"$@\"; }\n" + home.config.home.activation.syncSpaces.data)
 ')
 mkdir "$tmp/checkout"
-echo '{"version":1,"name":"checkout","folders":{"notes":{"path":"notes","accepts":[]}}}' > "$tmp/checkout/spaces.json"
+echo '{"version":1,"name":"checkout","root":"root","types":{"root":{"kind":"folder","requires":{"notes":"notes"}},"notes":{"kind":"folder","accepts":[]}}}' > "$tmp/checkout/spaces.json"
 "$activate"
 [[ -d $tmp/example/work/reports && ! -e $tmp/absent && -d $tmp/checkout/notes ]]
 [[ ! -e $tmp/example/spaces.json && ! -e $tmp/example/.spaces ]]
-"$activate" config show --space sample --json | jq -e '.data.contentTypes.report.extensions==["pdf"]'
+"$activate" config show --space sample --json | jq -e '.data.types.report.extensions==["pdf"]'
 rmdir "$tmp/checkout/notes"
 echo local > "$tmp/checkout/notes"
 if "$activate"; then exit 1; fi

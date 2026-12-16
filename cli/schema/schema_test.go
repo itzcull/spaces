@@ -32,26 +32,28 @@ func accepts(t *testing.T, schema *jsonschema.Schema, declaration string) error 
 // An editor and the CLI must give the same answer about a declaration.
 func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const v1 = `{"version":1,"name":"study",`
-	const note = v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md"],"name":"[a-z]+",`
+	const base = v1 + `"root":"home","types":{"home":{"kind":"folder","accepts":[]}`
+	const file = base + `,"note":{"kind":"file",`
+	const note = file + `"extensions":["md"],"name":"[a-z]+",`
 	valid := []string{
-		v1 + `"folders":{}}`,
-		v1 + `"description":"Example","folders":{"root":{"path":".","accepts":[]},"reports":{"path":"My Work","accepts":["data"],"subfolders":true},"daily":{"path":"My Work/Today","accepts":["data"]}},"contentTypes":{"data":{"extensions":["csv","tar.gz"],"name":"\\d+"}},"exclude":["tmp/archive","draft.md"]}`,
+		base + `}}`,
+		v1 + `"description":"Example","root":"home","types":{"home":{"kind":"folder","requires":{"My Work":"reports"}},"reports":{"kind":"folder","accepts":["data","reports"]},"data":{"kind":"file","extensions":["csv","tar.gz"],"name":"\\d+"}},"exclude":["tmp/archive","draft.md"]}`,
 		note + `"requires":{"fields":["source"],"sections":["Title","Notes"]},"templates":{"daily":{"source":"templates/note.md","filename":"{date}-{number}-{slug}"}}}}}`,
 	}
 	invalid := []string{
-		`[]`, `{}`, `{"version":1,"name":"study"}`, `{"version":2,"name":"study","folders":{}}`, `{"version":1,"name":"Study","folders":{}}`,
-		v1 + `"folders":null}`, v1 + `"folders":{},"unknown":true}`,
-		v1 + `"folders":{"Notes":{"path":"notes","accepts":[]}}}`,
-		v1 + `"folders":{"notes":{"path":"notes"}}}`,
-		v1 + `"folders":{"notes":{"accepts":[]}}}`,
-		v1 + `"folders":{"notes":{"path":"notes","accepts":[],"subfolders":"yes"}}}`,
-		v1 + `"folders":{"notes":{"path":".","accepts":["note","note"]}},"contentTypes":{"note":{"name":"x","extensions":["md"]}}}`,
-		v1 + `"folders":{},"exclude":["tmp","tmp"]}`,
-		v1 + `"folders":{},"contentTypes":{"note":{"extensions":[],"name":"x"}}}`,
-		v1 + `"folders":{},"contentTypes":{"note":{"extensions":[".txt"],"name":"x"}}}`,
-		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md","md"],"name":"x"}}}`,
-		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md"],"name":"["}}}`,
-		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["pdf"],"name":"x","requires":{"fields":["source"]}}}}`,
+		`[]`, `{}`, `{"version":1,"name":"study","folders":{}}`,
+		strings.Replace(base, "version\":1", "version\":2", 1) + `}}`, strings.Replace(base, "study", "Study", 1) + `}}`,
+		base + `},"unknown":true}`, base + `,"Notes":{"kind":"folder"}}}`,
+		base + `,"x":{"kind":"folder","extensions":["md"]}}}`,
+		base + `,"x":{"kind":"folder","accepts":["home","home"]}}}`,
+		base + `,"x":{"kind":"folder","requires":{"a/b":"home"}}}}`,
+		base + `,"x":{"kind":"folder","requires":{"a":["home"]}}}}`,
+		base + `,"x":{"kind":"folder","requires":null}}}`,
+		base + `,"x":{"kind":"unknown"}}}`, base + `,"x":{"extensions":["md"]}}}`,
+		base + `},"exclude":["tmp","tmp"]}`,
+		file + `"extensions":[]}}}`, file + `"extensions":[".txt"]}}}`, file + `"extensions":["md","md"]}}}`,
+		file + `"extensions":["md"],"name":"["}}}`, note + `"accepts":[]}}}`,
+		file + `"extensions":["pdf"],"requires":{"fields":["source"]}}}}`,
 		note + `"requires":{}}}}`, note + `"requires":{"fields":[]}}}}`, note + `"requires":{"sections":["a","a"]}}}}`,
 		note + `"requires":{"Fields":["Title"]}}}}`,
 		note + `"requires":{"fields":[],"sections":["Title"]}}}}`,
@@ -61,7 +63,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		note + `"templates":{"daily":{"source":"note","filename":"a/{slug}"}}}}}`,
 	}
 	for _, p := range []string{"", "/outside", "a//b", "a/.", "../out", ".git/objects", "a/.Spaces", "a/SPACES.JSON", "a/", `a\\b`, "C:/temp", `a\nb`} {
-		invalid = append(invalid, v1+`"folders":{"docs":{"path":"`+p+`","accepts":[]}}}`, v1+`"folders":{},"exclude":["`+p+`"]}`)
+		invalid = append(invalid, base+`,"docs":{"kind":"folder","requires":{"`+p+`":"home"}}}}`, base+`},"exclude":["`+p+`"]}`)
 	}
 	schema := compileSchema(t)
 	check := func(declaration string, want bool) {
@@ -81,26 +83,28 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 }
 
 func TestSchemaAcceptsTheDocumentedVersion1Example(t *testing.T) {
-	doc, err := os.ReadFile("../../docs/declaration.md")
-	if err != nil {
-		t.Skip("documentation is not part of the packaged source")
-	}
-	schema := compileSchema(t)
-	examples := 0
-	for i, block := range strings.Split(string(doc), "```json\n") {
-		if i == 0 {
-			continue
+	for _, path := range []string{"../../docs/declaration.md", "../../docs/decisions/ADR-0002-recursive-folder-types.md"} {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Skip("documentation is not part of the packaged source")
 		}
-		example, _, _ := strings.Cut(block, "```")
-		examples++
-		if _, err := app.Resolve([]byte(example)); err != nil {
-			t.Errorf("%s\n%v", example, err)
+		schema := compileSchema(t)
+		examples := 0
+		for i, block := range strings.Split(string(doc), "```json\n") {
+			if i == 0 {
+				continue
+			}
+			example, _, _ := strings.Cut(block, "```")
+			examples++
+			if _, err := app.Resolve([]byte(example)); err != nil {
+				t.Errorf("%s\n%v", example, err)
+			}
+			if err := accepts(t, schema, example); err != nil {
+				t.Errorf("%s\n%v", example, err)
+			}
 		}
-		if err := accepts(t, schema, example); err != nil {
-			t.Errorf("%s\n%v", example, err)
+		if examples == 0 {
+			t.Fatal("found no documented examples")
 		}
-	}
-	if examples == 0 {
-		t.Fatal("found no documented examples")
 	}
 }

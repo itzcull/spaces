@@ -120,7 +120,9 @@ jobs:
           (cd cli && go build -o "$RUNNER_TEMP/native" .)
           mkdir "$RUNNER_TEMP/root"
           echo '{"version":1,"name":"sample",
-            "folders":{"notes":{"path":"notes","accepts":[]}}}' \
+            "root":"root","types":{
+              "root":{"kind":"folder","requires":{"notes":"notes"}},
+              "notes":{"kind":"folder","accepts":[]}}}' \
             > "$RUNNER_TEMP/root/spaces.json"
           "$RUNNER_TEMP/native" plan "$RUNNER_TEMP/root" --json \
             > "$RUNNER_TEMP/want"

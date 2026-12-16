@@ -24,12 +24,19 @@ func selectName(option, value string, choices []string) (string, error) {
 	return value, nil
 }
 
-func (c *config) destinations(key string) []string {
+func (m manifest) destinations(key string) []string {
 	var choices []string
-	for _, name := range sortedKeys(c.Folders) {
-		f := c.Folders[name]
-		if !c.excluded(f.Path) && slices.Contains(f.Accepts, key) {
-			choices = append(choices, name)
+	for _, path := range sortedKeys(m.folders) {
+		t := m.Config.Types[m.folders[path]]
+		if slices.Contains(t.Accepts, key) {
+			choices = append(choices, path)
+			continue
+		}
+		for name, child := range t.children {
+			if child == key && !m.Config.excluded(filepath.Join(path, name)) {
+				choices = append(choices, path)
+				break
+			}
 		}
 	}
 	return choices
@@ -60,10 +67,11 @@ func nextNumber(entries []fs.DirEntry, t fileTemplate, extension string) (string
 	return strconv.Itoa(highest + 1), nil
 }
 
-func (o execution) createContent(root string, c *config) error {
+func (o execution) createContent(root string, m manifest) error {
+	c := m.Config
 	key := o.Argument
-	typ, ok := c.ContentTypes[key]
-	if !ok {
+	typ, ok := c.Types[key]
+	if !ok || typ.Kind != "file" {
 		return fmt.Errorf("unknown content type %q", key)
 	}
 	if len(typ.Templates) == 0 {
@@ -73,15 +81,15 @@ func (o execution) createContent(root string, c *config) error {
 	if err != nil {
 		return err
 	}
-	folders := c.destinations(key)
+	folders := m.destinations(key)
 	if len(folders) == 0 {
 		return fmt.Errorf("no declared folder accepts %s", key)
 	}
-	folderName, err := selectName("folder", o.Folder, folders)
+	dir, err := selectName("folder", o.Folder, folders)
 	if err != nil {
 		return err
 	}
-	dir := c.Folders[folderName].Path
+
 	if dir != "." {
 		info, err := o.Files.Checked(root, dir)
 		if err != nil {
@@ -98,7 +106,7 @@ func (o execution) createContent(root string, c *config) error {
 	}
 	data, err := o.readTemplate(root, typ, t)
 	if err != nil {
-		return fmt.Errorf("contentTypes.%s.templates.%s: %w", key, name, err)
+		return fmt.Errorf("types.%s.templates.%s: %w", key, name, err)
 	}
 	ext := typ.Extensions[0]
 	number := ""
@@ -120,7 +128,7 @@ func (o execution) createContent(root string, c *config) error {
 	if !typ.matches(filename) {
 		return fmt.Errorf("filename %q does not match %s", filename, key)
 	}
-	if match, reason := c.classify(dir, filename); match != key {
+	if match, reason := c.classify(m.folders[dir], filename, false); match != key {
 		return fmt.Errorf("%s must match only %s: %s", rel, key, reason)
 	}
 	if _, err := o.Files.Checked(root, rel); err != nil {

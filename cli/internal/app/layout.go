@@ -1,36 +1,40 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
 )
 
 type config struct {
-	foldersByPath map[string]folder
-	Version       int                    `json:"version"`
-	Name          string                 `json:"name"`
-	Description   string                 `json:"description,omitempty"`
-	Folders       map[string]folder      `json:"folders"`
-	ContentTypes  map[string]contentType `json:"contentTypes,omitzero"`
-	Exclude       []string               `json:"exclude,omitzero"`
-}
-
-type folder struct {
-	Path       string   `json:"path"`
-	Accepts    []string `json:"accepts"`
-	Subfolders bool     `json:"subfolders,omitempty"`
+	Version     int                     `json:"version"`
+	Name        string                  `json:"name"`
+	Description string                  `json:"description,omitempty"`
+	Root        string                  `json:"root"`
+	Types       map[string]*contentType `json:"types"`
+	Exclude     []string                `json:"exclude,omitzero"`
+	paths       map[string]string
 }
 
 type contentType struct {
-	filename   *regexp.Regexp
-	Extensions []string                `json:"extensions"`
-	Name       string                  `json:"name"`
-	Requires   *requirements           `json:"requires,omitempty"`
-	Templates  map[string]fileTemplate `json:"templates,omitempty"`
+	Kind       string                  `json:"kind"`
+	Name       *string                 `json:"name,omitempty"`
+	Requires   json.RawMessage         `json:"requires,omitempty"`
+	Accepts    []string                `json:"accepts,omitzero"`
+	Extensions []string                `json:"extensions,omitzero"`
+	Templates  map[string]fileTemplate `json:"templates,omitzero"`
+
+	pattern  *regexp.Regexp
+	children map[string]string
+	markdown *requirements
 }
+
+func (t *contentType) managed() bool { return t.Accepts != nil || t.children != nil }
 
 type requirements struct {
 	Fields   []string `json:"fields,omitempty"`
@@ -64,9 +68,40 @@ func requiredNames(field string, names []string) error {
 	return uniqueValues("requires."+field, names)
 }
 
-func (t *contentType) validate() error {
-	if len(t.Extensions) == 0 || t.Name == "" {
-		return fmt.Errorf("provide extensions and a name regex")
+func (t *contentType) parse() error {
+	if t.Name != nil {
+		if *t.Name == "" {
+			return fmt.Errorf("empty name regex")
+		}
+		if _, err := regexp.Compile(*t.Name); err != nil {
+			return fmt.Errorf("name: %w", err)
+		}
+		pattern, err := regexp.Compile(`\A(?:` + *t.Name + `)\z`)
+		if err != nil {
+			return fmt.Errorf("name: %w", err)
+		}
+		t.pattern = pattern
+	}
+	switch t.Kind {
+	case "folder":
+		if t.Extensions != nil || t.Templates != nil {
+			return fmt.Errorf("extensions and templates apply only to files")
+		}
+		if t.Requires != nil {
+			if err := decode(t.Requires, &t.children); err != nil {
+				return fmt.Errorf("requires: expected child names mapped to types: %w", err)
+			}
+		}
+		return uniqueValues("accepts", t.Accepts)
+	case "file":
+		if t.Accepts != nil {
+			return fmt.Errorf("accepts applies only to folders")
+		}
+	default:
+		return fmt.Errorf("kind must be file or folder")
+	}
+	if len(t.Extensions) == 0 {
+		return fmt.Errorf("provide extensions")
 	}
 	if err := uniqueValues("extensions", t.Extensions); err != nil {
 		return err
@@ -76,15 +111,12 @@ func (t *contentType) validate() error {
 			return fmt.Errorf("invalid extension %q", ext)
 		}
 	}
-	if _, err := regexp.Compile(t.Name); err != nil {
-		return fmt.Errorf("name: %w", err)
-	}
-	pattern, err := regexp.Compile(`\A(?:` + t.Name + `)\z`)
-	if err != nil {
-		return fmt.Errorf("name: %w", err)
-	}
-	t.filename = pattern
-	if r := t.Requires; r != nil {
+	if t.Requires != nil {
+		r := &requirements{}
+		if err := decode(t.Requires, r); err != nil {
+			return fmt.Errorf("requires: %w", err)
+		}
+		t.markdown = r
 		if !slices.Equal(t.Extensions, []string{"md"}) {
 			return fmt.Errorf("requires only applies to Markdown (md)")
 		}
@@ -110,10 +142,112 @@ func (t *contentType) validate() error {
 	return nil
 }
 
-func (c *config) layout() map[string]string {
-	paths := make(map[string]string, len(c.Folders))
-	for k, f := range c.Folders {
-		paths[k] = f.Path
+func (c *config) validateTypes() error {
+	keys := sortedKeys(c.Types)
+	for _, key := range keys {
+		if !namePattern.MatchString(key) {
+			return fmt.Errorf("invalid type name %q", key)
+		}
+		if err := c.Types[key].parse(); err != nil {
+			return fmt.Errorf("types.%s: %w", key, err)
+		}
+	}
+	root := c.Types[c.Root]
+	if root == nil || root.Kind != "folder" {
+		return fmt.Errorf("root must name a folder type")
+	}
+	if !root.matches(c.Name) {
+		return fmt.Errorf("space name %q does not match root type %s", c.Name, c.Root)
+	}
+
+	active, done := map[string]bool{}, map[string]bool{}
+	var visit func(string) error
+	visit = func(key string) error {
+		if done[key] {
+			return nil
+		}
+		if active[key] {
+			return fmt.Errorf("required folder cycle at types.%s", key)
+		}
+		active[key] = true
+		t := c.Types[key]
+		for _, child := range t.Accepts {
+			if c.Types[child] == nil {
+				return fmt.Errorf("types.%s.accepts: unknown type %q", key, child)
+			}
+		}
+		seen := map[string]bool{}
+		for _, name := range sortedKeys(t.children) {
+			if !resource.SafePath(name) || strings.Contains(name, "/") {
+				return fmt.Errorf("types.%s.requires: unsafe child name %q", key, name)
+			}
+			id := resource.PathKey(name)
+			if seen[id] {
+				return fmt.Errorf("types.%s.requires: same path %q", key, name)
+			}
+			seen[id] = true
+			child := t.children[name]
+			typ := c.Types[child]
+			if typ == nil {
+				return fmt.Errorf("types.%s.requires: unknown type %q", key, child)
+			}
+			if !typ.matches(name) {
+				return fmt.Errorf("types.%s.requires: %s does not match %s", key, name, child)
+			}
+			if err := visit(child); err != nil {
+				return err
+			}
+		}
+		delete(active, key)
+		done[key] = true
+		return nil
+	}
+	for _, key := range keys {
+		if err := visit(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Only named requirements can create paths. Accepted folders contribute
+// their own requirements when a scan finds an instance.
+func (m *manifest) includeFolder(path, key string) error {
+	m.folders[path] = key
+	c := m.Config
+	t := c.Types[key]
+	for _, name := range sortedKeys(t.children) {
+		rel := filepath.Join(path, name)
+		if c.excluded(rel) {
+			continue
+		}
+		// A finite type graph can still expand exponentially.
+		if len(m.folders)+len(m.files) >= 100000 || len(rel) > 4096 {
+			return fmt.Errorf("required structure too large at %q", rel)
+		}
+		child := t.children[name]
+		if c.Types[child].Kind == "file" {
+			m.files[rel] = child
+			continue
+		}
+		m.Directories = append(m.Directories, rel)
+		if err := m.includeFolder(rel, child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *config) layout(previous map[string]string) map[string]string {
+	paths := make(map[string]string, len(c.paths))
+	for path := range c.paths {
+		paths[path] = path
+	}
+	for id, path := range previous {
+		if id != path && c.paths[path] != "" {
+			delete(paths, path)
+			paths[id] = path
+		}
 	}
 	return paths
 }
@@ -122,7 +256,7 @@ func validateLayout(paths map[string]string) error {
 	seen := map[string]string{}
 	for _, key := range sortedKeys(paths) {
 		p := paths[key]
-		if !namePattern.MatchString(key) || p != "." && !resource.SafePath(p) {
+		if !resource.SafePath(key) || !resource.SafePath(p) {
 			return fmt.Errorf("invalid folder %q or unsafe path %q", key, p)
 		}
 		id := resource.PathKey(p)
@@ -156,12 +290,6 @@ func Resolve(data []byte) (manifest, error) {
 	if !namePattern.MatchString(c.Name) {
 		return m, fmt.Errorf("invalid name %q: start with a lowercase letter and use only a-z, 0-9 and hyphens", c.Name)
 	}
-	if c.Folders == nil {
-		return m, fmt.Errorf("folders is required")
-	}
-	if err := validateLayout(c.layout()); err != nil {
-		return m, err
-	}
 	if err := uniqueValues("exclude", c.Exclude); err != nil {
 		return m, err
 	}
@@ -170,34 +298,17 @@ func Resolve(data []byte) (manifest, error) {
 			return m, fmt.Errorf("unsafe exclude path %q", p)
 		}
 	}
-	for _, key := range sortedKeys(c.ContentTypes) {
-		if !namePattern.MatchString(key) {
-			return m, fmt.Errorf("invalid content type name %q", key)
-		}
-		typ := c.ContentTypes[key]
-		if err := typ.validate(); err != nil {
-			return m, fmt.Errorf("contentTypes.%s: %w", key, err)
-		}
-		c.ContentTypes[key] = typ
+	if err := c.validateTypes(); err != nil {
+		return m, err
 	}
-	c.foldersByPath = make(map[string]folder, len(c.Folders))
-	for _, key := range sortedKeys(c.Folders) {
-		f := c.Folders[key]
-		if f.Accepts == nil {
-			return m, fmt.Errorf("folders.%s.accepts is required", key)
-		}
-		if err := uniqueValues("folders."+key+".accepts", f.Accepts); err != nil {
-			return m, err
-		}
-		for _, name := range f.Accepts {
-			if _, ok := c.ContentTypes[name]; !ok {
-				return m, fmt.Errorf("folders.%s.accepts: unknown content type %q", key, name)
-			}
-		}
-		c.foldersByPath[resource.PathKey(f.Path)] = f
-		if f.Path != "." && !c.excluded(f.Path) {
-			m.Directories = append(m.Directories, f.Path)
-		}
+	m.folders = map[string]string{}
+	m.files = map[string]string{}
+	if err := m.includeFolder(".", c.Root); err != nil {
+		return m, err
+	}
+	c.paths = map[string]string{}
+	for _, p := range m.Directories {
+		c.paths[p] = p
 	}
 	slices.Sort(m.Directories)
 	return m, nil

@@ -10,12 +10,12 @@ bin="$tmp/spaces"
 mkdir "$tmp/study"
 cd "$tmp/study"
 refuse() { if "$bin" "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }
-echo '{"version":1,"name":"study","folders":{},"Name":"other"}' > spaces.json
+echo '{"version":1,"name":"study","root":"r","types":{"r":{"kind":"folder"}},"Name":"other"}' > spaces.json
 refuse config validate
-echo '{"version":1,"name":"study","folders":{"x":{"path":"../external","accepts":[]}}}' > spaces.json
+echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"../external":"x"}},"x":{"kind":"folder","accepts":[]}}}' > spaces.json
 refuse init "$tmp/unsafe" --config spaces.json
 [[ ! -e "$tmp/unsafe" ]]
-echo '{"version":1,"name":"study","folders":{"reports":{"path":"reports","accepts":[]}}}' > "$tmp/config"
+echo '{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","requires":{"reports":"reports"}},"reports":{"kind":"folder","accepts":[]}}}' > "$tmp/config"
 rm spaces.json
 touch reports
 refuse adopt . --config "$tmp/config"
@@ -25,8 +25,8 @@ refuse list --config "$tmp/missing"
 "$bin" adopt . --config "$tmp/config"
 "$bin" sync
 echo private > reports/one
-jq '.folders.reports.path="choices"' spaces.json > next && mv next spaces.json
-"$bin" migration generate 'Moved'
+jq '.types.root.requires={choices:"reports"}' spaces.json > next && mv next spaces.json
+"$bin" migration generate 'Moved' --move reports=choices
 file=.spaces/migrations/001-moved.json
 cp "$file" "$tmp/original"
 jq '.after.reports="wrong" | .operations[0].to="wrong"' "$file" > next && mv next "$file"

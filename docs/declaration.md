@@ -3,24 +3,30 @@
 Put `spaces.json` in the root folder. This is a minimal declaration:
 
 ```json
-{"version":1,"name":"study","folders":{}}
+{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder","accepts":[]}}}
 ```
 
-A **content type** describes one kind of file. A **template** describes one
-way to create a file of that type. For example:
+## Fields
+
+`root` names a folder type in `types`. Its instance is the space root.
+Set `version` to 1 and give the space a `name`. You can add a text
+`description`. Use lowercase letters, digits and hyphens for the space name
+and the keys of types and templates. Start with a lowercase letter.
 
 ```json
 {
   "version": 1,
   "name": "studio",
-  "folders": {
-    "root": {"path": ".", "accepts": ["readme"]},
-    "notes": {"path": "Work/Research", "accepts": ["note"]},
-    "records": {"path": "Finance", "accepts": ["statement"], "subfolders": true}
-  },
-  "contentTypes": {
-    "readme": {"extensions": ["md"], "name": "README"},
+  "root": "workspace",
+  "types": {
+    "workspace": {
+      "kind": "folder",
+      "requires": {"README.md": "index", "Research": "notes", "repos": "projects"}
+    },
+    "index": {"kind": "file", "extensions": ["md"], "name": "README"},
+    "notes": {"kind": "folder", "accepts": ["note"]},
     "note": {
+      "kind": "file",
       "extensions": ["md"],
       "name": "\\d{4}-\\d{2}-\\d{2}-[a-z0-9-]+",
       "requires": {"fields": ["source"], "sections": ["Findings"]},
@@ -28,42 +34,53 @@ way to create a file of that type. For example:
         "standard": {"source": "templates/note.md", "filename": "{date}-{slug}"}
       }
     },
-    "statement": {"extensions": ["pdf", "csv"], "name": "\\d{4}-\\d{2}"}
+    "projects": {"kind": "folder", "accepts": ["index", "repository"]},
+    "repository": {"kind": "folder", "name": "[a-z][a-z0-9-]*"}
   },
-  "exclude": ["templates", "archive/private"]
+  "exclude": ["templates", "scratch"]
 }
 ```
 
-## Fields
+Each type has a `kind` and can have a `name`. This optional
+[Go regular expression](https://pkg.go.dev/regexp/syntax) matches the
+entire folder name or filename without its extension. The root type checks
+the space name.
 
-- Set `version` to 1. Give the space a `name`. You can add a text `description`.
-- Supply `folders`, even if it is empty. Each key identifies a folder.
-  Keep the key stable if you change the path. Use `.` for the root.
-  Folders can contain other declared folders. Give each folder a distinct path.
-- Set `accepts` to a list of keys from `contentTypes`. An empty list permits
-  no files. Set `subfolders` to true to extend the rule to undeclared subfolders.
-- Each type needs one or more `extensions` without a leading dot. Its `name`
-  is a [Go regular expression](https://pkg.go.dev/regexp/syntax) for the
-  entire filename without the extension. It does not apply to folder names.
-- Only types with `"extensions":["md"]` can use `requires`. List metadata
-  keys in `fields` and heading names in `sections`.
-- Each entry in `templates` gives a relative `source` and a `filename`
-  pattern without the extension. Use literal text or the placeholders
-  `{date}`, `{slug}` and `{number}`.
-- Use `exclude` to ignore relative paths and their descendants. Exclusions
-  also stop recursive discovery. Only `.git` and `.spaces` are always skipped.
+### Folders
 
-Use lowercase ASCII letters, digits and hyphens for the space name and the
-keys of folders, types and templates. Start with a letter. Use relative paths
-with forward slashes. Do not use empty, dot or parent components, control
-characters, `.git`, `.spaces` or `spaces.json`. Only a folder path can be `.`.
+- `requires` maps exact child names to types. Include file extensions. Do
+  not use paths. Each named child must match its assigned type.
+- `accepts` lists types for additional children. Each must match exactly
+  one listed type. Use `accepts: []` to permit no additional children.
+- If you omit both properties, Spaces checks the folder itself but stops
+  before inspecting its contents. In the example, Spaces checks
+  `repos/README.md` and the name of `repos/my-project`. It does not scan
+  inside `my-project`.
+- Reuse a folder type at many paths. A type can refer to itself through
+  `accepts`, but a chain of required children cannot form a cycle.
+- `sync` creates required folders. It never creates a required file or an optional child.
+
+### Files
+
+List `extensions` without leading dots. Only types with
+`"extensions":["md"]` can use `requires`. List metadata keys in `fields`
+and heading names in `sections`. Each entry in `templates` gives a relative
+`source` and a `filename` pattern without the extension. Use literal text or
+the placeholders `{date}`, `{slug}` and `{number}`.
+
+### Exclusions
+
+Use `exclude` to ignore relative paths and their descendants. This also
+stops recursive discovery. Use forward slashes. Do not use empty, dot or
+parent components, control characters, `.git`, `.spaces` or `spaces.json`.
+Spaces always skips `.git` and `.spaces`.
 
 ## Nested spaces
 
 A folder with its own `spaces.json` starts a separate space. It inherits
 nothing. Parent commands stop at this boundary. Use `--recursive` with
 `list`, `plan`, `check` or `sync` to process each space separately.
-Discovery does not follow symbolic links.
+Discovery does not follow symbolic links or enter unmanaged folders.
 
 ## Validation
 
@@ -94,8 +111,8 @@ source:
 With the example above, run `spaces sync` and then
 `spaces content create note "Project costs"`. The command copies the template
 without changing its contents. It uses the first listed extension. If there
-is more than one choice, specify `--template NAME` or `--folder NAME`.
-Use the folder key, not its path.
+is more than one choice, specify `--template NAME` or `--folder PATH`.
+Use the relative path of the folder instance, or `.` for the root.
 
 - `{date}` is today's local date in YYYY-MM-DD format.
 - `{slug}` is the lowercase title with punctuation and spaces replaced by hyphens.
@@ -108,14 +125,14 @@ overwrites a file. Use `--json` to read the path from `data`.
 ## Checking files
 
 Run `spaces check --json` to see each path and its reason for drift.
-The nearest declared folder controls the file. A closer declaration replaces
-the rule of its parent. If no rule covers the folder, the reason is
-`undeclared_folder`. A file must match exactly one accepted type. Otherwise
-the reason is `no_matching_type` or `ambiguous_type`. Matching uses the
+The parent folder type determines the rules for each child. A required
+file can be missing (`missing_file`) or have the wrong kind (`wrong_kind`).
+An additional child can match no type (`no_matching_type`) or multiple
+types (`ambiguous_type`). Matching uses the
 exact extension, including compound extensions such as `tar.gz`.
 For a type with `requires`, the check reports `missing_field` and
 `missing_section` with the required `name`. It reports `invalid_metadata`
 instead of field errors if it cannot parse the YAML. It does not print file
 contents or read the contents of files without requirements.
-The check skips the declaration, symbolic links and empty folders.
+The check skips the declaration and symbolic links. It checks empty folders.
 `sync` does not repair or remove files.

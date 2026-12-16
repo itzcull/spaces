@@ -16,7 +16,7 @@ nix eval --offline --impure --json --expr '
         ];
       };
       in (builtins.tryEval result.activationPackage.drvPath).success;
-    valid = { root = "dev/example"; declaration = { version = 1; name = "sample"; folders.reports = { path = "reports"; accepts = []; }; }; };
+    valid = { root = "dev/example"; declaration = { version = 1; name = "sample"; root = "root"; types.root = { kind = "folder"; requires.reports = "reports"; }; types.reports = { kind = "folder"; accepts = []; }; }; };
   local = check builtins.currentSystem;
   in [
     (builtins.all (system: check system { sample = valid; }) (builtins.attrNames flake.packages))

@@ -31,7 +31,7 @@ var commands = map[string]string{
 	"content create":     "TYPE \"Title\" Create a file from a template",
 	"doctor":             "Diagnose this root only; use check --recursive for descendants",
 	"migration create":   "NAME Scaffold a manual transition",
-	"migration generate": "NAME Write a reviewable layout transition",
+	"migration generate": "NAME --move FROM=TO Write a reviewable layout transition",
 	"migration list":     "List versions and local recovery status",
 	"migration show":     "VERSION Inspect a single version",
 	"migration plan":     "Check pending moves and references without writing",
@@ -52,6 +52,7 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
+	"move":             {"migration generate"},
 	"template":         {"content create"},
 	"folder":           {"content create"},
 	"dry-run":          {"adopt"},
@@ -105,8 +106,9 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
 	var space string
+	flags.StringArrayVar(&o.Moves, "move", nil, "Map a required folder path FROM=TO; repeat for separate moves")
 	flags.StringVar(&o.Template, "template", "", "Template name for content create")
-	flags.StringVar(&o.Folder, "folder", "", "Folder name for content create")
+	flags.StringVar(&o.Folder, "folder", "", "Relative folder path for content create")
 	flags.Func("config", "Select spaces.json or supply input for init or adopt", selector(&o.ConfigPath))
 	flags.Func("space", "Registered `name`", selector(&space))
 	flags.BoolVar(&o.DirectoriesOnly, "directories-only", false, "Create missing directories only")
