@@ -60,6 +60,7 @@ func (s session) run(want int, args ...string) output {
 type receipt struct {
 	Code                                                     *int
 	Root, Source, Error, ErrorCode, Outcome, Phase, Recovery string
+	NotProcessed                                             []string
 	Retryable                                                bool
 	Data                                                     json.RawMessage
 	Details                                                  map[string]string

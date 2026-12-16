@@ -2,7 +2,10 @@ package tests_test
 
 import (
 	"os"
+	"slices"
 	"testing"
+
+	"github.com/itzcull/spaces/internal/app"
 )
 
 func TestRecursiveSyncChecksEveryRootBeforeWritingAndKeepsRulesLocal(t *testing.T) {
@@ -142,4 +145,61 @@ func TestEquivalentFolderNamesStopSyncBeforeAnyWrites(t *testing.T) {
 }`)
 	s.run(2, "sync", "aliases")
 	absent(t, "aliases/first", "aliases/Café")
+}
+
+type busySpace struct {
+	app.RootLocker
+	path string
+}
+
+func (b busySpace) Lock(root string) (func() error, error) {
+	if root == b.path {
+		return nil, app.ErrBusy
+	}
+	return b.RootLocker.Lock(root)
+}
+
+func TestRecursiveSyncReportsTheFailedRootAndOnlyUnprocessedSpaces(t *testing.T) {
+	s := start(t)
+	for _, path := range []string{"lab", "lab/alpha", "lab/beta", "lab/gamma"} {
+		write(t, path+"/spaces.json", study)
+	}
+	busy := s.base + "/lab/alpha"
+	local := s.service.Locks
+	s.service.Locks = busySpace{local, busy}
+	result := s.json(2, "sync", "lab", "--recursive")
+	want := []string{s.base + "/lab/beta", s.base + "/lab/gamma"}
+	if result.Outcome != "partial" || result.Root != busy || result.Phase != "execution" || !slices.Equal(result.NotProcessed, want) {
+		t.Fatalf("partial sync: %+v", result)
+	}
+	if len(result.Items) != 2 || result.Items[0]["outcome"] != "success" || result.Items[1]["errorCode"] != "lock_busy" || result.Items[1]["retryable"] != true {
+		t.Fatalf("results: %+v", result.Items)
+	}
+	folders(t, "lab/Notes")
+	absent(t, "lab/alpha/Notes", "lab/beta/Notes", "lab/gamma/Notes")
+	s.service.Locks = busySpace{local, s.base + "/lab/gamma"}
+	human := s.run(2, "sync", "lab", "--recursive")
+	contains(t, human.out, "failed "+s.base+"/lab/gamma")
+	folders(t, "lab/alpha/Notes", "lab/beta/Notes")
+	absent(t, "lab/gamma/Notes")
+}
+
+func TestDoctorDistinguishesMissingFoldersUnexpectedFilesAndInvalidConfiguration(t *testing.T) {
+	s := start(t)
+	write(t, "lab/spaces.json", study)
+	write(t, "lab/unexpected", "keep")
+	report := s.json(1, "doctor", "lab")
+	if len(report.Items) != 2 {
+		t.Fatalf("warnings: %+v", report.Items)
+	}
+	for _, item := range report.Items {
+		path, _ := item["path"].(string)
+		want := map[string]string{"Notes": "review plan and local changes", "unexpected": "review the folder and content type"}
+		if item["severity"] != "warning" || item["action"] != want[path] {
+			t.Fatalf("warning: %+v", item)
+		}
+	}
+	write(t, "lab/spaces.json", "invalid")
+	contains(t, s.run(2, "doctor", "lab").out, "review config validate and plan")
+	absent(t, "lab/Notes")
 }
