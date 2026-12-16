@@ -113,7 +113,7 @@ The digest includes the final newline. Its proposed `spaces.json` is:
 ## Confirmation if accepted
 
 - Check [schema and CLI agreement](../schema/schema_test.go) for both
-  formats. Keep current declarations and inline expressions valid.
+  formats. Keep [literal names and naming rules](ADR-0006-literal-type-names.md) valid.
 - Test the example offline through validation, plan, sync and check.
   Only sync creates `Notes`. A nested space inherits no imports.
 - Test missing, altered, linked and oversized bundles, invalid naming rules,

@@ -2,8 +2,8 @@
 
 ## Status
 
-Accepted. Implementation pending. See the [declaration guide](../docs/declaration.md#name-patterns)
-for the syntax the CLI supports today.
+Accepted. [ADR-0006](ADR-0006-literal-type-names.md) supersedes the
+inline expression decision. The naming rule fields still apply.
 
 - Date: 2026-12-17
 - Decider: Will Cullen

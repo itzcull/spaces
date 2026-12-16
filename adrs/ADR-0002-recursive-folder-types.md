@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted and implemented. See the [declaration reference](../docs/declaration.md).
+Accepted and implemented. [ADR-0006](ADR-0006-literal-type-names.md)
+supersedes the meaning of `name` on types. See the [declaration reference](../docs/declaration.md)
+for the current syntax.
 
 - Date: 2026-12-16
 - Decider: Will Cullen

@@ -3,7 +3,8 @@
 ## Status
 
 Accepted. [ADR-0005](ADR-0005-naming-rules.md) supersedes the concept and
-field names only. The matching and validation rules still apply.
+field names only. [ADR-0006](ADR-0006-literal-type-names.md) replaces
+inline expressions with literal names.
 
 - Date: 2026-12-16
 - Decider: Will Cullen
