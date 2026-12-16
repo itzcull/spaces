@@ -121,3 +121,7 @@ Push a new version tag such as `v1.0.0` to GitHub.
 The [workflow](.github/workflows/verify.yml) checks the tagged commit on
 macOS and Linux. If all checks pass, it publishes a GitHub release with
 generated notes. Use a tag such as `v1.0.0-rc.1` for a prerelease.
+
+## License
+
+[MIT](LICENSE) © 2026 Will Cullen.
