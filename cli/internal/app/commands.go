@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 type Target struct {
@@ -16,7 +18,6 @@ type Request struct {
 	Target
 	Command                        string
 	DryRun, Fresh, DirectoriesOnly bool
-	TemplateNames                  []string
 	Argument                       string
 }
 
@@ -79,6 +80,9 @@ func (o execution) run() (bool, error) {
 		target = "."
 	}
 	if o.ConfigPath != "" && o.Path == "" {
+		if filepath.Base(o.ConfigPath) != resource.Declaration {
+			return false, fail(InvalidSelector, "select a %s file", resource.Declaration)
+		}
 		// A configuration directory is a path, even if its basename is registered.
 		path, err := o.Locations.Absolute(o.ConfigPath)
 		if err != nil {
@@ -144,9 +148,6 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 	if err != nil {
 		return false, err
 	}
-	if err := opt.protectChildren(root, m); err != nil {
-		return false, err
-	}
 	opt.out.Source = m.Source
 	if m.Source == "" {
 		opt.out.Source = "host registry"
@@ -154,23 +155,23 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 	switch opt.Command {
 	case "adopt":
 		if opt.DryRun {
-			if m.Config != nil {
-				opt.data(m.Config)
-			} else {
-				opt.data(m)
-			}
+			opt.data(m.Config)
 		} else {
 			opt.data("Adopted " + root + "; review with spaces plan")
 		}
 		return false, nil
 	case "config show":
-		if m.Config != nil {
-			opt.data(m.Config)
-		} else {
-			opt.data(m)
-		}
+		opt.data(m.Config)
 		return false, nil
 	case "config validate":
+		if err := opt.protectChildren(root, m); err != nil {
+			return false, err
+		}
+		for _, dir := range m.Directories {
+			if _, err := opt.Files.Checked(root, dir); err != nil {
+				return false, err
+			}
+		}
 		opt.data("valid")
 		return false, nil
 	}
@@ -191,15 +192,13 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return false, err
 		}
 	}
-	if m.Config != nil {
-		if err := m.loadTransitions(opt.Files, root); err != nil {
-			return false, fail(MigrationHistory, "%w", err)
-		}
-		if err := opt.protectChildren(root, m); err != nil {
-			return false, err
-		}
-		m.Fresh = opt.Fresh
+	if err := m.loadTransitions(opt.Files, root); err != nil {
+		return false, fail(MigrationHistory, "%w", err)
 	}
+	if err := opt.protectChildren(root, m); err != nil {
+		return false, err
+	}
+	m.Fresh = opt.Fresh
 	if opt.Command == "migration list" || opt.Command == "migration show" {
 		s, err := opt.loadState(root)
 		if err != nil {
@@ -211,9 +210,6 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		return false, fail(MigrationHistory, "unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
 	}
 	if opt.Command == "migration create" || opt.Command == "migration generate" {
-		if m.Config == nil {
-			return false, errors.New("generation requires version 1")
-		}
 		s, err := opt.loadState(root)
 		if err != nil {
 			return false, err
@@ -223,27 +219,23 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 		return false, opt.generate(root, m, s)
 	}
-	if m.Config != nil {
-		moves, err := opt.compare(root, m.Config)
-		if err != nil || opt.Command == "config diff" {
-			return false, err
+	moves, err := opt.compare(root, m.Config)
+	if err != nil || opt.Command == "config diff" {
+		return false, err
+	}
+	if moves {
+		if opt.preflight {
+			return false, errors.New("unreviewed relocation")
 		}
-		if moves {
-			if opt.preflight {
-				return false, errors.New("unreviewed relocation")
-			}
-			switch opt.Command {
-			case "sync", "migrate":
-				return false, errors.New("layout changed; generate and review a migration first")
-			case "check", "doctor":
-				return true, nil
-			case "plan":
-				opt.Command = "migration plan"
-				return opt.apply(root, m)
-			}
+		switch opt.Command {
+		case "sync", "migrate":
+			return false, errors.New("layout changed; generate and review a migration first")
+		case "check", "doctor":
+			return true, nil
+		case "plan":
+			opt.Command = "migration plan"
+			return opt.apply(root, m)
 		}
-	} else if opt.Command == "config diff" {
-		return false, errors.New("config diff requires version 1")
 	}
 	return opt.apply(root, m)
 }
@@ -283,7 +275,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 			}
 		}
 	}
-	if (opt.Command == "migration plan" || opt.Command == "plan" && !opt.preflight) && len(pending) > 0 && m.Config != nil {
+	if (opt.Command == "migration plan" || opt.Command == "plan" && !opt.preflight) && len(pending) > 0 {
 		if err := opt.references(root, m.Config, pending); err != nil {
 			return false, err
 		}
@@ -294,14 +286,11 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 	if len(pending) > 0 && (opt.preflight || opt.Command == "sync") {
 		return false, errors.New("pending moves require explicit migration")
 	}
-	changes, err := inspectTree(opt.Files, root, m, state)
-	if err != nil {
-		return false, err
-	}
+	changes := inspectTree(opt.Files, root, m.Directories)
 	if opt.preflight || opt.Command == "migrate" || opt.Command == "sync" || opt.Command == "init" {
 		for _, change := range changes {
-			if change.status == "conflict" {
-				return false, &PathConflict{Path: change.path}
+			if change.Status == "conflict" {
+				return false, &PathConflict{Path: change.Path}
 			}
 		}
 		if opt.preflight {
@@ -314,24 +303,27 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 				opt.out.Data = map[string][]string{"completed": completed}
 				return false, fail(MigrationHistory, "review migration history before retrying: %w", err)
 			}
-			if len(completed) > 0 && m.Config != nil {
+			if len(completed) > 0 {
 				opt.emit(ReviewReferences{})
 			}
 			return false, nil
 		}
-		completed, err := synchronize(opt.Files, root, m, state, changes, opt.DirectoriesOnly)
-		if err != nil {
-			for _, c := range completed {
-				c.report(m, opt)
-			}
+		if err := opt.synchronize(root, changes); err != nil {
 			return false, err
 		}
+		if len(m.Versions) > 0 && !opt.DirectoriesOnly {
+			return false, state.save()
+		}
+		return false, nil
 	}
 	for _, change := range changes {
-		if opt.Command == "plan" && change.status == "missing" && moveDestination(pending, change.path) {
-			continue
+		if opt.Command == "plan" && change.Status == "missing" {
+			if moveDestination(pending, change.Path) {
+				continue
+			}
+			change.Status = "mkdir"
 		}
-		change.report(m, opt)
+		opt.emit(change)
 	}
 	if (opt.Command == "check" || opt.Command == "doctor") && (len(changes) > 0 || len(pending) > 0) {
 		return true, nil

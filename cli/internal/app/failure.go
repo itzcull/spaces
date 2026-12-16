@@ -47,10 +47,6 @@ func (e *EndpointConflict) Error() string {
 func (e *EndpointConflict) Unwrap() error { return e.cause }
 
 func FailureCodeOf(err error) FailureCode {
-	var child *ChildLocationError
-	if errors.As(err, &child) {
-		return ChildConflict
-	}
 	var conflict *PathConflict
 	if errors.As(err, &conflict) {
 		return ResourceConflict

@@ -10,41 +10,36 @@ bin="$tmp/spaces"
 mkdir "$tmp/study"
 cd "$tmp/study"
 refuse() { if "$bin" "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }
-echo '{"version":1,"name":"study","Name":"other"}' > space.json
+echo '{"version":1,"name":"study","folders":{},"Name":"other"}' > spaces.json
 refuse config validate
-echo '{"version":1,"name":"study","layout":{"x":"../external"}}' > space.json
-refuse init "$tmp/unsafe" --config space.json
+echo '{"version":1,"name":"study","folders":{"x":{"path":"../external","accepts":[]}}}' > spaces.json
+refuse init "$tmp/unsafe" --config spaces.json
 [[ ! -e "$tmp/unsafe" ]]
-echo '{"version":1,"name":"study","layout":{"reports":"reports"}}' > "$tmp/config"
-echo '{"migrations":[[{"from":"old","to":"next","definition":""}]]}' > space.json
-refuse config validate
-rm space.json
+echo '{"version":1,"name":"study","folders":{"reports":{"path":"reports","accepts":[]}}}' > "$tmp/config"
+rm spaces.json
 touch reports
 refuse adopt . --config "$tmp/config"
-[[ ! -e space.json && ! -e .spaces ]]
+[[ ! -e spaces.json && ! -e .spaces ]]
 rm reports
 refuse list --config "$tmp/missing"
-"$bin" adopt
+"$bin" adopt . --config "$tmp/config"
 "$bin" sync
-echo private > decisions/one
-jq '.layout.decisions="choices"' space.json > next && mv next space.json
+echo private > reports/one
+jq '.folders.reports.path="choices"' spaces.json > next && mv next spaces.json
 "$bin" migration generate 'Moved'
 file=.spaces/migrations/001-moved.json
 cp "$file" "$tmp/original"
-jq '.after.decisions="wrong" | .operations[0].to="wrong"' "$file" > next && mv next "$file"
+jq '.after.reports="wrong" | .operations[0].to="wrong"' "$file" > next && mv next "$file"
 refuse migration apply
-[[ -e decisions/one && ! -e wrong ]]
+[[ -e reports/one && ! -e wrong ]]
 cp "$tmp/original" "$file"
 mkdir "$tmp/fresh"
-cp -R .spaces space.json "$tmp/fresh"
+cp -R .spaces spaces.json "$tmp/fresh"
 "$bin" sync --fresh "$tmp/fresh"
-[[ -d "$tmp/fresh/choices" && ! -e "$tmp/fresh/decisions" ]]
+[[ -d "$tmp/fresh/choices" && ! -e "$tmp/fresh/reports" ]]
 refuse rollback "$tmp/fresh"
 "$bin" migration apply
 jq '.name="MOVED"' "$file" > next && mv next "$file"
 refuse rollback
 [[ -f choices/one ]]
-mkdir "$tmp/invalid"
-cd "$tmp/invalid"
-echo '{"version":1,"name":"invalid","layout":{"meetings":"meetings"}}' > space.json
 refuse sync --recursive --directories-only

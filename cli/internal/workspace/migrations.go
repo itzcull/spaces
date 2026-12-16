@@ -4,13 +4,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"github.com/itzcull/spaces/internal/resource"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 func (Local) Walk(root string, visit fs.WalkDirFunc) error { return filepath.WalkDir(root, visit) }
@@ -20,11 +21,11 @@ func (l Local) Fingerprint(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(filepath.Base(path), "space.json") {
+	if strings.EqualFold(filepath.Base(path), resource.Declaration) {
 		return "", fmt.Errorf("refusing to move child space: %s", filepath.Dir(path))
 	}
-	if strings.EqualFold(filepath.Base(path), ".git") || !utf8.ValidString(path) {
-		return "", fmt.Errorf("refusing Git content or invalid name: %q", path)
+	if strings.EqualFold(filepath.Base(path), ".git") || strings.EqualFold(filepath.Base(path), ".spaces") || !utf8.ValidString(path) {
+		return "", fmt.Errorf("refusing reserved or invalid path: %q", path)
 	}
 	if info.Mode().IsRegular() {
 		file, err := os.Open(path)
@@ -40,6 +41,9 @@ func (l Local) Fingerprint(path string) (string, error) {
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("not a regular file or directory: %s", path)
+	}
+	if _, err := os.Lstat(filepath.Join(path, resource.Declaration)); !os.IsNotExist(err) {
+		return "", fmt.Errorf("refusing to move child space: %s", path)
 	}
 	children, err := os.ReadDir(path)
 	if err != nil {

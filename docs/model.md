@@ -1,38 +1,18 @@
-# Spaces and templates
+# How Spaces works
 
-A space is one directory tree for one purpose. Its root owns the declaration.
-A template supplies reusable resources. A manifest is the resolved set of
-directories and files for one space. A policy sets rules for work.
-
-An external launcher selects the account. Multiple tools can use the same
-space. Spaces never copies credentials or interprets a child repository as
-configuration.
-
-## Decision: separate the declaration from the machine
-
-**Superseded.** The original Nix library resolved both portable and host
-declarations. This required Nix even for a standalone checkout.
-
-## Decision: resolve space.json in Go
-
-The [Go application](../cli/internal/app/config.go) validates declarations and resolves templates
-for both checkout and host sources. It rejects two declarations for one
-root.
+A **space** is a folder tree with its own [declaration](declaration.md).
+The [Go application](../cli/internal/app/manifest.go) reads the declaration
+from `spaces.json` or the host registry. It rejects two declarations for
+the same root. A nested space has a separate declaration.
 
 The [Nix package](../package.nix) builds the CLI.
 [Home Manager](../home.nix) checks registration names and root paths,
 passes the registry to the CLI and runs directory-only sync.
-The flake no longer exports `lib`. If you used `spaces.lib.resolve`,
-pass the original declaration as `programs.spaces.instances.<name>.declaration`
-or save it as `space.json`. For a legacy declaration, use
-`spaces config show ROOT --json | jq '.data'` to inspect the resolved manifest.
-See the [declaration tests](../tests/declarations.sh) and
-[upgrade fixtures](../tests/compatibility.sh).
 
-The [snapshot](../cli/internal/app/snapshot.go) records portable intent. A machine-local
-journal records execution. Combining them would give another checkout
-permission to undo work it did not perform. Keep the journal private.
+The [snapshot](../cli/internal/app/snapshot.go) records the declaration
+for [migration planning](lifecycle.md). A private journal records local
+moves. Keeping these separate prevents one checkout from undoing work
+that another checkout performed.
 
-## Decision: let each space define its own structure
-
-**Accepted. Not implemented.** See [ADR-0001](decisions/ADR-0001-user-defined-structure.md).
+See [ADR-0001](decisions/ADR-0001-user-defined-structure.md) for the design
+and [the command reference](commands.md) for current behaviour.

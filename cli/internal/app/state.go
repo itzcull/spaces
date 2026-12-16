@@ -7,9 +7,8 @@ import (
 
 type state struct {
 	journal   Journal
-	BirthTime string            `json:"birthTime,omitempty"`
-	Files     map[string]string `json:"files,omitempty"`
-	History   []entry           `json:"history"`
+	BirthTime string  `json:"birthTime,omitempty"`
+	History   []entry `json:"history"`
 }
 
 func (svc Service) loadState(root string) (*state, error) {
@@ -35,5 +34,5 @@ func (s *state) save() error {
 	if err != nil {
 		return err
 	}
-	return s.journal.Save(data, len(s.History) == 0 && s.Files == nil)
+	return s.journal.Save(data, len(s.History) == 0)
 }

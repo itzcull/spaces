@@ -1,12 +1,11 @@
 # Ownership
 
 - Create missing declared directories. Never prune extra paths.
-- Manage a file only after creating it or observing an exact match during sync.
-  Update it only if its bytes still match the last synchronized copy.
-- Leave local instructions, knowledge, child repositories
-  and secrets alone. A different file at a managed path is a conflict.
-- Reject links in managed paths, paths outside the root and Git metadata.
-  Never merge directories. Stop before writes if any planned target conflicts.
+- If a file or symbolic link blocks a declared folder, stop before writing.
+- Leave user files unchanged. Only an explicit [migration](lifecycle.md)
+  can move folders. Do not merge directories or move nested spaces.
+- Review `spaces plan --recursive` before you sync a tree. Each
+  [nested space](declaration.md#nested-spaces) owns its folders.
 
 Local state belongs to the current user and checkout. Do not put it in Git.
 The key includes the path, device and directory inode. Where available, new
@@ -15,7 +14,3 @@ Old journals and filesystems without creation time lack this check.
 If checkout identity changes after a remount, stop. Restore the original
 mount and journal together. Do not rename a journal to claim a replacement
 checkout. After replacing a checkout, review the plan before a full sync.
-Match the committed files to the template before claiming them. Updates
-preserve ordinary permission bits.
-Recursive sync also applies declarations that the parent does not list. They
-Review `plan --recursive` before you sync.

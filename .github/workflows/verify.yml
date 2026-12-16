@@ -74,7 +74,7 @@ jobs:
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           spaces init "$RUNNER_TEMP/study" >/dev/null
           spaces check "$RUNNER_TEMP/study"
-          shasum -a 256 "$RUNNER_TEMP/study/space.json" \
+          shasum -a 256 "$RUNNER_TEMP/study/spaces.json" \
             "$RUNNER_TEMP/study/.spaces/snapshot.json" > "$RUNNER_TEMP/before"
           brew uninstall itzcull/spaces-ci/spaces
           test ! -e "$(brew --prefix)/bin/spaces"
@@ -100,35 +100,27 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          ref: f600295f5672cc6f0d1aee3945039a434aa32578
-          path: previous
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: cli/go.mod
           cache-dependency-path: cli/go.sum
       # v31
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
-      - name: Verify installation, compatibility and rollback
+      - name: Verify installation and Home Manager activation
         shell: bash
         run: |
           nix flake check --all-systems --no-build
           pkg=$(nix build --no-link --print-out-paths .#default)
-          old=$(cd previous && nix build --no-link --print-out-paths .#default)
           export SPACES_CLI="$pkg/bin/spaces"
           test "$("$SPACES_CLI" --version)" = "spaces $(<cli/version.txt)"
-          bash tests/compatibility.sh "$SPACES_CLI" "$old/bin/spaces"
-          bash tests/upgrade.sh "$old/bin/spaces"
           bash tests/declarations.sh
           bash tests/home.sh
           bash tests/activation.sh
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           (cd cli && go build -o "$RUNNER_TEMP/native" .)
           mkdir "$RUNNER_TEMP/root"
-          echo '{"version":1,"name":"sample"}' \
-            > "$RUNNER_TEMP/root/space.json"
+          echo '{"version":1,"name":"sample","folders":{"notes":{"path":"notes","accepts":[]}}}' \
+            > "$RUNNER_TEMP/root/spaces.json"
           "$RUNNER_TEMP/native" plan "$RUNNER_TEMP/root" --json \
             > "$RUNNER_TEMP/want"
           "$SPACES_CLI" plan "$RUNNER_TEMP/root" --json > "$RUNNER_TEMP/actual"

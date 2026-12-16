@@ -5,16 +5,24 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
 )
 
-// Host declarations have no space.json marker for filesystem checks to find.
+// Host declarations have no spaces.json marker for filesystem checks to find.
 func (o execution) protectChildren(root string, m manifest) error {
+	for _, version := range m.Migrations {
+		for _, op := range version {
+			for _, exclude := range m.Config.Exclude {
+				if overlaps(op.From, exclude) || overlaps(op.To, exclude) {
+					return fail(MigrationEndpoint, "move overlaps excluded path: %s", exclude)
+				}
+			}
+		}
+	}
 	for _, entry := range o.registry {
-		if entry.Manifest == nil && (len(entry.Declaration) == 0 || string(entry.Declaration) == "null") {
+		if !entry.hostDefined() {
 			continue
 		}
 		child, err := o.Locations.Canonical(entry.Root)
@@ -28,18 +36,11 @@ func (o execution) protectChildren(root string, m manifest) error {
 		boundary := resource.PathKey(rel)
 		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
 		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
-		if m.Config != nil {
-			if blocked(".spaces") {
-				return fmt.Errorf("protected host space: %s", child)
-			}
+		if blocked(".spaces") {
+			return fmt.Errorf("protected host space: %s", child)
 		}
 		for _, p := range m.Directories {
 			if conflict(p) {
-				return &PathConflict{p}
-			}
-		}
-		for p := range m.Files {
-			if blocked(p) {
 				return &PathConflict{p}
 			}
 		}
@@ -54,95 +55,64 @@ func (o execution) protectChildren(root string, m manifest) error {
 	return nil
 }
 
-type ChildLocationError struct {
-	Path  string
-	cause error
+func overlaps(a, b string) bool {
+	a, b = resource.PathKey(a), resource.PathKey(b)
+	return containsPath(a, b) || containsPath(b, a)
 }
-
-func (e *ChildLocationError) Error() string { return e.cause.Error() }
-func (e *ChildLocationError) Unwrap() error { return e.cause }
 
 type SpaceNode struct {
 	Name       string `json:"name"`
 	Path       string `json:"path"`
 	Parent     string `json:"parent,omitempty"`
-	Missing    bool   `json:"missing,omitempty"`
 	item       registration
 	configPath string
 }
 
-func (n SpaceNode) children(files Files, c *config) ([]SpaceNode, error) {
-	var children []SpaceNode
-	if c == nil || len(c.Spaces) == 0 {
-		return nil, nil
-	}
-	base := c.Layout["spaces"]
-	if _, err := files.Checked(n.Path, base); err != nil {
-		return nil, err
-	}
-	for _, key := range sortedKeys(c.Spaces) {
-		child := SpaceNode{Name: key, Parent: n.Path, Path: filepath.Join(n.Path, base, key)}
-		info, err := files.Lookup(child.Path)
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			child.Missing = true
-		case err != nil || !info.IsDir():
-			return nil, &ChildLocationError{child.Path, fmt.Errorf("unsafe child location: %s", child.Path)}
-		default:
-			file, err := files.Lookup(filepath.Join(child.Path, "space.json"))
-			if err != nil || !file.Mode().IsRegular() {
-				return nil, &ChildLocationError{child.Path, fmt.Errorf("occupied child location %s; review and adopt it explicitly", child.Path)}
-			}
-		}
-		children = append(children, child)
-	}
-	return children, nil
-}
-
-// unlisted finds nested declarations that neither the parent nor the caller names.
-// It stops at each one, because that space controls everything below it.
-func (o execution) unlisted(n SpaceNode, c *config, named []SpaceNode) ([]SpaceNode, error) {
-	repos, scratch := "repos", "scratch"
-	if c != nil {
-		repos, scratch = c.Layout["repos"], c.Layout["scratch"]
-	}
+// Discovery and reference scans must stop before reading another space's files.
+func (o execution) walkSpace(root string, c *config, child func(string), file func(string, string, fs.DirEntry) error) error {
 	skipped := map[string]bool{}
-	for _, dir := range []string{repos, scratch, ".agents"} {
-		skipped[resource.PathKey(filepath.Join(n.Path, dir))] = true
+	for _, item := range o.registry {
+		if item.hostDefined() {
+			path, err := o.Locations.Canonical(item.Root)
+			if err != nil {
+				return err
+			}
+			skipped[resource.PathKey(path)] = true
+		}
 	}
-	for _, other := range named {
-		skipped[resource.PathKey(other.Path)] = true
-	}
-	var found []SpaceNode
-	err := o.Layouts.Walk(n.Path, func(path string, entry fs.DirEntry, err error) error {
+	return o.Layouts.Walk(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if path == n.Path || !entry.IsDir() {
+		if path == root {
 			return nil
 		}
-		rel, err := filepath.Rel(n.Path, path)
+		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
-		if !resource.SafePath(rel) || skipped[resource.PathKey(path)] {
-			return filepath.SkipDir
+		if c.excluded(rel) || skipped[resource.PathKey(path)] || strings.EqualFold(entry.Name(), ".git") || strings.EqualFold(entry.Name(), ".spaces") {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
-		// A checkout's declaration belongs to its own repository.
-		if _, err := o.Files.Lookup(filepath.Join(path, ".git")); err == nil {
-			return filepath.SkipDir
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
+		if !entry.IsDir() {
+			if file != nil {
+				return file(path, rel, entry)
+			}
+			return nil
 		}
-		if _, err := o.Files.Lookup(filepath.Join(path, "space.json")); errors.Is(err, fs.ErrNotExist) {
+		if _, err := o.Files.Lookup(filepath.Join(path, resource.Declaration)); errors.Is(err, fs.ErrNotExist) {
 			return nil
 		} else if err != nil {
 			return err
 		}
-		found = append(found, SpaceNode{Parent: n.Path, Path: path})
+		if child != nil {
+			child(path)
+		}
 		return filepath.SkipDir
 	})
-	return found, err
 }
 
 func (o execution) forRoot(command, configPath string) execution {
@@ -160,53 +130,35 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 			return fmt.Errorf("repeated space %s", n.Path)
 		}
 		seen[key] = true
-		if n.Parent != "" {
-			_, registered, err := o.resolveTarget(o.registry, n.Path)
-			if err != nil {
-				return err
-			}
-			if registered.Manifest != nil || len(registered.Declaration) > 0 && string(registered.Declaration) != "null" {
-				return fmt.Errorf("host-defined child %s; manage this root separately", n.Path)
+		info, err := o.Locations.Stat(n.Path)
+		if err != nil {
+			return err
+		}
+		for _, prior := range physical {
+			if o.Locations.SameFile(prior, info) {
+				return fmt.Errorf("repeated physical space %s", n.Path)
 			}
 		}
-		if !n.Missing {
-			info, err := o.Locations.Stat(n.Path)
-			if err != nil {
-				return err
-			}
-			for _, prior := range physical {
-				if o.Locations.SameFile(prior, info) {
-					return fmt.Errorf("repeated physical space %s", n.Path)
-				}
-			}
-			physical = append(physical, info)
-		}
-		if n.Missing {
-			nodes = append(nodes, n)
-			return nil
-		}
+		physical = append(physical, info)
 		m, err := loadManifest(n.Path, n.item, o.forRoot("inspect", n.configPath))
 		if err != nil {
 			return err
 		}
-		if m.Config != nil {
-			if n.Parent != "" && n.Name != "" && m.Config.Name != n.Name {
-				return fmt.Errorf("child %s declares a different name: %s", n.Path, m.Config.Name)
-			}
-			n.Name = m.Config.Name
-		} else if n.Name == "" {
-			n.Name = filepath.Base(n.Path)
-		}
+		n.Name = m.Config.Name
 		nodes = append(nodes, n)
-		children, err := n.children(o.Files, m.Config)
+		var children []SpaceNode
+		err = o.walkSpace(n.Path, m.Config, func(path string) {
+			for _, root := range roots {
+				if resource.PathKey(path) == resource.PathKey(root.Path) {
+					return
+				}
+			}
+			children = append(children, SpaceNode{Parent: n.Path, Path: path})
+		}, nil)
 		if err != nil {
 			return err
 		}
-		nested, err := o.unlisted(n, m.Config, slices.Concat(roots, children))
-		if err != nil {
-			return err
-		}
-		for _, child := range append(children, nested...) {
+		for _, child := range children {
 			if err := visit(child); err != nil {
 				if o.out.Root == "" {
 					o.out.Root = child.Path
@@ -233,9 +185,6 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 	}
 	if o.Command == "sync" {
 		for _, n := range nodes {
-			if n.Missing {
-				continue
-			}
 			probe := o.forRoot("plan", n.configPath)
 			probe.preflight = true
 			if _, err := probe.execute(n.Path, n.item); err != nil {
@@ -250,21 +199,6 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 		step := o.forRoot(o.Command, n.configPath)
 		step.out.Root = n.Path
 		o.emit(step.out)
-		if n.Missing && o.Command == "check" {
-			step.out.Drift = true
-			step.out.Items = append(step.out.Items, n)
-			drift = true
-			continue
-		}
-		if n.Missing && o.Command == "plan" {
-			if err := step.previewChild(n); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if n.Missing {
-			step.Command = "init"
-		}
 		stepDrift, err := step.execute(n.Path, n.item)
 		step.out.Drift, step.out.Err = stepDrift, err
 		o.out.Changed = o.out.Changed || step.out.Changed
@@ -284,50 +218,11 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 	return drift, nil
 }
 
-func (o execution) previewChild(n SpaceNode) error {
-	data, err := o.initialDeclaration(n.Path)
-	if err != nil {
-		return err
-	}
-	m, err := o.Templates.Resolve(data)
-	if err != nil {
-		return err
-	}
-	o.emit(n)
-	// Init writes the declaration and snapshot before syncing the managed resources.
-	metadata := manifest{Files: map[string]string{"space.json": string(data), snapshotPath: string(pretty(m.Config))}}
-	for _, path := range []string{"space.json", snapshotPath} {
-		change{status: "create", path: path}.report(metadata, o)
-	}
-	_, err = o.apply(n.Path, m)
-	return err
-}
-
 func (o execution) doctor(root string, item registration) (bool, error) {
 	report := func(path, severity, reason, action string) {
 		o.emit(Diagnostic{path, severity, reason, action})
 	}
-	missing := false
 	probe := o.forRoot("doctor", o.ConfigPath)
-	m, err := loadManifest(root, item, probe)
-	if err != nil {
-		report(root, "error", err.Error(), "review the declaration")
-		return false, err
-	}
-	if c := m.Config; c != nil {
-		children, err := (SpaceNode{Path: root}).children(o.Files, c)
-		if err != nil {
-			report(root, "error", err.Error(), "review child ownership")
-			return false, err
-		}
-		for _, child := range children {
-			if child.Missing {
-				report(child.Path, "warning", "missing child", "review plan --recursive")
-				missing = true
-			}
-		}
-
-	}
 	drift, err := probe.execute(root, item)
 	if err != nil {
 		action := "review config validate and plan"
@@ -350,9 +245,6 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 		default:
 			report(root, "warning", "pending layout change", "review migration plan")
 		}
-	}
-	if missing {
-		drift = true
 	}
 	if !drift && len(probe.out.Items) == 0 {
 		report(root, "ok", "ready (this root only)", "use check --recursive to verify child spaces")

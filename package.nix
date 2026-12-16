@@ -4,7 +4,7 @@ let
     pname = "spaces";
     version = pkgs.lib.removeSuffix "\n" (builtins.readFile ./cli/version.txt);
     src = ./cli;
-    vendorHash = "sha256-XCEnfNW0jT9RWi0qjmeiHJ9v1Uyldi9JnVdZaBzPu9w=";
+    vendorHash = "sha256-Sn583ZW14FHqnCbmVdz6UT6JEquwCpe+BYpVauwJBJs=";
   };
   config = pkgs.writeText "spaces.json" (builtins.toJSON registry);
 in pkgs.writeShellApplication {

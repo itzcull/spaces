@@ -16,10 +16,11 @@ tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpi
   tar xf -
   export PATH=/tmp:$PATH XDG_STATE_HOME=/tmp/state
   uname -sm
-  spaces init study
+  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"meetings\",\"accepts\":[]}}}" > input
+  spaces init study --config input
   cd study
   echo body > meetings/a
-  echo "{\"version\":1,\"name\":\"study\",\"layout\":{\"meetings\":\"notes\"}}" > space.json
+  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"notes\",\"accepts\":[]}}}" > spaces.json
   spaces migration generate Move
   spaces migration plan
   spaces migration apply

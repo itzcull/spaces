@@ -13,15 +13,11 @@ import (
 //go:embed version.txt
 var cliVersion string
 
-//go:embed templates/space.md
-var spacePolicy string
-
 func main() {
 	local := workspace.Local{}
 	service := app.Service{
 		Layouts: local, Locations: local, Files: local, Locks: local,
-		Journals:  journal.Store{},
-		Templates: app.Templates{Policy: spacePolicy},
+		Journals: journal.Store{},
 	}
 	os.Exit(cli.Run(service, os.Args[1:], cliVersion))
 }

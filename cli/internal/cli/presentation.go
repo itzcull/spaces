@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
-	"github.com/rogpeppe/go-internal/diff"
 )
 
 type result struct {
@@ -51,11 +49,7 @@ func (r *result) finish(code int, err error) {
 	}
 	var conflict *app.PathConflict
 	var endpoint *app.EndpointConflict
-	var child *app.ChildLocationError
 	switch {
-	case errors.As(err, &child):
-		r.Root = child.Path
-		r.Details = map[string]string{"path": child.Path}
 	case errors.As(err, &conflict):
 		r.Details = map[string]string{"path": conflict.Path}
 	case errors.As(err, &endpoint):
@@ -84,7 +78,7 @@ func (o options) render(report *app.Report) result {
 			}
 			continue
 		}
-		value, line := o.present(item, report.Root)
+		value, line := present(item)
 		if o.json {
 			r.Items = append(r.Items, value)
 		} else if line != "" {
@@ -125,38 +119,19 @@ func (o options) printData(report *app.Report) {
 	}
 }
 
-func (o options) present(item any, root string) (any, string) {
+func present(item any) (any, string) {
 	switch v := item.(type) {
 	case app.ResourceFinding:
 		m := map[string]string{"path": v.Path, "status": v.Status}
-		if v.Action != "" {
-			m["action"] = v.Action
-			if !o.json {
-				fmt.Fprintf(os.Stderr, "Deferred %s %s; review with spaces plan at %s\n", v.Action, v.Path, root)
-			}
-			return m, ""
-		}
 		line := v.Status + " " + v.Path
 		if v.Status == "conflict" {
-			m["reason"] = "unsafe path, unmanaged content or local edits"
-		}
-		if o.diff && (v.Status == "create" || v.Status == "update") {
-			m["diff"] = string(diff.Diff("current/"+v.Path, v.Current, "proposed/"+v.Path, []byte(v.Proposed)))
-			line += "\n" + strings.TrimSuffix(m["diff"], "\n")
+			m["reason"] = "unsafe path or expected a folder"
 		}
 		return m, line
 	case app.RegisteredSpace:
 		return map[string]string{"name": v.Name, "path": v.Path}, v.Name + " " + v.Path
 	case app.SpaceNode:
-		line := v.Name + " " + v.Path
-		if v.Missing {
-			if o.Command != "list" {
-				line = "missing child " + v.Path
-			} else {
-				line += " missing"
-			}
-		}
-		return v, line
+		return v, v.Name + " " + v.Path
 	case app.Adoption:
 		return map[string]string{"resource": v.Resource, "path": v.Path, "origin": v.Origin}, fmt.Sprintf("%s -> %s (%s)", v.Resource, v.Path, v.Origin)
 	case app.Difference:

@@ -11,7 +11,9 @@ import (
 
 func compileSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
-	schema, err := jsonschema.NewCompiler().Compile("space.schema.json")
+	compiler := jsonschema.NewCompiler()
+	compiler.AssertFormat()
+	schema, err := compiler.Compile("space.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,48 +32,41 @@ func accepts(t *testing.T, schema *jsonschema.Schema, declaration string) error 
 // An editor and the CLI must give the same answer about a declaration.
 func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const v1 = `{"version":1,"name":"study",`
+	const note = v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md"],"name":"[a-z]+",`
 	valid := []string{
-		`{}`,
-		`{"templates":[]}`,
-		`{"templates":["base","domain","knowledge","maintenance"],"directories":["work/notes"]}`,
-		`{"files":{"guide.md":"text"},"policies":{"work":"xyz"}}`,
-		`{"migrations":[[{"from":"old","to":"new"}]]}`,
-		`{"version":1,"name":"study"}`,
-		v1 + `"description":"","layout":{},"spaces":{"eng":{}}}`,
-		v1 + `"layout":{"decisions":"context/decisions","reports":"my reports"}}`,
+		v1 + `"folders":{}}`,
+		v1 + `"description":"Example","folders":{"root":{"path":".","accepts":[]},"reports":{"path":"My Work","accepts":["data"],"subfolders":true},"daily":{"path":"My Work/Today","accepts":["data"]}},"contentTypes":{"data":{"extensions":["csv","tar.gz"],"name":"\\d+"}},"exclude":["tmp/archive","draft.md"]}`,
+		note + `"requires":{"fields":["source"],"sections":["Title","Notes"]},"templates":{"daily":{"source":"templates/note.md","filename":"{date}-{number}-{slug}"}}}}}`,
 	}
 	invalid := []string{
-		`[]`,
-		`{"unknown":true}`,
-		`{"name":"study"}`,
-		`{"directories":"work"}`,
-		`{"directories":["../work"]}`,
-		`{"directories":["a//b"]}`,
-		`{"directories":["a/."]}`,
-		`{"directories":[".git/objects"]}`,
-		`{"directories":[".Spaces"]}`,
-		`{"directories":["line\nbreak"]}`,
-		`{"files":{"/bad":"x"}}`,
-		`{"files":{"notes/Space.json":"x"}}`,
-		`{"templates":["missing"]}`,
-		`{"templates":null}`,
-		`{"migrations":[[]]}`,
-		`{"migrations":[[{"from":"old"}]]}`,
-		`{"version":1}`,
-		`{"version":2,"name":"study"}`,
-		`{"version":1,"name":"Study"}`,
-		v1 + `"templates":["base"]}`,
-		v1 + `"layout":{"notes":".agents/notes"}}`,
-		v1 + `"layout":{"Notes":"notes"}}`,
-		v1 + `"layout":{"notes":""}}`,
-		v1 + `"spaces":{"eng":{"name":"eng"}}}`,
-		v1 + `"spaces":{"Eng":{}}}`,
-		v1 + `"contentTypes":{}}`,
+		`[]`, `{}`, `{"version":1,"name":"study"}`, `{"version":2,"name":"study","folders":{}}`, `{"version":1,"name":"Study","folders":{}}`,
+		v1 + `"folders":null}`, v1 + `"folders":{},"unknown":true}`,
+		v1 + `"folders":{"Notes":{"path":"notes","accepts":[]}}}`,
+		v1 + `"folders":{"notes":{"path":"notes"}}}`,
+		v1 + `"folders":{"notes":{"accepts":[]}}}`,
+		v1 + `"folders":{"notes":{"path":"notes","accepts":[],"subfolders":"yes"}}}`,
+		v1 + `"folders":{"notes":{"path":".","accepts":["note","note"]}},"contentTypes":{"note":{"name":"x","extensions":["md"]}}}`,
+		v1 + `"folders":{},"exclude":["tmp","tmp"]}`,
+		v1 + `"folders":{},"contentTypes":{"note":{"extensions":[],"name":"x"}}}`,
+		v1 + `"folders":{},"contentTypes":{"note":{"extensions":[".txt"],"name":"x"}}}`,
+		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md","md"],"name":"x"}}}`,
+		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["md"],"name":"["}}}`,
+		v1 + `"folders":{},"contentTypes":{"note":{"extensions":["pdf"],"name":"x","requires":{"fields":["source"]}}}}`,
+		note + `"requires":{}}}}`, note + `"requires":{"fields":[]}}}}`, note + `"requires":{"sections":["a","a"]}}}}`,
+		note + `"requires":{"Fields":["Title"]}}}}`,
+		note + `"requires":{"fields":[],"sections":["Title"]}}}}`,
+		note + `"templates":{}}}}`,
+		note + `"templates":{"daily":{"source":"../note","filename":"x"}}}}}`,
+		note + `"templates":{"daily":{"source":"note","filename":"{unknown}"}}}}}`,
+		note + `"templates":{"daily":{"source":"note","filename":"a/{slug}"}}}}}`,
+	}
+	for _, p := range []string{"", "/outside", "a//b", "a/.", "../out", ".git/objects", "a/.Spaces", "a/SPACES.JSON", "a/", `a\\b`, "C:/temp", `a\nb`} {
+		invalid = append(invalid, v1+`"folders":{"docs":{"path":"`+p+`","accepts":[]}}}`, v1+`"folders":{},"exclude":["`+p+`"]}`)
 	}
 	schema := compileSchema(t)
 	check := func(declaration string, want bool) {
 		t.Helper()
-		_, cliErr := (app.Templates{}).Resolve([]byte(declaration))
+		_, cliErr := app.Resolve([]byte(declaration))
 		schemaErr := accepts(t, schema, declaration)
 		if (cliErr == nil) != want || (schemaErr == nil) != want {
 			t.Errorf("%s\nwant valid=%v\nCLI: %v\nschema: %v", declaration, want, cliErr, schemaErr)
@@ -98,6 +93,9 @@ func TestSchemaAcceptsTheDocumentedVersion1Example(t *testing.T) {
 		}
 		example, _, _ := strings.Cut(block, "```")
 		examples++
+		if _, err := app.Resolve([]byte(example)); err != nil {
+			t.Errorf("%s\n%v", example, err)
+		}
 		if err := accepts(t, schema, example); err != nil {
 			t.Errorf("%s\n%v", example, err)
 		}

@@ -9,8 +9,12 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-echo '{"files":{"guide":"first"}}' > space.json
+echo '{"version":1,"name":"study","folders":{"work":{"path":"work","accepts":[]}}}' > "$tmp/input"
+"$bin" adopt . --config "$tmp/input"
 "$bin" sync
+jq '.folders.work.path="new"' spaces.json > next && mv next spaces.json
+"$bin" migration generate Move
+"$bin" migrate
 records=("$XDG_STATE_HOME"/spaces/*.json)
 mv "${records[0]}" "$tmp/prior-device.json"
 if "$bin" sync 2>err; then exit 1; fi

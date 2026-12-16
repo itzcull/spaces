@@ -13,7 +13,7 @@ root="$tmp/research"
 printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
 [[ $(spaces list) == "study $root" ]]
 mkdir "$root"
-echo '{}' >"$root/space.json"
+echo '{"version":1,"name":"research","folders":{"code":{"path":"repos","accepts":[]},"temp":{"path":"scratch","accepts":[]}}}' >"$root/spaces.json"
 spaces inspect study | grep -q 'missing repos'
 ln -s "$tmp" "$root/scratch"
 spaces inspect "$root" | grep -q 'conflict scratch'
@@ -24,44 +24,29 @@ expect 0 check study
 rmdir "$root/scratch"
 spaces plan study | grep -q '^mkdir scratch'
 [[ ! -e $root/scratch && ! -e $XDG_STATE_HOME ]]
-expect 0 init "$tmp/new" --template domain
-[[ -d $tmp/new/decisions && -f $tmp/new/space.json ]]
+expect 0 init "$tmp/new"
+jq -e '.folders=={} and (.contentTypes // {})=={}' "$tmp/new/spaces.json"
 expect 2 init "$tmp/new"
-expect 2 init "$tmp/bad" --template nonexistent
-[[ ! -e $tmp/bad ]]
 ln -s "$tmp" "$root/repos/link"
-echo '{"directories":["first","repos/link/escape"]}' > "$root/space.json"
+cp "$root/spaces.json" "$tmp/config"
+echo '{"version":1,"name":"study","folders":{"first":{"path":"first","accepts":[]},"second":{"path":"repos/link/escape","accepts":[]}}}' > "$root/spaces.json"
+expect 2 config validate study
 expect 2 sync study
 [[ ! -e $root/first && ! -e $tmp/escape ]]
-echo '{}' > "$root/space.json"
+cp "$tmp/config" "$root/spaces.json"
 expect 0 sync study
 expect 0 sync study
 [[ -d $root/scratch && ! -s $tmp/out ]]
-echo '{"policies":{"rules":"one"},"files":{"guide":"a"}}' > "$root/space.json"
-expect 0 sync study
-[[ $(<"$root/policies/rules.md") == one ]]
-echo '{"policies":{"rules":"two"},"files":{"guide":"b"}}' > "$root/space.json"
-echo local > "$root/guide"
-expect 2 sync study
-[[ $(<"$root/guide") == local && $(<"$root/policies/rules.md") == one ]]
-printf a > "$root/guide"
-expect 0 sync study
-[[ $(<"$root/guide") == b ]]
-expect 0 check study
-echo '{"files":{"guide":"b","local":"bad"}}' > "$root/space.json"
-echo keep > "$root/local"
-expect 2 sync study
-[[ $(<"$root/local") == keep ]]
 mkdir "$tmp/existing"
 echo original > "$tmp/existing/AGENTS.md"
-expect 0 adopt "$tmp/existing" --template maintenance
+expect 0 adopt "$tmp/existing"
 [[ ! -d $tmp/existing/.agents && $(<"$tmp/existing/AGENTS.md") == original ]]
 expect 2 adopt "$tmp/existing"
 expect 0 sync "$tmp/existing"
 expect 0 check "$tmp/existing"
 mkdir "$tmp/outside"
 ln -s "$tmp/outside" "$tmp/link"
-printf '{"external":{"root":"%s/link/space","home":"%s","manifest":{"directories":[],"files":{},"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+printf '{"external":{"root":"%s/link/space","home":"%s","declaration":{"version":1,"name":"host","folders":{}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 2 sync external
 [[ ! -d $tmp/outside/space ]]
 python3 - "$tmp/existing" "$SPACES_CLI" <<'PY'
@@ -73,12 +58,12 @@ assert result.returncode == 2
 failure = json.loads(result.stdout)
 assert failure["errorCode"] == "lock_busy" and failure["retryable"]
 PY
-echo 'not JSON' > "$tmp/existing/space.json"
+echo 'not JSON' > "$tmp/existing/spaces.json"
 expect 2 check "$tmp/existing"
-grep -q 'space.json' "$tmp/err"
+grep -q 'spaces.json' "$tmp/err"
 
 mkdir "$tmp/managed"
-printf '{"host":{"root":"%s/managed","home":"%s","manifest":{"files":{},"directories":[],"migrations":[]}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
+printf '{"host":{"root":"%s/managed","home":"%s","declaration":{"version":1,"name":"host","folders":{}}}}' "$tmp" "$tmp" > "$SPACES_REGISTRY"
 expect 0 check host
 expect 0 check "$tmp/managed"
 (
@@ -88,29 +73,5 @@ expect 0 check "$tmp/managed"
   spaces check
 )
 expect 2 adopt "$tmp/managed"
-[[ ! -e $tmp/managed/space.json ]]
+[[ ! -e $tmp/managed/spaces.json ]]
 expect 0 sync host
-
-mkdir "$tmp/large"
-python3 - "$tmp/large/space.json" <<'PY'
-import json, sys
-from pathlib import Path
-Path(sys.argv[1]).write_text(json.dumps({"files": {"guide": "x" * 1048576}}))
-PY
-expect 0 sync "$tmp/large"
-[[ $(wc -c < "$tmp/large/guide") -eq 1048576 ]]
-
-mkdir "$tmp/preview"
-echo '{"policies":{"review":"first"}}' > "$tmp/preview/space.json"
-expect 0 plan "$tmp/preview" --diff
-grep -q '^+first' "$tmp/out"
-[[ ! -d $tmp/preview/policies ]]
-expect 0 sync "$tmp/preview"
-echo '{"policies":{"review":"second"}}' > "$tmp/preview/space.json"
-expect 0 plan "$tmp/preview" --diff
-grep -q '^-first' "$tmp/out"
-grep -q '^+second' "$tmp/out"
-[[ $(<"$tmp/preview/policies/review.md") == first ]]
-expect 0 plan "$tmp/preview"
-! grep -q 'second' "$tmp/out"
-expect 2 sync "$tmp/preview" --diff

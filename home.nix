@@ -8,7 +8,7 @@ let
       declaration = mkOption {
         type = types.nullOr types.attrs;
         default = null;
-        description = "Use null to read space.json at runtime.";
+        description = "Use null to read spaces.json at runtime.";
       };
     };
   };
@@ -20,7 +20,7 @@ let
   roots = map (item: lib.toLower item.root) (builtins.attrValues cfg.instances);
   validName = (types.strMatching "[a-z][a-z0-9-]*").check;
   safeRoot = root: lib.all (part:
-    !(builtins.elem part [ "" "." ".." ".git" "space.json" ])
+    !(builtins.elem part [ "" "." ".." ".git" ".spaces" "spaces.json" ])
     && builtins.match "[^[:cntrl:]]+" part != null
   ) (lib.splitString "/" root);
   uniqueRoot = root: lib.all (other: !(lib.hasPrefix (root + "/") other)) roots;
@@ -47,10 +47,10 @@ in {
           command = "run ${package}/bin/spaces sync ${lib.escapeShellArg key} --directories-only";
           root = lib.escapeShellArg item.root;
         in if item.declaration != null then command + "\n" else ''
-          if [[ -e ${root}/space.json ]]; then
+          if [[ -e ${root}/spaces.json ]]; then
             ${command}
           else
-            echo "Skipping ${key}: check out its space.json first" >&2
+            echo "Skipping ${key}: check out its spaces.json first" >&2
           fi
         ''
       ) registry)

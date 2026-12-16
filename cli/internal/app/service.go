@@ -1,8 +1,6 @@
 package app
 
-import (
-	"io/fs"
-)
+import "io/fs"
 
 type LayoutStore interface {
 	Checked(root, relative string) (fs.FileInfo, error)
@@ -15,7 +13,6 @@ type Service struct {
 	Layouts   LayoutStore
 	Locks     RootLocker
 	Journals  Journals
-	Templates Templates
 	Locations Locations
 	Files     Files
 }

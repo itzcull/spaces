@@ -2,35 +2,27 @@
 
 ## Establish a baseline
 
-For a new space, run init. For an existing directory without space.json,
-run `spaces adopt PATH --dry-run`. Check each mapping. An inferred path
-matches a folder at the root or under context or knowledge. A default
-path does not confirm that your knowledge is there.
+For a new directory, use `spaces init PATH`. For an existing directory
+without `spaces.json`, use `spaces adopt PATH --dry-run`. To specify the
+[declaration](declaration.md), add `--config INPUT`. Otherwise the declaration
+has no folders or types. To record the baseline, repeat the command without
+`--dry-run`. Adoption does not move or create user content.
 
-If a mapping is wrong or ambiguous, supply a reviewed [configuration](declaration.md)
-with `spaces adopt PATH --config INPUT --dry-run`. The preview labels explicit
-mappings as configured. To record the baseline, repeat the command without
-`--dry-run`. Adoption does not move knowledge.
+Commit `spaces.json` and `.spaces/snapshot.json` together. Keep credentials,
+local machine paths and private execution state out of committed configuration.
+If you wrote a declaration by hand, restore the reviewed snapshot before
+changing a path. If no snapshot ever existed, review `spaces config show`
+**before editing the declaration**. Save that output as `.spaces/snapshot.json`.
+Do not replace a baseline to bypass a conflict.
 
-For v1, commit space.json and .spaces/snapshot.json. The snapshot contains
-resolved defaults. Keep credentials, local machine paths and private
-execution state out of committed configuration. For an existing hand-written
-v1 file without a snapshot, restore the reviewed snapshot from Git. If none
-ever existed, review `spaces config show` **before editing the layout**.
-Save that output as .spaces/snapshot.json in a new, trusted directory.
-Do not replace an existing baseline to bypass a conflict. If a mapped
-directory differs from a populated default path, Spaces can refuse sync
-without a snapshot. This check cannot reconstruct earlier custom paths.
-
-## Change a v1 layout
+## Change a folder path
 
 Stop concurrent writers. Back up the checkout and its matching private
-state together. To distinguish drift from a move, try `spaces init ./trial`
-in a temporary directory. Enter trial and remove the empty scratch
-directory with `rmdir scratch`. Run `spaces plan`. It shows a missing
-directory. Run `spaces sync` to restore it. Now change a mapping. For example, change
-layout.meetings from meetings to context/meetings. Keep the key stable.
-Do not move the folder yourself.
+state together. If a declared folder is missing, `spaces sync` creates it.
+If its path changes, review the move first. Keep the folder key stable.
+For example, change `folders.meetings.path` from `meetings` to
+`context/meetings`. Do not move the folder yourself. The current migration
+checks can reject moves that overlap other declared folders.
 
 ```sh
 spaces config diff
@@ -102,57 +94,3 @@ The private journal lives under `$XDG_STATE_HOME/spaces`, normally
 If a remount detaches the journal, restore the original mount and matching
 private state. Do not rename journals to grant authority. If recovery is
 uncertain, compare a separate checkout with the backup. See [ownership](ownership.md).
-
-## Upgrade an unversioned space
-
-Keep the original templates, inline files and moves. Do not simply add a
-version number. First finish or undo interrupted work with the original
-binary and checkout. Old path-only journals do not confer ownership.
-Run the replacement binary's plan and check before sync. Resolve any
-conflict with the local author. For a Nix host declaration use its candidate
-package. Never add a second declaration at the same root.
-
-Legacy moves remain ordered, independent source and destination pairs in
-space.json. Append a version rather than editing history. For example:
-
-```json
-{"templates":["base"],"migrations":[[{"from":"notes","to":"context/notes"}]]}
-```
-
-Use `spaces plan`, then `spaces migrate` after approval. The same recovery
-rules apply. Never move managed files, linked paths or nested Git content.
-
-### Practice a legacy upgrade in Bash
-
-Use the candidate binary on your PATH. This example creates a temporary
-checkout with no previous journal. It saves the original files and the new
-state. After a later edit, rollback must refuse with exit 2.
-
-```bash
-(
-  set -eu
-  umask 077
-  lab=$(mktemp -d)
-  cd "$lab"
-  export XDG_STATE_HOME="$lab/state"
-  unset SPACES_REGISTRY
-  mkdir -p trial/notes backup
-  printf 'original\n' > trial/notes/minutes
-  printf '%s\n' '{"templates":[],"migrations":[[{"from":"notes","to":"archive"}]]}' > trial/space.json
-  cp -R trial backup/
-  spaces plan ./trial
-  spaces migrate ./trial
-  spaces check ./trial
-  cp -R state backup/
-  printf 'later edit\n' >> trial/archive/minutes
-  if spaces rollback ./trial; then exit 1; else test "$?" = 2; fi
-  grep 'later edit' trial/archive/minutes
-  cmp backup/trial/notes/minutes <(head -n 1 trial/archive/minutes)
-  printf 'Practice files and backups: %s\n' "$lab"
-)
-```
-
-Review the two versions of the note. Remove only the printed practice
-directory when finished. On a real checkout, save the matching private
-state **before** a change. A copied directory does not inherit the original
-checkout identity. Do not transplant its journal.

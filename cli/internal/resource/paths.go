@@ -2,25 +2,34 @@ package resource
 
 import (
 	"fmt"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/unicode/norm"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
+
+const Declaration = "spaces.json"
 
 func PathKey(relative string) string {
 	return norm.NFD.String(cases.Fold().String(relative))
 }
 
+var drivePath = regexp.MustCompile(`^[a-zA-Z]:/`)
+
 func SafePath(p string) bool {
-	if p == "." || !filepath.IsLocal(p) || filepath.Clean(p) != p || strings.IndexFunc(p, unicode.IsControl) >= 0 {
+	if p == "." || strings.Contains(p, "\\") || drivePath.MatchString(p) || !filepath.IsLocal(p) || filepath.Clean(p) != p {
+		return false
+	}
+	if strings.IndexFunc(p, unicode.IsControl) >= 0 {
 		return false
 	}
 	for _, part := range strings.Split(PathKey(p), "/") {
 		switch part {
-		case ".git", ".spaces", "space.json":
+		case ".git", ".spaces", Declaration:
 			return false
 		}
 	}

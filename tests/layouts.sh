@@ -1,53 +1,37 @@
 #!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-export XDG_STATE_HOME="$tmp/state"
-unset SPACES_REGISTRY SPACES_LIB SPACES_RESOLVER
-bin="$tmp/spaces"
-(cd cli && go build -o "$bin" .)
-mkdir "$tmp/study"
-cd "$tmp/study"
-if "$bin" init "$tmp/design room" 2>problem; then exit 1; fi
-grep 'design room.*--config' problem
-PATH=/nonexistent "$bin" init "$tmp/new"
-[[ ! -e "$tmp/new/.agents" ]]
+source "$(dirname "$0")/harness.sh"
+unset SPACES_REGISTRY
+
+expect 2 init "$tmp/design room"
+grep 'design room.*--config' "$tmp/err"
+PATH=/nonexistent "$SPACES_CLI" init "$tmp/new"
+[[ $(ls -A "$tmp/new") == $'.spaces\nspaces.json' ]]
+jq -e '. == {"version":1,"name":"new","folders":{}}' "$tmp/new/spaces.json"
 mkdir -p "$tmp/new/.agents/skills/local"
 echo original > "$tmp/new/.agents/skills/local/SKILL.md"
-PATH=/nonexistent "$bin" sync "$tmp/new"
+PATH=/nonexistent "$SPACES_CLI" sync "$tmp/new"
 [[ $(<"$tmp/new/.agents/skills/local/SKILL.md") == original ]]
-[[ -d "$tmp/new/spaces" && -f "$tmp/new/.spaces/snapshot.json" ]]
-mkdir -p spaces
-touch spaces/east
-echo '{"version":1,"name":"study","spaces":{"east":{}}}' > "$tmp/proposal"
-if "$bin" adopt . --config "$tmp/proposal" --dry-run; then exit 1; fi
-rm spaces/east
-mkdir -p knowledge/meetings knowledge/decisions
-echo keep > knowledge/meetings/a
-"$bin" adopt --help > help
-grep 'adopt .*--config' help
-if grep -q -- '--diff' help; then exit 1; fi
-"$bin" adopt --dry-run --json > preview
-[[ ! -e space.json && ! -e .spaces ]]
-jq -e '[.items[]|select(.status=="create").path] == ["space.json",".spaces/snapshot.json"]' preview
-jq -e 'any(.items[]; .resource=="meetings" and .origin=="inferred") and any(.items[]; .resource=="repos" and .origin=="default")' preview
-"$bin" adopt --dry-run --config "$tmp/new/space.json" . --json | jq -e '.data.layout.meetings=="meetings"'
-[[ ! -e space.json && ! -e .spaces ]]
-"$bin" adopt --dry-run --template base --json | jq -e '[.items[].path]==["space.json"]'
-"$bin" adopt > result
-grep '^created space.json' result
-grep '^created .spaces/snapshot.json' result
-grep 'Adopted .*study' result
-grep 'repos -> repos (default)' result
-jq -e '.layout.meetings=="knowledge/meetings"' space.json
-[[ ! -d scratch ]]
-"$bin" sync
-"$bin" check
-jq '.layout.meetings="notes"' space.json > tmp && mv tmp space.json
-"$bin" config diff --json | jq -e '.items[0].kind=="relocate"'
-if "$bin" sync; then exit 1; fi
-[[ ! -d notes && -s knowledge/meetings/a ]]
-mkdir -p "$tmp/ambiguous"/{meetings,knowledge/meetings}
-if "$bin" adopt "$tmp/ambiguous"; then exit 1; fi
-[[ ! -f "$tmp/ambiguous/space.json" ]]
+
+echo '{"version":1,"name":"studio","folders":{"root":{"path":".","accepts":[]},"work":{"path":"Client Work","accepts":[]},"notes":{"path":"Client Work/Notes","accepts":["note"]}},"contentTypes":{"note":{"extensions":["md"],"name":"[a-z]+"}}}' > "$tmp/input"
+expect 0 init "$tmp/design room" --config "$tmp/input"
+cmp "$tmp/input" "$tmp/design room/spaces.json"
+[[ -d "$tmp/design room/Client Work/Notes" ]]
+expect 0 check "$tmp/design room"
+
+root="$tmp/study"
+mkdir -p "$root/meetings"
+echo keep > "$root/meetings/a"
+expect 0 adopt "$root" --dry-run --json
+jq -e '.data.folders=={} and [.items[].path]==["spaces.json",".spaces/snapshot.json"]' "$tmp/out"
+expect 0 adopt "$root" --config "$tmp/input" --dry-run --json
+jq -e 'any(.items[]; .resource=="notes" and .origin=="configured")' "$tmp/out"
+[[ ! -e $root/spaces.json && ! -e $root/.spaces ]]
+expect 0 adopt "$root" --config "$tmp/input"
+[[ ! -e "$root/Client Work" && -s "$root/.spaces/snapshot.json" ]]
+expect 0 sync "$root"
+expect 0 check "$root"
+[[ -d "$root/Client Work/Notes" && $(<"$root/meetings/a") == keep ]]
+jq '.folders.notes.accepts=[] | .exclude=["tmp"]' "$root/spaces.json" > "$tmp/next"
+mv "$tmp/next" "$root/spaces.json"
+expect 0 config diff "$root" --json
+jq -e '[.items[].key]==["folders.notes","exclude"]' "$tmp/out"

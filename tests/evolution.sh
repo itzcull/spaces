@@ -9,13 +9,14 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-"$bin" adopt
+echo '{"version":1,"name":"study","folders":{"meetings":{"path":"meetings","accepts":[]}},"exclude":["private"]}' > "$tmp/input"
+"$bin" adopt . --config "$tmp/input"
 "$bin" sync
 echo text > meetings/a.md
 printf '%s\n' '[mixed](MEETINGS/Board(East).md)' '[escaped](meetings/Board\(East\).md)' > cases.md
 echo text > 'meetings/a file.md'
 echo '[notes](meetings/a.md)' > README.md
-mapto() { jq --arg p "$1" '.layout.meetings=$p' space.json > next && mv next space.json; }
+mapto() { jq --arg p "$1" '.folders.meetings.path=$p' spaces.json > next && mv next spaces.json; }
 mapto context/meetings
 "$bin" migration generate 'Move notes'
 "$bin" migration generate 'Move notes'
@@ -24,7 +25,12 @@ printf '%s\n' '[Angle](<meetings/a file.md>) [Encoded](%6Deetings/a%20file.md#in
 printf '%s\n' '[minutes][report]' '[report]: <meetings/a file.md> "Report"' '[note]: meetings/a.md#top' \
   "\`[sample](meetings/a.md)\` [actual](meetings/a.md)" '```markdown' '[example](meetings/a.md)' '```' \
   '~~~' '[example]: meetings/a.md' '~~~' > links.md
+mkdir private nested
+echo invalid > nested/spaces.json
+echo '[notes](../meetings/a.md)' > nested/link.md
+cp nested/link.md private/link.md
 "$bin" migration plan --json > preview
+jq -e 'all(.items[]; ((.referrer // "") | endswith("link.md") | not))' preview
 jq -e '[.items[]|select(.referrer=="cases.md")|.target] == ["MEETINGS/Board(East).md","meetings/Board(East).md"]' preview
 jq -e '[.items[]|select(.referrer=="links.md")|[.line,.target]] ==
   [[2,"meetings/a file.md"],[3,"meetings/a.md"],[4,"meetings/a.md"]]' preview
@@ -43,10 +49,10 @@ if "$bin" migration generate 'Revisit'; then exit 1; fi
 mapto meetings/archive
 if "$bin" migration generate 'Reuse ancestor'; then exit 1; fi
 mapto context/meetings
-jq '.layout.archive="meetings"' space.json > next && mv next space.json
+jq '.folders.archive={"path":"meetings","accepts":[]}' spaces.json > next && mv next spaces.json
 if "$bin" sync; then exit 1; fi
 [[ ! -e meetings ]]
-jq 'del(.layout.archive)' space.json > next && mv next space.json
+jq 'del(.folders.archive)' spaces.json > next && mv next spaces.json
 mapto notes
 "$bin" migration generate 'Shorten'
 "$bin" migration apply
@@ -73,20 +79,21 @@ grep edit notes/a.md
 "$bin" migration create 'Review'
 if "$bin" migration apply; then exit 1; fi
 [[ -s notes/a.md ]]
-"$bin" init "$tmp/parent"
+jq '.folders.spaces={"path":"spaces","accepts":[]}' "$tmp/input" > "$tmp/parent-input"
+"$bin" init "$tmp/parent" --config "$tmp/parent-input"
 cd "$tmp/parent"
 "$bin" init spaces/child
 cp .spaces/snapshot.json original
-jq '.layout.spaces="practices"' space.json > next && mv next space.json
+jq '.folders.spaces.path="practices"' spaces.json > next && mv next spaces.json
 if "$bin" migration generate 'Move children' 2>err; then exit 1; fi
 grep 'child space' err
 cmp original .spaces/snapshot.json
-[[ ! -d .spaces/migrations && -f spaces/child/space.json ]]
+[[ ! -d .spaces/migrations && -f spaces/child/spaces.json ]]
 "$bin" init annex
 mkdir occupied
 echo preserve > occupied/note
 for target in "annex/calls" occupied; do
-  jq --arg path "$target" 'del(.layout.spaces) | .layout.meetings=$path' space.json > next && mv next space.json
+  jq --arg path "$target" '.folders.spaces.path="spaces" | .folders.meetings.path=$path' spaces.json > next && mv next spaces.json
   if "$bin" migration generate Impossible --json > result; then exit 1; fi
   jq -e --arg path "$target" '.errorCode=="migration_endpoint" and .details.resource=="meetings" and .details.from=="meetings" and .details.to==$path and .recovery=="review_endpoints" and (.error | contains($path))' result
   cmp original .spaces/snapshot.json

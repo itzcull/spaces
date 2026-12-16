@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted. Not implemented.
+Accepted. Partially implemented. See the [declaration reference](../declaration.md)
+for current support.
 
 - Date: 2026-12-16
 - Decider: Will Cullen
@@ -13,10 +14,10 @@ Accepted. Not implemented.
 The goal of the Spaces CLI is to enforce the folder structure, content types
 and conventions that a user defines. The CLI must not add its own opinions.
 
-The current [space.json](../declaration.md) has opinions. A versioned space gets
+The original declaration had opinions. A versioned space received
 five folders, two filename rules, a decision format and three skills. A user
-can move the folders but cannot remove them. Also, the CLI checks only managed
-files and decision records. It ignores a file with an unexpected location,
+could move the folders but could not remove them. The CLI checked only managed
+files and decision records. It ignored a file with an unexpected location,
 name or structure.
 
 The CLI has no release and no tags. Its version is 0.6.0-dev. Three private

@@ -20,8 +20,16 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
             stateVersion = "26.11";
           };
           programs.spaces.instances = {
-            sample = { root = "example"; declaration.directories = [ "reports" ]; };
-            modern = { root = "modern"; declaration = { version = 1; name = "modern"; layout.repos = "code"; }; };
+            sample = {
+              root = "example";
+              declaration = {
+                version = 1;
+                name = "sample";
+                folders.reports = { path = "work/reports"; accepts = [ "report" ]; };
+                contentTypes.report = { extensions = [ "pdf" ]; name = "[a-z]+"; };
+                exclude = [ "private" ];
+              };
+            };
             local.root = "checkout";
             absent.root = "absent";
           };
@@ -34,20 +42,12 @@ activate=$(nix build --offline --impure --no-link --print-out-paths --expr '
     "set -eu\nrun() { \"$@\"; }\n" + home.config.home.activation.syncSpaces.data)
 ')
 mkdir "$tmp/checkout"
-echo '{"templates":["maintenance"]}' > "$tmp/checkout/space.json"
+echo '{"version":1,"name":"checkout","folders":{"notes":{"path":"notes","accepts":[]}}}' > "$tmp/checkout/spaces.json"
 "$activate"
-[[ -d $tmp/modern/code && ! -d $tmp/modern/.agents && ! -d $tmp/modern/.spaces ]]
-[[ -d $tmp/example/reports && ! -e $tmp/absent && ! -e $tmp/checkout/policies/space.md ]]
-"$activate" sync local
-[[ -f $tmp/checkout/policies/space.md ]]
-echo '{"templates":[],"policies":{"space":"review first"},"directories":["new"]}' > "$tmp/checkout/space.json"
-cp "$tmp/checkout/policies/space.md" "$tmp/original"
-"$activate"
-[[ -d $tmp/checkout/new ]]
-cmp "$tmp/original" "$tmp/checkout/policies/space.md"
-"$activate" plan local | grep -q '^update policies/space.md'
-"$activate" sync local
-[[ $(<"$tmp/checkout/policies/space.md") == "review first" ]]
-echo local > "$tmp/checkout/policies/space.md"
+[[ -d $tmp/example/work/reports && ! -e $tmp/absent && -d $tmp/checkout/notes ]]
+[[ ! -e $tmp/example/spaces.json && ! -e $tmp/example/.spaces ]]
+"$activate" config show --space sample --json | jq -e '.data.contentTypes.report.extensions==["pdf"]'
+rmdir "$tmp/checkout/notes"
+echo local > "$tmp/checkout/notes"
 if "$activate"; then exit 1; fi
-[[ $(<"$tmp/checkout/policies/space.md") == local ]]
+[[ $(<"$tmp/checkout/notes") == local ]]

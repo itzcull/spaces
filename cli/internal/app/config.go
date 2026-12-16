@@ -7,28 +7,10 @@ import (
 	"io"
 	"maps"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 )
-
-type Templates struct {
-	Policy string
-}
-
-var namePattern = regexp.MustCompile("^[a-z][a-z0-9-]*$")
-
-type legacy struct {
-	Templates   []string          `json:"templates"`
-	Directories []string          `json:"directories"`
-	Files       map[string]string `json:"files"`
-	Policies    map[string]string `json:"policies"`
-	Migrations  [][]struct {
-		From string `json:"from"`
-		To   string `json:"to"`
-	} `json:"migrations"`
-}
 
 func sortedKeys[K ~int | ~string, T any](m map[K]T) []K { return slices.Sorted(maps.Keys(m)) }
 
@@ -61,6 +43,9 @@ func scanValue(d *json.Decoder, field string, typ reflect.Type, depth int) error
 			}
 			var child reflect.Type
 			if typ != nil && typ != reflect.TypeFor[json.RawMessage]() {
+				if typ.Kind() == reflect.Pointer {
+					typ = typ.Elem()
+				}
 				switch typ.Kind() {
 				case reflect.Map, reflect.Slice:
 					child = typ.Elem()
@@ -101,59 +86,4 @@ func decode(data []byte, v any) error {
 	d = json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
 	return d.Decode(v)
-}
-
-func (templates Templates) Resolve(data []byte) (manifest, error) {
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return manifest{}, err
-	}
-	if _, ok := fields["version"]; ok {
-		return resolveConfig(data)
-	}
-	var l legacy
-	m := manifest{Files: map[string]string{}}
-	if err := decode(data, &l); err != nil {
-		return m, err
-	}
-	for _, version := range l.Migrations {
-		var moves []move
-		for _, op := range version {
-			moves = append(moves, move{From: op.From, To: op.To})
-		}
-		m.Migrations = append(m.Migrations, moves)
-	}
-	m.Directories = l.Directories
-	if l.Templates == nil {
-		l.Templates = []string{"base"}
-	}
-	for _, t := range l.Templates {
-		switch t {
-		case "base":
-			m.Directories = append(m.Directories, "repos", "scratch")
-		case "domain":
-			m.Directories = append(m.Directories, "decisions", "documents", "meetings", "domains")
-		case "knowledge":
-			m.Directories = append(m.Directories, "knowledge/decisions", "knowledge/domain", "knowledge/meetings", "knowledge/journal")
-		case "maintenance":
-			m.Files["policies/space.md"] = templates.Policy
-		default:
-			return m, fmt.Errorf("unknown template: %s", t)
-		}
-	}
-	slices.Sort(m.Directories)
-	m.Directories = slices.Compact(m.Directories)
-	for pattern, entries := range map[string]map[string]string{"policies/%s.md": l.Policies, "%s": l.Files} {
-		for key, text := range entries {
-			if pattern != "%s" && !namePattern.MatchString(key) {
-				return m, fmt.Errorf("invalid policy name: %s", key)
-			}
-			path := fmt.Sprintf(pattern, key)
-			if existing, ok := m.Files[path]; ok && existing != text {
-				return m, fmt.Errorf("multiple owners of %s", path)
-			}
-			m.Files[path] = text
-		}
-	}
-	return m, m.validate()
 }

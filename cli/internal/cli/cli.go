@@ -39,10 +39,10 @@ var commands = map[string]string{
 	"list":               "List registered spaces",
 	"inspect":            "Show observed differences without changes",
 	"check":              "Report drift without writing (exit 1 for drift)",
-	"plan":               "Preview changes; --diff includes managed text",
+	"plan":               "Preview missing folders and pending moves",
 	"init":               "Create a new space at PATH",
-	"adopt":              "Record a baseline without moving content; --config replaces inference, even with only a name",
-	"sync":               "Provision declared resources without moving knowledge",
+	"adopt":              "Record a baseline without moving content",
+	"sync":               "Create missing declared folders",
 	"migrate":            "Apply pending moves explicitly",
 	"rollback":           "Undo the latest eligible local migration",
 	"config show":        "Print effective configuration",
@@ -51,8 +51,6 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
-	"diff":             {"plan"},
-	"template":         {"init", "adopt"},
 	"dry-run":          {"adopt"},
 	"recursive":        {"list", "check", "plan", "sync"},
 	"fresh":            {"sync"},
@@ -74,7 +72,7 @@ func supportsFlag(command, name string) bool {
 
 type options struct {
 	app.Request
-	json, diff bool
+	json bool
 }
 
 func (o *options) run(service app.Service, args []string, cliVersion string) app.Report {
@@ -104,12 +102,10 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
 	var space string
-	flags.Func("config", "Explicit declaration `path`", selector(&o.ConfigPath))
+	flags.Func("config", "Select spaces.json or supply input for init or adopt", selector(&o.ConfigPath))
 	flags.Func("space", "Registered `name`", selector(&space))
-	flags.StringArrayVar(&o.TemplateNames, "template", nil, "Legacy template for init or adopt (repeatable)")
 	flags.BoolVar(&o.DirectoriesOnly, "directories-only", false, "Create missing directories only")
 	flags.BoolVar(&o.DryRun, "dry-run", false, "Preview adoption without writing files")
-	flags.BoolVar(&o.diff, "diff", false, "Preview proposed managed text")
 	if err := flags.Parse(args); err != nil {
 		// Parsing stops at the first invalid flag, which can precede --json.
 		for i := 0; i < len(args); i++ {

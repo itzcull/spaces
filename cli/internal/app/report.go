@@ -10,9 +10,7 @@ type Report struct {
 }
 
 type ResourceFinding struct {
-	Path, Status, Action string
-	Current              []byte
-	Proposed             string
+	Path, Status string
 }
 
 type Adoption struct{ Resource, Path, Origin string }

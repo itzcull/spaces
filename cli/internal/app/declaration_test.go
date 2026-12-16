@@ -1,21 +1,23 @@
-package app
+package app_test
 
-import "testing"
+import (
+	"strings"
+	"testing"
 
-func TestLegacyDeclarationUsesTheSuppliedTemplates(t *testing.T) {
-	templates := Templates{Policy: "policy"}
-	m, err := templates.Resolve([]byte(`{"templates":["maintenance"]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m.Files["policies/space.md"] != "policy" {
-		t.Fatalf("unexpected files: %v", m.Files)
-	}
-}
+	"github.com/itzcull/spaces/internal/app"
+)
 
-func TestDeclarationRejectsConflictingOwnersWithoutReadingTheCheckout(t *testing.T) {
-	_, err := (Templates{}).Resolve([]byte(`{"version":1,"name":"study","layout":{"meetings":"repos/notes"}}`))
-	if err == nil {
-		t.Fatal("accepted a meetings directory inside the repository directory")
+func TestDeclarationRejectsAmbiguousOrUnusableRules(t *testing.T) {
+	for _, test := range []struct{ fields, reason string }{
+		{`"folders":{"notes":{"path":".","accepts":["article"]}}`, "unknown content type"},
+		{`"folders":{"a":{"path":"data","accepts":[]},"b":{"path":"data","accepts":[]}}`, "same path"},
+		{`"folders":{"a":{"path":"Café","accepts":[]},"b":{"path":"CAFE\u0301","accepts":[]}}`, "same path"},
+		{`"folders":{},"contentTypes":{"article":{"extensions":["md"],"name":"(?=x)"}}`, "contentTypes.article"},
+		{`"folders":{},"folders":{}`, "duplicate key"},
+	} {
+		_, err := app.Resolve([]byte(`{"version":1,"name":"study",` + test.fields + "}"))
+		if err == nil || !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: want %q, got %v", test.fields, test.reason, err)
+		}
 	}
 }

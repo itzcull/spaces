@@ -7,23 +7,27 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 type registration struct {
 	Declaration json.RawMessage `json:"declaration"`
 	Root        string          `json:"root"`
 	Home        string          `json:"home"`
-	Manifest    *manifest       `json:"manifest"`
+}
+
+func (r registration) hostDefined() bool {
+	return len(r.Declaration) > 0 && string(r.Declaration) != "null"
 }
 
 type manifest struct {
-	Versions    []transition      `json:"-"`
-	Fresh       bool              `json:"-"`
-	Config      *config           `json:"-"`
-	Source      string            `json:"-"`
-	Directories []string          `json:"directories"`
-	Files       map[string]string `json:"files"`
-	Migrations  [][]move          `json:"migrations"`
+	Versions    []transition
+	Fresh       bool
+	Config      *config
+	Source      string
+	Directories []string
+	Migrations  [][]move
 }
 
 type move struct {
@@ -88,115 +92,21 @@ func (opt Service) resolveTarget(registry map[string]registration, target string
 }
 
 func loadManifest(root string, item registration, opt execution) (manifest, error) {
-	if len(item.Declaration) > 0 && string(item.Declaration) != "null" {
-		if item.Manifest != nil {
-			return manifest{}, errors.New("multiple host declarations")
-		}
-		m, err := opt.Templates.Resolve(item.Declaration)
-		if err != nil {
-			return m, fmt.Errorf("host declaration: %w", err)
-		}
-		item.Manifest = &m
-	}
-	local := filepath.Join(root, "space.json")
-	explicit := opt.ConfigPath != "" && opt.Command != "init" && opt.Command != "adopt"
-	if explicit {
-		if _, err := opt.Files.Lookup(opt.ConfigPath); err != nil {
-			return manifest{}, err
-		}
-		if filepath.Base(opt.ConfigPath) != "space.json" {
-			if _, e := opt.Files.Lookup(local); !errors.Is(e, fs.ErrNotExist) {
-				return manifest{}, fmt.Errorf("both external and checkout declare this space")
-			}
-		}
-		local = opt.ConfigPath
-	}
+	local := filepath.Join(root, resource.Declaration)
 	info, err := opt.Files.Lookup(local)
-	if err != nil && (explicit || !errors.Is(err, fs.ErrNotExist)) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return manifest{}, err
 	}
-	if info != nil && !info.Mode().IsRegular() {
-		return manifest{}, fmt.Errorf("expected a regular file: %s", local)
-	}
-	if opt.Command == "init" || opt.Command == "adopt" {
-		if item.Manifest != nil {
+	if item.hostDefined() {
+		if opt.Command == "init" || opt.Command == "adopt" {
 			return manifest{}, errors.New("space already declared by host")
 		}
-		if info != nil {
-			return manifest{}, fmt.Errorf("declaration already exists: %s", local)
-		}
-		if opt.Command == "adopt" {
-			if _, err := opt.Locations.Stat(root); err != nil {
-				return manifest{}, fmt.Errorf("adopt requires an existing directory: %w", err)
-			}
-		}
-		data, err := opt.initialDeclaration(root)
-		if err != nil {
-			return manifest{}, err
-		}
-		m, err := opt.Templates.Resolve(data)
-		if err != nil {
-			if opt.ConfigPath == "" && len(opt.TemplateNames) == 0 && !namePattern.MatchString(filepath.Base(root)) {
-				return m, fmt.Errorf("%w; try spaces %s %q --config INPUT", err, opt.Command, root)
-			}
-			return m, err
-		}
-		if err := opt.protectChildren(root, m); err != nil {
-			return m, err
-		}
-		if opt.Command == "init" {
-			if err = opt.Files.CreateRoot(root); err != nil {
-				return m, err
-			}
-		}
-		m.Source = local
-		if m.Config != nil {
-			if info, err := opt.Files.Checked(root, snapshotPath); err != nil || info != nil {
-				return m, fmt.Errorf("unsafe or existing %s", snapshotPath)
-			}
-		}
-		if opt.Command == "adopt" {
-			if m.Config != nil {
-				for _, dir := range m.Directories {
-					info, err := opt.Files.Checked(root, dir)
-					if err != nil || info != nil && !info.IsDir() {
-						return m, &PathConflict{dir}
-					}
-				}
-				if _, err := (SpaceNode{Path: root}).children(opt.Files, m.Config); err != nil {
-					return m, err
-				}
-				if err := opt.adoptionLayout(data, m.Config); err != nil {
-					return m, err
-				}
-			}
-			if opt.DryRun {
-				change{status: "create", path: "space.json"}.report(m, opt)
-				if m.Config != nil {
-					change{status: "create", path: snapshotPath}.report(m, opt)
-				}
-				return m, nil
-			}
-		}
-		if err = opt.Files.CreateFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
-			return m, err
-		}
-		change{status: "created", path: "space.json"}.report(m, opt)
-		if m.Config != nil {
-			if err := saveBaseline(opt.Files, root, m.Config); err != nil {
-				return m, err
-			}
-			change{status: "created", path: snapshotPath}.report(m, opt)
-		}
-		return m, nil
-	}
-	if item.Manifest != nil {
-		if info != nil {
+		if info != nil || opt.ConfigPath != "" {
 			return manifest{}, errors.New("both host and checkout declare this space")
 		}
-		m := *item.Manifest
-		if err = m.validate(); err != nil {
-			return m, err
+		m, err := Resolve(item.Declaration)
+		if err != nil {
+			return m, fmt.Errorf("host declaration: %w", err)
 		}
 		if opt.Command == "sync" {
 			if err := opt.protectChildren(root, m); err != nil {
@@ -206,17 +116,79 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 		}
 		return m, nil
 	}
+	if opt.Command == "init" || opt.Command == "adopt" {
+		if info != nil {
+			return manifest{}, fmt.Errorf("declaration already exists: %s", local)
+		}
+		return opt.createDeclaration(root, local)
+	}
 	if info == nil {
 		return manifest{}, fmt.Errorf("no declaration at %s; use init or adopt", local)
+	}
+	if !info.Mode().IsRegular() {
+		return manifest{}, fmt.Errorf("expected a regular file: %s", local)
 	}
 	data, err := opt.Files.ReadFile(local)
 	if err != nil {
 		return manifest{}, err
 	}
-	m, err := opt.Templates.Resolve(data)
+	m, err := Resolve(data)
 	m.Source = local
 	if err != nil {
 		return m, fmt.Errorf("%s: %w", local, err)
 	}
+	return m, nil
+}
+
+func (opt execution) createDeclaration(root, local string) (manifest, error) {
+	data, err := opt.initialDeclaration(root)
+	if err != nil {
+		return manifest{}, err
+	}
+	m, err := Resolve(data)
+	if err != nil {
+		if opt.ConfigPath == "" && !namePattern.MatchString(filepath.Base(root)) {
+			return m, fmt.Errorf("%w; try spaces %s %q --config INPUT", err, opt.Command, root)
+		}
+		return m, err
+	}
+	if err := opt.protectChildren(root, m); err != nil {
+		return m, err
+	}
+	m.Source = local
+	if opt.Command == "init" {
+		if err := opt.Files.CreateRoot(root); err != nil {
+			return m, err
+		}
+	} else {
+		if _, err := opt.Locations.Stat(root); err != nil {
+			return m, fmt.Errorf("adopt requires an existing directory: %w", err)
+		}
+		for _, dir := range m.Directories {
+			info, err := opt.Files.Checked(root, dir)
+			if err != nil || info != nil && !info.IsDir() {
+				return m, &PathConflict{dir}
+			}
+		}
+		for _, key := range sortedKeys(m.Config.Folders) {
+			opt.emit(Adoption{key, m.Config.Folders[key].Path, "configured"})
+		}
+	}
+	if info, err := opt.Files.Checked(root, snapshotPath); err != nil || info != nil {
+		return m, fmt.Errorf("unsafe or existing %s", snapshotPath)
+	}
+	if opt.DryRun {
+		opt.emit(ResourceFinding{Path: resource.Declaration, Status: "create"})
+		opt.emit(ResourceFinding{Path: snapshotPath, Status: "create"})
+		return m, nil
+	}
+	if err := opt.Files.CreateFile(local, append(bytes.TrimSpace(data), '\n')); err != nil {
+		return m, err
+	}
+	opt.created(resource.Declaration)
+	if err := saveBaseline(opt.Files, root, m.Config); err != nil {
+		return m, err
+	}
+	opt.created(snapshotPath)
 	return m, nil
 }

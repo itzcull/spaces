@@ -1,35 +1,29 @@
 #!/usr/bin/env bash
 source "$(dirname "$0")/harness.sh"
 unset SPACES_REGISTRY
-mkdir "$tmp/study"
-resolve() {
-  printf '%s\n' "$1" > "$tmp/study/space.json"
-  spaces config show "$tmp/study" --json | jq -e '.data'
-}
+root="$tmp/study"
+mkdir "$root"
 reject() {
-  printf '%s\n' "$1" > "$tmp/study/space.json"
-  expect 2 config validate "$tmp/study" --json
-  jq -e '.code == 2 and .error != null' "$tmp/out" >/dev/null
+  printf '%s\n' "$1" > "$root/spaces.json"
+  expect 2 config validate "$root" --json
+  jq -e --arg reason "$2" '.code==2 and (.error|contains($reason))' "$tmp/out" >/dev/null
 }
-resolve '{"directories":["work"],"templates":[]}' | jq -e '.directories == ["work"]' >/dev/null
-reject '{"directories":"work"}'
-reject '{"unknown":true}'
-reject '{"directories":["../work"]}'
-reject '{"files":{"/bad":"x"}}'
-reject '{"directories":[".git/objects"]}'
-reject '{"files":{"notes":"x"},"directories":["notes/sub"]}'
-reject '{"files":{"notes":"x","notes/sub":"y"}}'
-resolve '{"templates":["domain"]}' | jq -e '.directories | index("meetings")' >/dev/null
-reject '{"templates":["missing"]}'
-resolve '{"templates":["domain","knowledge"],"directories":["meetings"]}' |
-  jq -e '(.directories | length) == 8 and (.directories | index("knowledge/journal"))' >/dev/null
-resolve '{}' | jq -e '.directories == ["repos","scratch"]' >/dev/null
-resolve '{"templates":["maintenance"]}' | jq -e '.files["policies/space.md"]' >/dev/null
-reject '{"templates":["maintenance"],"policies":{"space":"overwrite"}}'
-resolve '{"migrations":[[{"from":"old","to":"new"}]]}' | jq -e '.migrations[0][0].to == "new"' >/dev/null
-reject '{"migrations":[[]]}'
-reject '{"migrations":[[{"from":"../old","to":"new"}]]}'
-reject '{"files":{"Guide":"a","guide":"b"}}'
-reject '{"files":{"Docs":"file"},"directories":["docs/topic"]}'
-reject '{"directories":["Scratch"]}'
-reject '{"templates":["maintenance"],"files":{"Policies/SPACE.md":"different"}}'
+
+reject '{"version":1,"name":"study","folders":{"a":{"path":"../work","accepts":[]}}}' 'unsafe path'
+reject '{"version":1,"name":"study","folders":{"a":{"path":"A","accepts":[]},"b":{"path":"A","accepts":[]}}}' 'same path'
+reject '{"version":1,"name":"study","folders":{"a":{"path":".","accepts":["note"]}}}' 'unknown content type'
+reject '{"version":1,"name":"study","folders":{},"contentTypes":{"note":{"extensions":["txt"],"name":"["}}}' 'contentTypes.note'
+reject '{"version":1,"name":"study","folders":{},"exclude":[".spaces"]}' 'unsafe exclude'
+reject '{"version":1,"name":"study","folders":{},"unknown":1}' 'unknown field'
+reject '{"version":1,"name":"study","folders":{},"name":"second"}' 'duplicate key'
+reject '{"version":1,"name":"study","folders":null}' 'null'
+reject '{"version":1,"name":"study","folders":{}} {}' 'trailing'
+
+echo '{"version":1,"name":"study","folders":{"research":{"path":"Client Work/Notes","accepts":["note"],"subfolders":true}},"contentTypes":{"note":{"extensions":["md"],"name":"[a-z]+","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
+expect 0 config validate "$root"
+expect 0 config show "$root" --json
+jq -e --slurpfile expected "$root/spaces.json" '.data==$expected[0]' "$tmp/out"
+expect 0 sync "$root"
+[[ $(ls -A "$root") == $'Client Work\nspaces.json' && -d "$root/Client Work/Notes" ]]
+expect 0 sync "$root"
+[[ ! -s "$tmp/out" ]]

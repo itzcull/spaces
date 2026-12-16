@@ -9,22 +9,14 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-echo '{"templates":["maintenance","domain","knowledge","base"]}' > space.json
-PATH=/nonexistent "$bin" plan | grep 'create policies/space.md'
-PATH=/nonexistent "$bin" sync
-"$bin" check
-[[ -d knowledge/domain && -d domains && -d scratch && ! -e .agents ]]
-echo '{"version":1,"name":"study","layout":{"decisions":"context/decisions","reports":"reports"}}' > space.json
-"$bin" config show --json | jq -e '.data.layout.decisions=="context/decisions" and .data.layout.repos=="repos"'
-"$bin" config validate --config "$PWD/space.json"
+echo '{"version":1,"name":"study","folders":{"notes":{"path":"Notes","accepts":[]}}}' > spaces.json
+PATH=/nonexistent "$bin" plan | grep 'mkdir Notes'
+"$bin" config validate --config "$PWD/spaces.json"
 "$bin" --json config --help | jq -e '.data|contains("show")'
 if "$bin" check --json >result; then exit 1; else [[ $? == 1 ]]; fi
-jq -e '.code==1 and ([.items[]|select(.status=="missing")]|length)==3' result
-for invalid in '{"version":2}' '{"version":1,"name":"a","name":"b"}' '{"version":1,"name":"study","layout":{"x":"DECISIONS"}}' '{"version":1,"name":"study","layout":{"repos":"../out"}}' '{"version":1,"name":"study","conventions":{"decisions":{"filename":"{foo}"}}}' '{"unknown":1}' '{"directories":null}'; do
-  echo "$invalid" > space.json
-  if "$bin" config validate --json >result; then exit 1; fi
-  jq -e '.code==2 and .error!=null' result
-done
+jq -e '.code==1 and .items==[{"path":"Notes","status":"missing"}]' result
+PATH=/nonexistent "$bin" sync
+"$bin" check
 for args in '--bad-flag --json' '--json --bad-flag'; do
   # shellcheck disable=SC2086
   if "$bin" check $args > result; then exit 1; else [[ $? == 2 ]]; fi
@@ -32,10 +24,10 @@ for args in '--bad-flag --json' '--json --bad-flag'; do
 done
 mkdir "$tmp/host"
 export SPACES_REGISTRY="$tmp/hosts"
-printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layout":{"meetings":"notes"}}}}' "$tmp/host" > "$SPACES_REGISTRY"
+printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","folders":{"work":{"path":"notes","accepts":[]}}}}}' "$tmp/host" > "$SPACES_REGISTRY"
 "$bin" sync --space remote --directories-only
 [[ -d "$tmp/host/notes" && ! -d "$tmp/host/.agents" ]]
-"$bin" config show --space remote --json | jq -e '.data.layout.meetings=="notes"'
+"$bin" config show --space remote --json | jq -e ' .data.folders.work.path=="notes"'
 # Never substitute a registered declaration or the current directory for a missing selector.
 (
   cd "$tmp/host"
@@ -44,24 +36,24 @@ printf '{"remote":{"root":"%s","declaration":{"version":1,"name":"remote","layou
     jq -e '.code==2 and .error!=null' result
   done
 )
-echo '{}' > "$tmp/host/space.json"
+echo '{}' > "$tmp/host/spaces.json"
 if "$bin" sync remote; then exit 1; fi
 # A relative config parent can also be the name of a different registered space.
 cd "$tmp"
 "$bin" init ./registered
 "$bin" init ./relay
 printf '{"relay":{"root":"%s"}}' "$tmp/registered" > "$SPACES_REGISTRY"
-"$bin" config show --config ./relay/space.json --json >result
+"$bin" config show --config ./relay/spaces.json --json >result
 jq -e '.data.name=="relay"' result
-"$bin" config show --config "$tmp/relay/space.json" --json >absolute
+"$bin" config show --config "$tmp/relay/spaces.json" --json >absolute
 jq -s -e '.[0].root==.[1].root and .[0].source==.[1].source' result absolute
 "$bin" config show --space relay --json | jq -e '.data.name=="registered"'
 rejectSelector() {
   if "$bin" sync "$@" --json > result; then exit 1; else [[ $? == 2 ]]; fi
   jq -e '.errorCode=="invalid_selector" and .root==null' result
 }
-rejectSelector --config ./relay/space.json --config=./registered/space.json
-rejectSelector --config= --config ./relay/space.json
+rejectSelector --config ./relay/spaces.json --config=./registered/spaces.json
+rejectSelector --config= --config ./relay/spaces.json
 rejectSelector --space relay --space relay
 for flag in --json=1 --json=TRUE; do
   if "$bin" check --space relay --space relay "$flag" > result; then exit 1; fi
@@ -70,9 +62,3 @@ done
 rejectSelector --space= --space relay
 if "$bin" --json=true check --space=relay --space --json=false > result; then exit 1; fi
 jq -e '.errorCode=="invalid_selector"' result
-mkdir -p "$tmp/unsaved/meetings"
-echo 'keep' > "$tmp/unsaved/meetings/note"
-echo '{"version":1,"name":"unsaved","layout":{"meetings":"minutes"}}' > "$tmp/unsaved/space.json"
-if "$bin" sync "$tmp/unsaved" --json > result; then exit 1; fi
-jq -e '.errorCode=="migration_history"' result
-[[ ! -e "$tmp/unsaved/minutes" ]]

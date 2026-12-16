@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/itzcull/spaces/internal/resource"
 )
 
 type entry struct {
@@ -18,35 +16,6 @@ type entry struct {
 
 func containsPath(parent, child string) bool {
 	return parent == child || strings.HasPrefix(child, parent+"/")
-}
-
-func (m manifest) validateMoves(resources map[string]bool) error {
-	var paths []string
-	for _, moves := range m.Migrations {
-		if len(moves) == 0 {
-			return errors.New("empty migration")
-		}
-		for _, move := range moves {
-			for _, relative := range []string{move.From, move.To} {
-				if !resource.SafePath(relative) {
-					return fmt.Errorf("unsafe move: %s", relative)
-				}
-				key := resource.PathKey(relative)
-				for _, other := range paths {
-					if containsPath(other, key) || containsPath(key, other) {
-						return fmt.Errorf("overlapping move at %s", relative)
-					}
-				}
-				for path, file := range resources {
-					if containsPath(key, path) || (file && containsPath(path, key)) {
-						return fmt.Errorf("move overlaps managed resource: %s", path)
-					}
-				}
-				paths = append(paths, key)
-			}
-		}
-	}
-	return nil
 }
 
 func moveDestination(pending [][]move, path string) bool {
@@ -91,40 +60,10 @@ func (s *state) pendingVersions(store LayoutStore, root string, m manifest) ([][
 	if len(s.History) > 0 && s.History[len(s.History)-1].Incomplete {
 		return nil, fail(MigrationHistory, "interrupted migration; run rollback")
 	}
-	if len(m.Versions) > 0 {
-		return s.pendingTransitions(store, root, m, m.Fresh)
+	if len(m.Versions) == 0 {
+		return nil, nil
 	}
-	pending := false
-	for i, moves := range m.Migrations {
-		completed := 0
-		for _, move := range moves {
-			moved, err := move.applied(store, root)
-			if err != nil {
-				return nil, err
-			}
-			if moved {
-				completed++
-				continue
-			}
-			if i < len(s.History) {
-				return nil, fmt.Errorf("layout differs from applied v%d; review the restored paths", i+1)
-			}
-			if _, err := store.Fingerprint(filepath.Join(root, move.From)); err != nil {
-				return nil, err
-			}
-		}
-		switch {
-		case i < len(s.History):
-			continue
-		case completed == 0:
-			pending = true
-		case completed == len(moves) && !pending:
-			s.History = append(s.History, entry{Moves: moves})
-		default:
-			return nil, fmt.Errorf("incomplete or out-of-order migration v%d", i+1)
-		}
-	}
-	return m.Migrations[len(s.History):], nil
+	return s.pendingTransitions(store, root, m, m.Fresh)
 }
 
 func (s *state) migrate(store LayoutStore, root string, pending [][]move) ([]string, error) {

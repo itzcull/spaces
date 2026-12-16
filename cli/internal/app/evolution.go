@@ -47,8 +47,7 @@ func (t transition) validate(previous map[string]string) error {
 		return fmt.Errorf("invalid migration name or number")
 	}
 	for _, layout := range []map[string]string{t.Before, t.After} {
-		m, err := resolveConfig(pretty(map[string]any{"name": "migration", "version": 1, "layout": layout}))
-		if err != nil || len(m.Config.Layout) != len(layout) {
+		if err := validateLayout(layout); err != nil {
 			return fmt.Errorf("invalid migration layout v%d", t.Version)
 		}
 	}
@@ -65,7 +64,7 @@ func (t transition) validate(previous map[string]string) error {
 	}
 	seen := map[string]bool{}
 	for _, op := range t.Operations {
-		if op.Type != "move" || seen[op.Resource] || t.Before[op.Resource] != op.From || t.After[op.Resource] != op.To || op.From == "" || op.To == "" || op.From == op.To {
+		if op.From == "." || op.To == "." || op.Type != "move" || seen[op.Resource] || t.Before[op.Resource] != op.From || t.After[op.Resource] != op.To || op.From == "" || op.To == "" || op.From == op.To {
 			return fmt.Errorf("invalid move for %s in v%d", op.Resource, t.Version)
 		}
 		seen[op.Resource] = true
@@ -137,7 +136,7 @@ func (m *manifest) loadTransitions(store DocumentReader, root string) error {
 		if err != nil {
 			return err
 		}
-		if snapshot == nil || !maps.Equal(previous, snapshot.Layout) {
+		if snapshot == nil || !maps.Equal(previous, snapshot.layout()) {
 			return fmt.Errorf("migration target differs from %s; restore the reviewed version and snapshot", snapshotPath)
 		}
 	}
@@ -161,7 +160,7 @@ func (o execution) generate(root string, m manifest, s *state) error {
 	if prior == nil {
 		return fmt.Errorf("missing %s; establish a reviewed baseline first", snapshotPath)
 	}
-	t := transition{Version: len(m.Versions) + 1, Name: o.Argument, Before: prior.Layout, After: m.Config.Layout, Operations: []operation{}, Draft: o.Command == "migration create"}
+	t := transition{Version: len(m.Versions) + 1, Name: o.Argument, Before: prior.layout(), After: m.Config.layout(), Operations: []operation{}, Draft: o.Command == "migration create"}
 	if slug(t.Name) == "" {
 		return fmt.Errorf("provide a migration name")
 	}
@@ -284,10 +283,11 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 			}
 		}
 	}
+	layout := m.Config.layout()
 	for key, e := range endpoints {
-		for _, p := range m.Config.Layout {
+		for _, p := range layout {
 			candidate := resource.PathKey(p)
-			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && m.Config.Layout[e.op.Resource] != p {
+			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && layout[e.op.Resource] != p {
 				return nil, &EndpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
 			}
 		}
@@ -310,7 +310,7 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 		}
 		observed[key] = path
 	}
-	match, err := matchingVersion(m.Versions, current, observed, len(s.History), fresh && len(s.History) == 0 && s.Files == nil)
+	match, err := matchingVersion(m.Versions, current, observed, len(s.History), fresh && len(s.History) == 0)
 	if err != nil {
 		return nil, err
 	}
@@ -349,7 +349,7 @@ func (o execution) history(root string, m manifest, s *state) error {
 			return err
 		}
 	}
-	for i, moves := range m.Migrations {
+	for i, t := range m.Versions {
 		if selected != 0 && selected != i+1 {
 			continue
 		}
@@ -377,19 +377,12 @@ func (o execution) history(root string, m manifest, s *state) error {
 				status = "interrupted"
 			}
 		}
-		name := "legacy"
-		var details any = moves
-		if i < len(m.Versions) {
-			t := m.Versions[i]
-			details = t
-			name = t.Name
-			if t.Draft {
-				status = "draft"
-			}
+		if t.Draft {
+			status = "draft"
 		}
-		item := MigrationStatus{Version: i + 1, Name: name, Status: status, Rollback: undo, Reason: reason}
+		item := MigrationStatus{Version: i + 1, Name: t.Name, Status: status, Rollback: undo, Reason: reason}
 		if selected != 0 {
-			item.Transition = details
+			item.Transition = t
 		}
 		o.emit(item)
 	}
@@ -459,26 +452,7 @@ func (o execution) references(root string, c *config, pending [][]move) error {
 		}
 		return path
 	}
-	return o.Layouts.Walk(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if path == root {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if !resource.SafePath(rel) || rel == c.Layout["repos"] || rel == c.Layout["spaces"] || rel == ".agents" {
-				return filepath.SkipDir
-			}
-			if _, err := o.Layouts.Checked(root, rel); err != nil {
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	return o.walkSpace(root, c, nil, func(path, rel string, d fs.DirEntry) error {
 		if !d.Type().IsRegular() || filepath.Ext(path) != ".md" {
 			return nil
 		}
