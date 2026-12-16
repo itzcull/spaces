@@ -53,7 +53,7 @@ func (svc Service) Run(request Request) Report {
 
 func (o execution) run() (bool, error) {
 	switch o.Command {
-	case "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+	case "hooks install", "hooks uninstall", "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":
 	default:
@@ -95,10 +95,45 @@ func (o execution) run() (bool, error) {
 	if o.Recursive {
 		return o.tree(root)
 	}
+	if o.Command == "hooks install" || o.Command == "hooks uninstall" {
+		return false, o.manageHook(root)
+	}
 	if o.Command == "doctor" {
 		return o.doctor(root)
 	}
 	return o.execute(root)
+}
+
+func (o execution) manageHook(root string) error {
+	o.out.Root = root
+	if o.Command == "hooks install" {
+		m, err := loadManifest(root, o)
+		if err != nil {
+			return err
+		}
+		o.out.Source = m.Source
+		o.out.Changed, err = o.Hooks.InstallPreCommit(root)
+		if err != nil {
+			return err
+		}
+		if o.out.Changed {
+			o.data("Installed Spaces pre-commit hook")
+		} else {
+			o.data("Spaces pre-commit hook already installed")
+		}
+		return nil
+	}
+	changed, err := o.Hooks.UninstallPreCommit(root)
+	if err != nil {
+		return err
+	}
+	o.out.Changed = changed
+	if changed {
+		o.data("Removed Spaces pre-commit hook")
+	} else {
+		o.data("No Spaces pre-commit hook installed")
+	}
+	return nil
 }
 
 func (opt execution) execute(root string) (drift bool, resultErr error) {

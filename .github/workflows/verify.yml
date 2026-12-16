@@ -51,7 +51,7 @@ jobs:
           test -z "$(gofmt -l .)"
           GOBIN="$RUNNER_TEMP/bin" go install .
           export SPACES_CLI="$RUNNER_TEMP/bin/spaces"
-          for suite in cli content ownership migrations declarations \
+          for suite in cli hooks content ownership migrations declarations \
             standalone layouts evolution guards remount tree
           do
             echo "::group::$suite"

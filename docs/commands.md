@@ -3,7 +3,8 @@
 Use `spaces COMMAND [PATH]`. The default is the current directory.
 For commands with a required argument, use `--config PATH` to select
 the space. The parent directory of the file is the space root.
-A missing configuration file or an empty selector is an error.
+Except for `hooks uninstall`, commands require a declaration or create one.
+An empty selector is an error.
 For init and adopt, specify a target and use `--config INPUT` to copy a
 reviewed declaration into the root. For other commands, `--config` selects
 a file named `spaces.json`.
@@ -35,6 +36,31 @@ Run `spaces GROUP --help` for command syntax.
 | content | `create TYPE "Title" [--template NAME] [--folder PATH]` creates a file and returns its relative path. See [templates](declaration.md#creating-files). |
 | config | `show` prints effective settings. `validate` checks local inputs. `diff` compares intent with the [snapshot](lifecycle.md). |
 | migration | `create "Name"`, `generate "Name" --move FROM=TO`, `list`, `show VERSION`, `plan`, `apply` and `rollback`. See [recovery](lifecycle.md). Top-level migrate and rollback remain aliases. |
+
+## Git hooks
+
+Run these commands at the space root in the main Git working tree:
+
+```sh
+spaces hooks install
+spaces hooks uninstall
+```
+
+Installation requires a valid `spaces.json` and Git 2.31 or later.
+It adds a [pre-commit hook](https://git-scm.com/docs/githooks#_pre_commit)
+that runs `spaces check --recursive` from the repository root. Git must
+be able to find `spaces` on `PATH`. A failed check stops the commit.
+The check reads files on disk, including unstaged and untracked files.
+It does not check a separate copy of the staged files.
+
+The hook is local to the clone. Linked working trees share it.
+Both commands use the default `.git/hooks` directory. They refuse a
+custom hooks directory, a symbolic link, or a hook you changed.
+If another tool manages your hooks, add `spaces check --recursive`
+to that tool instead.
+
+You can repeat either command. Uninstall removes only the unchanged
+Spaces hook. It works even if you removed or broke `spaces.json`.
 
 ## Automation
 

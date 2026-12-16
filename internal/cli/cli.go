@@ -38,6 +38,8 @@ var commands = map[string]string{
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
 	"list":               "Show the selected space. Use --recursive to include nested spaces",
+	"hooks install":      "Install a Git pre-commit hook to check the working tree recursively",
+	"hooks uninstall":    "Remove the unchanged Spaces pre-commit hook",
 	"inspect":            "Show observed differences without changes",
 	"check":              "Report drift without writing (exit 1 for drift)",
 	"plan":               "Preview missing folders and pending moves",

@@ -50,6 +50,13 @@ See [commands](docs/commands.md), [model](docs/model.md),
 [declaration](docs/declaration.md),
 [ownership](docs/ownership.md) and [recovery](docs/lifecycle.md).
 
+## Check before committing
+
+If the space root is also the Git repository root, run `spaces hooks install`.
+The [pre-commit hook](docs/commands.md#git-hooks) checks the working tree,
+including unstaged changes and nested spaces. If you already use a hook
+manager, add `spaces check --recursive` to it instead.
+
 ## Upgrade a layout
 
 Follow [the lifecycle and recovery guide](docs/lifecycle.md). Do not

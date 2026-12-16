@@ -13,8 +13,14 @@ type Service struct {
 	Layouts   LayoutStore
 	Locks     RootLocker
 	Journals  Journals
+	Hooks     GitHooks
 	Locations Locations
 	Files     Files
+}
+
+type GitHooks interface {
+	InstallPreCommit(root string) (changed bool, err error)
+	UninstallPreCommit(root string) (changed bool, err error)
 }
 
 type Locations interface {
