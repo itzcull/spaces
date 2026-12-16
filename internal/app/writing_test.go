@@ -121,3 +121,85 @@ func TestOnlyTheSelectedInstanceOfASharedFolderTypeGetsTheNote(t *testing.T) {
 		t.Fatalf("beta note: %q, %v", data, err)
 	}
 }
+
+func TestANamedRequirementCanBeCreatedWithoutChoosingATemplateOrFolder(t *testing.T) {
+	svc := treeService(map[string]string{
+		"writing/spaces.json": `{"version":1,"name":"writing","root":"home","types":{
+ "home":{"kind":"folder","requires":{"index.md":"note","drafts":"drafts"}},
+ "drafts":{"kind":"folder","requires":{"draft.md":"note"}},
+ "note":{"kind":"file","extensions":["md"],"templates":{"default":{"source":"start.md","filename":"{slug}"}}}
+ },"exclude":["start.md","drafts/draft.md"]}`,
+		"writing/start.md": findings,
+	})
+	req := newNote("", "")
+	req.Title = "Index"
+	got := svc.Run(req)
+	if got.Err != nil || got.Data != "index.md" || !got.Changed {
+		t.Fatalf("create required file: %+v", got)
+	}
+	if data, err := svc.Files.ReadFile("writing/index.md"); err != nil || string(data) != findings {
+		t.Fatalf("index: %q, %v", data, err)
+	}
+}
+
+func TestNumberingIgnoresDirectoriesAndUnrelatedNamesAndStopsAtOverflow(t *testing.T) {
+	svc := writingSpace()
+	if err := svc.Files.EnsureDir("writing/Notes/50-folder.md"); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Files.CreateFile("writing/Notes/70.txt", nil); err != nil {
+		t.Fatal(err)
+	}
+	req := newNote("series", "Notes")
+	if got := svc.Run(req); got.Err != nil || got.Data != "Notes/11-new-note.md" {
+		t.Fatalf("numbering: %+v", got)
+	}
+	for _, number := range []string{"9223372036854775807", "999999999999999999999999"} {
+		svc := writingSpace()
+		if err := svc.Files.CreateFile("writing/Notes/"+number+"-other.md", nil); err != nil {
+			t.Fatal(err)
+		}
+		got := svc.Run(req)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), "number too large") || got.Changed {
+			t.Fatalf("overflow: %+v", got)
+		}
+	}
+}
+
+func TestCreationRejectsUnusableTypesTitlesAndDestinations(t *testing.T) {
+	for _, tc := range []struct{ kind, title, reason string }{
+		{"unknown", "Report", "unknown content type"},
+		{"notes", "Report", "unknown content type"},
+		{"note", "  ", "provide a title"},
+		{"note", "!!!", "provide a title"},
+		{"note", "Private", "excluded filename"},
+	} {
+		svc := writingSpace()
+		excluded := strings.Replace(writing, `["templates"]`, `["templates","Notes/private.md"]`, 1)
+		if err := svc.Files.Replace("writing/spaces.json", []byte(excluded), 0644); err != nil {
+			t.Fatal(err)
+		}
+		request := newNote("plain", "Notes")
+		request.Argument, request.Title = tc.kind, tc.title
+		got := svc.Run(request)
+		if got.Err == nil || !strings.Contains(got.Err.Error(), tc.reason) || got.Changed {
+			t.Errorf("%+v: %+v", tc, got)
+		}
+	}
+}
+
+func TestCreationDoesNotProvisionAnUndeclaredOrMissingFolder(t *testing.T) {
+	for _, tc := range []struct{ declaration, reason string }{
+		{writing, "expected folder Notes"},
+		{strings.NewReplacer(`["note","import"]`, `["import"]`, `["note"]`, `[]`).Replace(writing), "no declared folder"},
+	} {
+		svc := treeService(map[string]string{"writing/spaces.json": tc.declaration, "writing/templates/start.md": findings})
+		got := svc.Run(newNote("plain", "Notes"))
+		if got.Err == nil || !strings.Contains(got.Err.Error(), tc.reason) || got.Changed {
+			t.Fatalf("%s: %+v", tc.reason, got)
+		}
+		if _, err := svc.Files.Lookup("writing/Notes"); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("created a folder: %v", err)
+		}
+	}
+}
