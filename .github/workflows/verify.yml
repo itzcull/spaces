@@ -44,13 +44,32 @@ jobs:
                 exit 1 ;;
             esac
           done <<< "$imports"
+      - name: Require 90% Go statement coverage
+        shell: bash
+        run: |
+          profile="$RUNNER_TEMP/coverage.out"
+          go test -count=1 -coverpkg=./... -coverprofile="$profile" ./...
+          go tool cover -func="$profile" | tail -n 1
+          # Several test packages can cover the same block. Count it once,
+          # and compare statement counts before rounding the percentage.
+          awk '
+            NR == 1 { next }
+            !seen[$1]++ { total += $2 }
+            $3 > 0 && !hit[$1]++ { covered += $2 }
+            END {
+              if (!total || 100 * covered < 90 * total) {
+                print "::error::Go statement coverage is below 90%"
+                printf "Covered %d of %d statements\n", covered, total
+                exit 1
+              }
+            }
+          ' "$profile"
       - name: Verify native CLI
         shell: bash
         run: |
           uname -sm
           test "$(uname -m)" = "${{ matrix.arch }}"
           go vet ./...
-          go test ./...
           test -z "$(gofmt -l .)"
           GOBIN="$RUNNER_TEMP/bin" go install .
           export SPACES_CLI="$RUNNER_TEMP/bin/spaces"
