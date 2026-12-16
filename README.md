@@ -74,3 +74,10 @@ Alpine Docker image to exercise Linux moves without mounting user files.
 
 Keep one behaviour and its tests in each commit. Use fictional examples.
 Do not include real workspace contents in fixtures or logs.
+
+## Publish a release
+
+Push a new version tag such as `v1.0.0` to GitHub.
+The [workflow](.github/workflows/verify.yml) checks the tagged commit on
+macOS and Linux. If all checks pass, it publishes a GitHub release with
+generated notes. Use a tag such as `v1.0.0-rc.1` for a prerelease.

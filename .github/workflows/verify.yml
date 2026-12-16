@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,3 +61,33 @@ jobs:
             bash "tests/$suite.sh"
             echo "::endgroup::"
           done
+
+  release:
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.event.created
+    needs: cli
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+          commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
+          if [[ $commit != "$GITHUB_SHA" ]]; then
+            echo 'The tag no longer points to the verified commit.' >&2
+            exit 1
+          fi
+          flags=(--verify-tag --generate-notes)
+          if [[ $GITHUB_REF_NAME == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
