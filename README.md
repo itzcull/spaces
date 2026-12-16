@@ -16,14 +16,54 @@ field and a `Findings` heading in every note.
 - With a [template](docs/declaration.md#creating-files), `spaces content create`
   can start a new note with the required headings and a matching filename.
 
-## Start a space
+## Install or update Spaces
 
-[Install Spaces](docs/install.md) with Go 1.26 or later. From the repository root:
+Use [Go 1.26 or later](https://go.dev/doc/install) on macOS or Linux.
+Make sure the [Go executable directory](docs/install.md#verify-the-installation)
+is on your `PATH`.
+
+### Private repository access
+
+You need read access to this repository. If Git cannot already authenticate
+with GitHub over HTTPS, use the [GitHub CLI](https://cli.github.com/):
 
 ```sh
-go install .
-spaces --help
+gh auth login
+gh auth setup-git
 ```
+
+If you have not configured [private Go modules](https://go.dev/ref/mod#private-modules),
+run this once. If you already use `GOPRIVATE`, add `github.com/itzcull/spaces`
+to your comma-separated list instead of replacing it.
+
+```sh
+go env -w GOPRIVATE=github.com/itzcull/spaces
+```
+
+### Install the latest version
+
+Run these commands from any directory. Repeat them to update Spaces.
+
+```sh
+go install github.com/itzcull/spaces@latest
+spaces --version
+```
+
+[Go prefers stable releases](https://go.dev/ref/mod#version-queries).
+If none exist, `@latest` selects the highest prerelease.
+
+### Install a specific version or downgrade
+
+Choose a tag from the [releases](https://github.com/itzcull/spaces/releases).
+For example, to install the first v1 release candidate:
+
+```sh
+go install github.com/itzcull/spaces@v1.0.0-rc.1
+```
+
+To test unreleased changes, [install from a checkout or `main`](docs/install.md).
+
+## Start a space
 
 Use a new path for this example:
 
