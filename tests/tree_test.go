@@ -1,6 +1,7 @@
 package tests_test
 
 import (
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -176,11 +177,15 @@ func TestRecursiveSyncReportsTheFailedRootAndOnlyUnprocessedSpaces(t *testing.T)
 	if len(result.Items) != 2 || result.Items[0]["outcome"] != "success" || result.Items[1]["errorCode"] != "lock_busy" || result.Items[1]["retryable"] != true {
 		t.Fatalf("results: %+v", result.Items)
 	}
+	contains(t, result.Error, "not processed: "+strings.Join(want, ", "))
 	folders(t, "lab/Notes")
 	absent(t, "lab/alpha/Notes", "lab/beta/Notes", "lab/gamma/Notes")
 	s.service.Locks = busySpace{local, s.base + "/lab/gamma"}
 	human := s.run(2, "sync", "lab", "--recursive")
 	contains(t, human.out, "failed "+s.base+"/lab/gamma")
+	if strings.Contains(human.err, "not processed:") {
+		t.Fatalf("no spaces remain after gamma: %s", human.err)
+	}
 	folders(t, "lab/alpha/Notes", "lab/beta/Notes")
 	absent(t, "lab/gamma/Notes")
 }
@@ -250,11 +255,42 @@ func TestSyncRejectsLinkedDeclarationsAndSnapshots(t *testing.T) {
 func TestInvalidInputsNeverFallBackToDefaultInitialization(t *testing.T) {
 	s := start(t)
 	write(t, "input", "not JSON")
-	failed := s.run(2, "init", "lab", "--config", "input")
+	failed := s.run(2, "init", "lab space", "--config", "input")
 	if strings.Contains(failed.err, "try spaces init") {
 		t.Fatalf("invalid input treated as implicit declaration: %s", failed.err)
 	}
 	s.run(2, "init", "input/nested")
-	s.run(2, "sync", "input")
-	absent(t, "lab")
+	contains(t, s.run(2, "sync", "input").err, "expected a directory")
+	absent(t, "lab space")
+}
+
+type readOnlySnapshot struct{ app.Files }
+
+func (f readOnlySnapshot) CreateFile(path string, data []byte) error {
+	if strings.HasSuffix(path, "/.spaces/snapshot.json") {
+		return fs.ErrPermission
+	}
+	return f.Files.CreateFile(path, data)
+}
+
+func TestInitReportsPartialCreationWhenTheSnapshotCannotBeSaved(t *testing.T) {
+	s := start(t)
+	s.service.Files = readOnlySnapshot{s.service.Files}
+	write(t, "input", study)
+	result := s.json(2, "init", "lab", "--config", "input")
+	if result.Outcome != "partial" {
+		t.Fatalf("snapshot write failed after creating the declaration: %+v", result)
+	}
+	equalJSON(t, read(t, "lab/spaces.json"), study)
+	absent(t, "lab/.spaces/snapshot.json", "lab/Notes")
+}
+
+func TestRecursiveDiscoveryLooksInsideUnrecognizedFolders(t *testing.T) {
+	s := start(t)
+	write(t, "lab/spaces.json", study)
+	write(t, "lab/unlisted/project/spaces.json", study)
+	items := s.json(0, "list", "lab", "--recursive").Items
+	if len(items) != 2 || items[1]["path"] != s.base+"/lab/unlisted/project" {
+		t.Fatalf("missing nested project: %+v", items)
+	}
 }
