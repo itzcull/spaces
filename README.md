@@ -1,8 +1,8 @@
 # Spaces
 
-Define folders and content types in [`spaces.json`](docs/declaration.md).
-Spaces validates the declaration and creates missing folders. Use `spaces check`
-to find files outside the declared structure.
+Define folder and file types in [`spaces.json`](docs/declaration.md).
+Spaces validates the declaration and creates missing required folders. Use `spaces check`
+to find missing files and unexpected files or folders.
 
 ## Start a space
 
@@ -29,7 +29,7 @@ spaces sync
 spaces check
 ```
 
-Without input, `init` declares no folders or content types. To use a
+Without input, `init` declares an empty root folder. To use a
 reviewed declaration, run `spaces init ./example --config INPUT` instead.
 
 For a directory without a declaration, preview `spaces adopt PATH --dry-run`.
@@ -59,8 +59,10 @@ your Home Manager configuration:
       declaration = {
         version = 1;
         name = "study";
-        folders.notes = { path = "Notes"; accepts = [ "note" ]; };
-        contentTypes.note = { extensions = [ "md" ]; name = "[a-z-]+"; };
+        root = "workspace";
+        types.workspace = { kind = "folder"; requires.Notes = "notes"; };
+        types.notes = { kind = "folder"; accepts = [ "note" ]; };
+        types.note = { kind = "file"; extensions = [ "md" ]; name = "[a-z-]+"; };
       };
     };
     project.root = "dev/project";

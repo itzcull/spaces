@@ -16,5 +16,5 @@ that another checkout performed.
 
 See [ADR-0001](decisions/ADR-0001-user-defined-structure.md) for the original
 design and [the command reference](commands.md) for current behaviour.
-[ADR-0002](decisions/ADR-0002-recursive-folder-types.md) describes the accepted
-folder type model. The CLI does not support it yet.
+[ADR-0002](decisions/ADR-0002-recursive-folder-types.md) explains why
+folder types define their own contents.

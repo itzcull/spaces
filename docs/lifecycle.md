@@ -5,7 +5,7 @@
 For a new directory, use `spaces init PATH`. For an existing directory
 without `spaces.json`, use `spaces adopt PATH --dry-run`. To specify the
 [declaration](declaration.md), add `--config INPUT`. Otherwise the declaration
-has no folders or types. To record the baseline, repeat the command without
+specifies an empty root folder. To record the baseline, repeat the command without
 `--dry-run`. Adoption does not move or create user content.
 
 Commit `spaces.json` and `.spaces/snapshot.json` together. Keep credentials,
@@ -19,16 +19,21 @@ version control, restore it. Do not replace a baseline to bypass a conflict.
 
 Stop concurrent writers. Back up the checkout and its matching private
 state together. If a declared folder is missing, `spaces sync` creates it.
-If its path changes, review the move first. Keep the folder key stable.
-For example, change `folders.meetings.path` from `meetings` to
-`context/meetings`. Do not move the folder yourself. You can move a folder
-inside another declared folder. To move a parent and its children together,
-change the common path prefix on each declaration. The plan shows one move.
+If a required path changes, edit the declaration first. Do not move the
+folder yourself. For example, remove `meetings` from the root requirements.
+Require `context` instead. Its folder type must require `meetings`.
+
+`config diff` shows removed and added paths separately. A shared type does
+not identify a folder. Use `--move FROM=TO` to pair the old and new paths.
+Repeat the option for independent moves. Use paths that follow named
+requirements from the root. The first reviewed path identifies the folder
+in later versions. To move a folder with its children, map only the parent.
+Keep the child names unchanged. The plan shows one move.
 If a child also needs a new name, use a separate migration.
 
 ```sh
 spaces config diff
-spaces migration generate "Organize meetings"
+spaces migration generate "Organize meetings" --move meetings=context/meetings
 spaces migration list
 spaces migration show 001
 spaces migration plan

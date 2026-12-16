@@ -2,13 +2,11 @@
 
 ## Status
 
-Accepted. Not yet implemented. See the [declaration reference](../declaration.md)
-for the format the CLI accepts today.
+Accepted and implemented. See the [declaration reference](../declaration.md).
 
 - Date: 2026-12-16
 - Decider: Will Cullen
 - Confidence: Medium. The model covers repeated folders and inspection boundaries.
-  Folder identity during moves remains an open question.
 - Partially supersedes [ADR-0001](ADR-0001-user-defined-structure.md):
   this decision replaces the separate folder map, file-only types and
   `subfolders` rule. The other decisions still apply.
@@ -20,7 +18,7 @@ children without managing the files inside each repository. Excluding
 `repos` skips the folder itself. Extending the parent rules into every
 subfolder checks too much.
 
-The [current model](../declaration.md#fields) also requires a separate path
+The [previous model](ADR-0001-user-defined-structure.md#decision) also requires a separate path
 for each declared folder. If several domains share a layout, the user must
 repeat that layout for each domain and again for each subdomain.
 
@@ -65,8 +63,6 @@ Discovery stops before entering it. A nested space discovered elsewhere
 still owns its rules and inherits nothing.
 
 ### Example
-
-This example illustrates the decision. It is not input for the current CLI.
 
 ```json
 {
@@ -131,8 +127,8 @@ children: no finite folder tree can satisfy them.
   can hide drift. Review these boundaries when adopting a declaration.
 - A type can have many instances. Its key cannot identify a particular
   folder during a [migration](../lifecycle.md#change-a-folder-path).
-  Decide how to preserve identity before changing migration behaviour.
-  Do not infer a move from a shared type.
+  Require explicit source and destination paths. Do not infer a move
+  from a shared type.
 - This decision does not introduce minimum or maximum counts for unnamed
   children. It also does not change the rules for moving user content.
 
