@@ -1,0 +1,42 @@
+package app_test
+
+import (
+	"io/fs"
+	"slices"
+	"testing"
+
+	"github.com/itzcull/spaces/internal/app"
+)
+
+type unreadableAttachment struct{ app.Files }
+
+func (f unreadableAttachment) ReadFile(p string) ([]byte, error) {
+	if p == "lab/data.pdf" {
+		return nil, fs.ErrPermission
+	}
+	return f.Files.ReadFile(p)
+}
+
+func TestCheckReportsOnlyMissingRequirementsAndSkipsAttachmentContents(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json": `{"version":1,"name":"lab","folders":{"root":{"path":".","accepts":["note","attachment"]}},"contentTypes":{
+ "note":{"extensions":["md"],"name":"[a-z]+","requires":{"fields":["source","owner"],"sections":["Question","Results"]}},
+ "attachment":{"extensions":["pdf"],"name":"data"}}}`,
+		"lab/data.pdf": "",
+		"lab/bad.md":   "---\nowner: [private\n---\n## Question\n# Results\n",
+		"lab/empty.md": "    # Question\n\n~~~\n## Results\n~~~\n",
+		"lab/good.md":  "---\r\nextra: 1\r\nowner: A\r\nsource: B\r\n---\r\n# Extra\r\n## Results\r\n\r\nQuestion\r\n===\r\n",
+	})
+	svc.Files = unreadableAttachment{svc.Files}
+	got := svc.Check(app.Target{Path: "lab"})
+	want := []any{
+		app.FileFinding{Path: "bad.md", Reason: "invalid_metadata"},
+		app.FileFinding{Path: "empty.md", Reason: "missing_field", Name: "source"},
+		app.FileFinding{Path: "empty.md", Reason: "missing_field", Name: "owner"},
+		app.FileFinding{Path: "empty.md", Reason: "missing_section", Name: "Question"},
+		app.FileFinding{Path: "empty.md", Reason: "missing_section", Name: "Results"},
+	}
+	if got.Err != nil || !got.Drift || !slices.Equal(got.Items, want) {
+		t.Fatalf("got %+v, want %v", got, want)
+	}
+}

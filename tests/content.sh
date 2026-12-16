@@ -36,3 +36,14 @@ jq -e '[.items[] | [.path,.reason]] == [
 cp -R "$root" "$tmp/before"
 expect 0 sync "$root"
 diff -r "$tmp/before" "$root"
+
+jq '.contentTypes.readme.requires={"fields":["owner"],"sections":["Status"]}' "$root/spaces.json" > "$tmp/config"
+mv "$tmp/config" "$root/spaces.json"
+printf '%s\n' '---' 'private: [secret' '---' '```md' '# Status' '```' > "$root/README.md"
+expect 1 check "$root" --json
+jq -e '[.items[] | select(.path=="README.md") | [.reason,.name]] ==
+  [["invalid_metadata",null],["missing_section","Status"]]' "$tmp/out"
+if grep -q secret "$tmp/out" "$tmp/err"; then exit 1; fi
+expect 1 check "$root"
+grep 'README.md: missing_section: Status' "$tmp/out"
+if grep -q secret "$tmp/out" "$tmp/err"; then exit 1; fi

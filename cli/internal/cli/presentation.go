@@ -122,7 +122,7 @@ func (o options) printData(report *app.Report) {
 func present(item any) (any, string) {
 	switch v := item.(type) {
 	case app.FileFinding:
-		return v, v.Path + ": " + v.Reason
+		return v, v.Path + ": " + v.Message()
 	case app.ResourceFinding:
 		m := map[string]string{"path": v.Path, "status": v.Status}
 		line := v.Status + " " + v.Path

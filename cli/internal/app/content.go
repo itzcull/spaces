@@ -61,10 +61,23 @@ func (o execution) checkFiles(root string, c *config) (bool, error) {
 		if rel == resource.Declaration || !d.Type().IsRegular() {
 			return nil
 		}
-		_, reason := c.classify(filepath.Dir(rel), d.Name())
+		key, reason := c.classify(filepath.Dir(rel), d.Name())
 		if reason != "" {
 			drift = true
 			o.emit(FileFinding{Path: rel, Reason: reason})
+			return nil
+		}
+		required := c.ContentTypes[key].Requires
+		if required == nil {
+			return nil
+		}
+		data, err := o.Files.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, issue := range required.check(rel, data) {
+			drift = true
+			o.emit(issue)
 		}
 		return nil
 	})

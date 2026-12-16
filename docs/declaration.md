@@ -97,5 +97,9 @@ the rule of its parent. If no rule covers the folder, the reason is
 `undeclared_folder`. A file must match exactly one accepted type. Otherwise
 the reason is `no_matching_type` or `ambiguous_type`. Matching uses the
 exact extension, including compound extensions such as `tar.gz`.
+For a type with `requires`, the check reports `missing_field` and
+`missing_section` with the required `name`. It reports `invalid_metadata`
+instead of field errors if it cannot parse the YAML. It does not print file
+contents or read the contents of files without requirements.
 The check skips the declaration, symbolic links and empty folders.
 `sync` does not repair or remove files.
