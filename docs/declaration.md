@@ -11,7 +11,7 @@ Put `spaces.json` in the root folder. This is a minimal declaration:
 `root` names a folder type in `types`. Its instance is the space root.
 Set `version` to 1 and give the space a `name`. You can add a text
 `description`. Use lowercase letters, digits and hyphens for the space name
-and the keys of types and templates. Start with a lowercase letter.
+and the keys of types, patterns and templates. Start with a lowercase letter.
 
 ```json
 {
@@ -41,10 +41,35 @@ and the keys of types and templates. Start with a lowercase letter.
 }
 ```
 
-Each type has a `kind` and can have a `name`. This optional
-[Go regular expression](https://pkg.go.dev/regexp/syntax) matches the
-entire folder name or filename without its extension. The root type checks
-the space name.
+### Name patterns
+
+Each type has a `kind`: `file` or `folder`. Both kinds can restrict names.
+Use `name` for an inline [Go regular expression](https://pkg.go.dev/regexp/syntax).
+To share a rule across types, define it once in `patterns` and use `pattern`
+to select its key. You can omit both `name` and `pattern`, but you cannot
+use them together on one type.
+
+```json
+{
+  "version": 1,
+  "name": "studio",
+  "root": "workspace",
+  "patterns": {"slug": "[a-z]+(-[a-z]+)*"},
+  "types": {
+    "workspace": {"kind": "folder", "accepts": ["project"]},
+    "project": {"kind": "folder", "pattern": "slug", "accepts": ["note"]},
+    "note": {"kind": "file", "pattern": "slug", "extensions": ["md"]}
+  }
+}
+```
+
+Both forms match the entire folder name or filename without its extension.
+The root type checks the space name. In this example, `field-trip/day-one.md`
+passes. The folder `field-trip2` and the file `field-trip/day-one2.md` fail.
+
+`"name": "slug"` still matches only the text `slug`. Only `"pattern": "slug"`
+uses the shared rule. Spaces rejects unknown keys and empty or invalid
+expressions, even in unused patterns.
 
 ### Folders
 

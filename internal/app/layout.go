@@ -16,6 +16,7 @@ type config struct {
 	Name        string                  `json:"name"`
 	Description string                  `json:"description,omitempty"`
 	Root        string                  `json:"root"`
+	Patterns    map[string]string       `json:"patterns,omitzero"`
 	Types       map[string]*contentType `json:"types"`
 	Exclude     []string                `json:"exclude,omitzero"`
 	paths       map[string]string
@@ -24,6 +25,7 @@ type config struct {
 type contentType struct {
 	Kind       string                  `json:"kind"`
 	Name       *string                 `json:"name,omitempty"`
+	PatternKey *string                 `json:"pattern,omitempty"`
 	Requires   json.RawMessage         `json:"requires,omitempty"`
 	Accepts    []string                `json:"accepts,omitzero"`
 	Extensions []string                `json:"extensions,omitzero"`
@@ -68,15 +70,27 @@ func requiredNames(field string, names []string) error {
 	return uniqueValues("requires."+field, names)
 }
 
-func (t *contentType) parse() error {
-	if t.Name != nil {
-		if *t.Name == "" {
-			return fmt.Errorf("empty name regex")
+func compileNamePattern(expression string) (*regexp.Regexp, error) {
+	if expression == "" {
+		return nil, fmt.Errorf("empty name regex")
+	}
+	if _, err := regexp.Compile(expression); err != nil {
+		return nil, err
+	}
+	return regexp.Compile(`\A(?:` + expression + `)\z`)
+}
+
+func (t *contentType) parse(patterns map[string]*regexp.Regexp) error {
+	switch {
+	case t.Name != nil && t.PatternKey != nil:
+		return fmt.Errorf("cannot use name and pattern together")
+	case t.PatternKey != nil:
+		t.pattern = patterns[*t.PatternKey]
+		if t.pattern == nil {
+			return fmt.Errorf("unknown pattern %q", *t.PatternKey)
 		}
-		if _, err := regexp.Compile(*t.Name); err != nil {
-			return fmt.Errorf("name: %w", err)
-		}
-		pattern, err := regexp.Compile(`\A(?:` + *t.Name + `)\z`)
+	case t.Name != nil:
+		pattern, err := compileNamePattern(*t.Name)
 		if err != nil {
 			return fmt.Errorf("name: %w", err)
 		}
@@ -143,12 +157,24 @@ func (t *contentType) parse() error {
 }
 
 func (c *config) validateTypes() error {
+	patterns := make(map[string]*regexp.Regexp, len(c.Patterns))
+	for _, key := range sortedKeys(c.Patterns) {
+		if !namePattern.MatchString(key) {
+			return fmt.Errorf("invalid pattern name %q", key)
+		}
+		pattern, err := compileNamePattern(c.Patterns[key])
+		if err != nil {
+			return fmt.Errorf("patterns.%s: %w", key, err)
+		}
+		patterns[key] = pattern
+	}
+
 	keys := sortedKeys(c.Types)
 	for _, key := range keys {
 		if !namePattern.MatchString(key) {
 			return fmt.Errorf("invalid type name %q", key)
 		}
-		if err := c.Types[key].parse(); err != nil {
+		if err := c.Types[key].parse(patterns); err != nil {
 			return fmt.Errorf("types.%s: %w", key, err)
 		}
 	}

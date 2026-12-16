@@ -8,6 +8,30 @@ import (
 	"github.com/itzcull/spaces/internal/app"
 )
 
+func TestCheckAppliesOnePatternToWholeFolderNamesAndFileStems(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json": `{
+			"version":1,"name":"lab","root":"home","patterns":{"slug":"[a-z]+(-[a-z]+)*"},
+			"types":{
+				"home":{"kind":"folder","accepts":["project"]},
+				"project":{"kind":"folder","pattern":"slug","accepts":["note"]},
+				"note":{"kind":"file","pattern":"slug","extensions":["md"]}
+			}
+		}`,
+		"lab/field-trip/notes.md":  "",
+		"lab/field-trip/notes2.md": "",
+		"lab/field-trip2/notes.md": "",
+	})
+	got := svc.Check(app.Target{Path: "lab"})
+	want := []any{
+		app.FileFinding{Path: "field-trip/notes2.md", Reason: "no_matching_type"},
+		app.FileFinding{Path: "field-trip2", Reason: "no_matching_type"},
+	}
+	if got.Err != nil || !got.Drift || !slices.Equal(got.Items, want) {
+		t.Fatalf("got %+v, want %v", got, want)
+	}
+}
+
 type unreadableAttachment struct{ app.Files }
 
 func (f unreadableAttachment) ReadFile(p string) ([]byte, error) {

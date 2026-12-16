@@ -93,6 +93,29 @@ func TestInitCopiesAReviewedDeclarationForAPathWithSpaces(t *testing.T) {
 	s.run(0, "check", "design room")
 }
 
+func TestConfigDiffShowsAnEditToASharedPattern(t *testing.T) {
+	s := start(t)
+	const original = `{
+		"version":1,"name":"study","root":"home","patterns":{"slug":"[a-z]+"},
+		"types":{
+			"home":{"kind":"folder","pattern":"slug","accepts":["note"]},
+			"note":{"kind":"file","pattern":"slug","extensions":["md"]}
+		}
+	}`
+	write(t, "input", original)
+	s.run(0, "init", "study", "--config", "input")
+	equalJSON(t, string(s.json(0, "config", "show", "study").Data), original)
+	write(t, "study/spaces.json", strings.Replace(original, "[a-z]+", "[a-z-]+", 1))
+	changes := s.json(0, "config", "diff", "study").Items
+	if len(changes) != 1 || changes[0]["key"] != "patterns" {
+		t.Fatalf("changes: %+v", changes)
+	}
+	before, _ := changes[0]["before"].(string)
+	after, _ := changes[0]["after"].(string)
+	equalJSON(t, before, `{"slug":"[a-z]+"}`)
+	equalJSON(t, after, `{"slug":"[a-z-]+"}`)
+}
+
 func TestAdoptionPreviewAndConfigDiffShowWhatWillChange(t *testing.T) {
 	s := start(t)
 	write(t, "study/AGENTS.md", "original")

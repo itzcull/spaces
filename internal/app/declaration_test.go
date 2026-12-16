@@ -7,6 +7,25 @@ import (
 	"github.com/itzcull/spaces/internal/app"
 )
 
+func TestDeclarationIdentifiesInvalidNamePatterns(t *testing.T) {
+	for _, test := range []struct{ patterns, rule, reason string }{
+		{`"slug":"["`, `"name":"study"`, "patterns.slug"},
+		{`"slug":""`, `"pattern":"slug"`, "patterns.slug"},
+		{`"Bad":"study"`, `"pattern":"Bad"`, "invalid pattern name"},
+		{`"slug":"study"`, `"pattern":"missing"`, `types.root: unknown pattern "missing"`},
+		{`"slug":"study"`, `"pattern":"slug","name":"study"`, "name and pattern"},
+		{`"slug":"lab"`, `"pattern":"slug"`, "does not match root type"},
+		{`"slug":"study"`, `"name":"slug"`, "does not match root type"},
+	} {
+		data := `{"version":1,"name":"study","root":"root","patterns":{` + test.patterns +
+			`},"types":{"root":{"kind":"folder",` + test.rule + `}}}`
+		_, err := app.Resolve([]byte(data))
+		if err == nil || !strings.Contains(err.Error(), test.reason) {
+			t.Errorf("%s: want %q, got %v", data, test.reason, err)
+		}
+	}
+}
+
 func TestDeclarationRejectsAmbiguousOrUnusableRules(t *testing.T) {
 	for _, test := range []struct{ types, reason string }{
 		{`"root":{"kind":"file","extensions":["md"]}`, "root"},

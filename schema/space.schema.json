@@ -15,11 +15,17 @@
     "name": {"$ref": "#/$defs/name"},
     "description": {"type": "string"},
     "root": {"$ref": "#/$defs/name"},
+    "patterns": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {"$ref": "#/$defs/pattern"}
+    },
     "types": {
       "type": "object",
       "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/name"},
       "additionalProperties": {
+        "not": {"required": ["name", "pattern"]},
         "oneOf": [{"$ref": "#/$defs/folder"}, {"$ref": "#/$defs/file"}]
       }
     },
@@ -37,6 +43,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "folder"},
+        "pattern": {"$ref": "#/$defs/name"},
         "name": {"$ref": "#/$defs/pattern"},
         "requires": {
           "type": "object",
@@ -56,6 +63,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "file"},
+        "pattern": {"$ref": "#/$defs/name"},
         "extensions": {
           "type": "array",
           "minItems": 1,

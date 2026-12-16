@@ -35,12 +35,20 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const base = v1 + `"root":"home","types":{"home":{"kind":"folder","accepts":[]}`
 	const file = base + `,"note":{"kind":"file",`
 	const note = file + `"extensions":["md"],"name":"[a-z]+",`
+	const named = v1 + `"patterns":{"slug":"[a-z]+"},"root":"home","types":{`
 	valid := []string{
+		named + `"home":{"kind":"folder","pattern":"slug","accepts":["note"]},"note":{"kind":"file","pattern":"slug","extensions":["md"]}}}`,
 		base + `}}`,
 		v1 + `"description":"Example","root":"home","types":{"home":{"kind":"folder","requires":{"My Work":"reports"}},"reports":{"kind":"folder","accepts":["data","reports"]},"data":{"kind":"file","extensions":["csv","tar.gz"],"name":"\\d+"}},"exclude":["tmp/archive","draft.md"]}`,
 		note + `"requires":{"fields":["source"],"sections":["Title","Notes"]},"templates":{"daily":{"source":"templates/note.md","filename":"{date}-{number}-{slug}"}}}}}`,
 	}
 	invalid := []string{
+		named + `"home":{"kind":"folder","pattern":"slug","name":"study"}}}`,
+		named + `"home":{"kind":"folder"},"note":{"kind":"file","extensions":["md"],"pattern":"slug","name":"study"}}}`,
+		named + `"home":{"kind":"folder","pattern":""}}}`,
+		base + `},"patterns":{"Bad":"[a-z]+"}}`,
+		base + `},"patterns":{"slug":""}}`,
+		base + `},"patterns":{"slug":"["}}`,
 		`[]`, `{}`, `{"version":1,"name":"study","folders":{}}`,
 		strings.Replace(base, "version\":1", "version\":2", 1) + `}}`, strings.Replace(base, "study", "Study", 1) + `}}`,
 		base + `},"unknown":true}`, base + `,"Notes":{"kind":"folder"}}}`,
