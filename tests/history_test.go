@@ -33,9 +33,10 @@ func TestInvalidMigrationRecordsCannotAuthorizeAMove(t *testing.T) {
 		{"move into self", strings.ReplaceAll(prefix+move+`]}`, "notes", "work/notes"), "overlapping move"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			sub := s
+			sub.t = t
 			write(t, file, tc.record)
-			got := s.run(2, "migration", "apply", "--json")
-			result := decodeReceipt(t, got, 2)
+			result := sub.json(2, "migration", "apply")
 			if result.ErrorCode != "migration_history" || result.Recovery != "review_history" {
 				t.Fatalf("unsafe migration: %+v", result)
 			}
@@ -46,6 +47,7 @@ func TestInvalidMigrationRecordsCannotAuthorizeAMove(t *testing.T) {
 			}
 		})
 	}
+	write(t, file, "{")
 	contains(t, s.run(2, "doctor").out, "review rollback")
 }
 
@@ -56,7 +58,7 @@ func TestMigrationHistoryRequiresAnUnbrokenSequenceAndMatchingSnapshot(t *testin
 	version := read(t, first)
 	must(t, os.Remove(first))
 	write(t, second, strings.Replace(version, `"version": 1`, `"version": 2`, 1))
-	contains(t, s.run(2, "migration", "apply").err, "missing, duplicate")
+	contains(t, s.run(2, "migration", "apply").err, "missing, duplicate or unfinished migration v1")
 	must(t, os.Remove(second))
 	must(t, os.Symlink("untrusted", first))
 	contains(t, s.run(2, "migration", "apply").err, "unsafe migration")
@@ -105,15 +107,20 @@ func TestIncompleteMoveMappingsNeverReplaceTheReviewedLayout(t *testing.T) {
 	const snapshot = ".spaces/snapshot.json"
 	before := read(t, snapshot)
 	write(t, "spaces.json", strings.NewReplacer(`"context":"section"`, `"current":"section"`, `"meetings":"collection"`, `"calls":"collection"`).Replace(contextualMeetings))
-	for _, mapping := range []string{"context", "=current", "context=", "missing=current", "context=missing", "context=current"} {
+	for _, mapping := range []string{"context", "=current", "context=", "missing=current", "context=missing"} {
 		result := s.run(2, "migration", "generate", "Move", "--move", mapping)
-		contains(t, result.err, "move")
+		contains(t, result.err, "expected --move FROM=TO")
 		if read(t, snapshot) != before {
 			t.Fatalf("%q changed snapshot", mapping)
 		}
 		absent(t, "current", ".spaces/migrations")
 	}
-	s.run(2, "migration", "generate", "!!!", "--move", "context=current")
+	contains(t, s.run(2, "migration", "generate", "Move", "--move", "context=current").err, "must preserve nested folder")
+	contains(t, s.run(2, "migration", "generate", "!!!", "--move", "context=current").err, "provide a migration name")
+	absent(t, "current", ".spaces/migrations")
+	if read(t, snapshot) != before {
+		t.Fatal("failed generation changed the snapshot")
+	}
 }
 
 func TestHistoryCannotBeRemovedAfterAMove(t *testing.T) {
