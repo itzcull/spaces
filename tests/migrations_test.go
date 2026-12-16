@@ -1,6 +1,7 @@
 package tests_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"strings"
@@ -115,10 +116,13 @@ func TestMovesRefuseLinksOccupiedDestinationsAndNestedSpaces(t *testing.T) {
 	folders(t, "old/child")
 }
 
-type blockedDestination struct{ app.LayoutStore }
+type blockedDestination struct {
+	app.LayoutStore
+	path string
+}
 
 func (store blockedDestination) Move(root, from, to string) error {
-	if to == "locked/work" {
+	if to == store.path {
 		return fs.ErrPermission
 	}
 	return store.LayoutStore.Move(root, from, to)
@@ -136,7 +140,7 @@ func TestAnInterruptedMigrationReportsCompletedMovesAndRestoresOnlyThose(t *test
  "locked":{"kind":"folder","requires":{"work":"work"}},`, 1))
 	s.run(0, "migration", "generate", "Both", "--move", "old=new/notes", "--move", "work=locked/work")
 	local := s.service.Layouts
-	s.service.Layouts = blockedDestination{local}
+	s.service.Layouts = blockedDestination{local, "locked/work"}
 	result := s.json(2, "migrate")
 	if result.Outcome != "partial" || result.Recovery != "review_history" {
 		t.Fatalf("partial move: %+v", result)
@@ -249,5 +253,78 @@ func TestSharedFolderChangesNeedOneMovePerExistingInstance(t *testing.T) {
 	s.run(0, "rollback")
 	if read(t, "design/notes/a") != "design" || read(t, "research/notes/b") != "research" {
 		t.Fatal("incorrect instance restored")
+	}
+}
+
+func TestFailureBeforeTheFirstMoveDoesNotReportPartialWork(t *testing.T) {
+	s := planMeetingsMove(t)
+	s.service.Layouts = blockedDestination{s.service.Layouts, "context/meetings"}
+	failed := s.json(2, "migration", "apply")
+	if failed.Outcome != "failure" || failed.ErrorCode != "migration_history" || failed.Recovery != "review_history" {
+		t.Fatalf("failed first move: %+v", failed)
+	}
+	absent(t, "context")
+	history := s.json(0, "migration", "list").Items
+	if len(history) != 1 || history[0]["status"] != "interrupted" || history[0]["rollback"] != true {
+		t.Fatalf("interrupted move: %+v", history)
+	}
+	undo := s.service.Run(app.Request{Command: "rollback"})
+	if undo.Err != nil || undo.Changed {
+		t.Fatalf("no files needed restoring: %+v", undo)
+	}
+	if read(t, "meetings/a.md") != "text" {
+		t.Fatal("lost the original note")
+	}
+}
+
+func TestPlanAndDoctorIdentifyEachPendingVersionAfterRollback(t *testing.T) {
+	s := planMeetingsMove(t)
+	s.applyAndCheck()
+	write(t, "spaces.json", strings.Replace(meetings, `"meetings":"collection"`, `"notes":"collection"`, 1))
+	s.applyMove("Shorten", "context/meetings=notes")
+	s.run(0, "rollback")
+	contains(t, s.run(1, "doctor").out, "move v2 context/meetings -> notes", "review migration plan")
+	s.run(0, "rollback")
+	lines := s.run(1, "doctor").out
+	contains(t, lines, "move v1 meetings -> context/meetings", "move v2 context/meetings -> notes")
+	plan := s.service.Plan(app.Target{})
+	if plan.Err != nil {
+		t.Fatal(plan.Err)
+	}
+	var moves []app.PlannedMove
+	for _, item := range plan.Items {
+		if move, ok := item.(app.PlannedMove); ok {
+			moves = append(moves, move)
+		}
+	}
+	if len(moves) != 2 || moves[0].Version != 1 || moves[1].Version != 2 || moves[1].From != "context/meetings" || moves[1].To != "notes" {
+		t.Fatalf("pending versions: %+v", moves)
+	}
+}
+
+type unreadableNote struct{ app.Files }
+
+func (files unreadableNote) ReadFile(path string) ([]byte, error) {
+	if strings.HasSuffix(path, "/links.md") {
+		return nil, fs.ErrPermission
+	}
+	return files.Files.ReadFile(path)
+}
+
+func TestBothMigrationPreviewsReportUnreadableReferencesBeforeMoving(t *testing.T) {
+	s := planMeetingsMove(t)
+	write(t, "links.md", "[minutes](meetings/a.md)")
+	s.service.Files = unreadableNote{s.service.Files}
+	for _, cmd := range []string{"plan", "migration plan"} {
+		got := s.service.Run(app.Request{Command: cmd})
+		if !errors.Is(got.Err, fs.ErrPermission) || got.Changed {
+			t.Fatalf("%s: %+v", cmd, got)
+		}
+	}
+	absent(t, "context")
+	folders(t, "meetings")
+	s.run(0, "migrate")
+	if got := s.service.Plan(app.Target{}); got.Err != nil {
+		t.Fatalf("plan without pending moves: %v", got.Err)
 	}
 }

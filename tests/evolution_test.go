@@ -201,3 +201,45 @@ func TestUnsafeMoveProposalsLeaveTheReviewedSnapshotIntact(t *testing.T) {
 		absent(t, ".spaces/migrations", "annex/calls")
 	}
 }
+
+func TestAnExternallyAppliedMoveIsNotARollbackWarning(t *testing.T) {
+	s := planMeetingsMove(t)
+	s.applyAndCheck()
+	must(t, os.CopyFS("../clone", os.DirFS(".")))
+	s.run(0, "migrate", "../clone")
+	result := s.json(0, "doctor", "../clone")
+	if len(result.Items) != 1 || result.Items[0]["severity"] != "ok" {
+		t.Fatalf("external move: %+v", result)
+	}
+	s.run(2, "rollback", "../clone")
+}
+
+func TestUnreviewedRelocationBlocksWritesButCanBePreviewed(t *testing.T) {
+	s := start(t)
+	write(t, "input", meetings)
+	s.run(0, "init", "study", "--config", "input")
+	write(t, "study/spaces.json", contextualMeetings)
+	contains(t, s.run(0, "plan", "study").out, "ambiguous identity change")
+	contains(t, s.run(1, "check", "study").out, "ambiguous identity change")
+	contains(t, s.run(1, "doctor", "study").out, "pending layout change", "review migration plan")
+	result := s.json(2, "sync", "study", "--recursive")
+	if result.Phase != "preflight" {
+		t.Fatalf("unreviewed move: %+v", result)
+	}
+	s.run(2, "content", "create", "text", "New", "--config", "study/spaces.json")
+	absent(t, "study/context")
+	folders(t, "study/meetings")
+}
+
+func TestPendingMovesBlockContentCreationAndFreshSyncOfOldPaths(t *testing.T) {
+	s := planMeetingsMove(t)
+	contains(t, s.run(2, "content", "create", "text", "New").err, "pending moves")
+	contains(t, s.run(2, "sync", "--fresh").err, "historical source")
+	write(t, "spaces.json", strings.Replace(contextualMeetings, `["private"]`, `["meetings/private"]`, 1))
+	if result := s.json(2, "migrate"); result.ErrorCode != "migration_endpoint" {
+		t.Fatalf("move of excluded content: %+v", result)
+	}
+	contains(t, s.run(2, "doctor").out, "review both migration paths")
+	absent(t, "context")
+	folders(t, "meetings")
+}
