@@ -36,6 +36,7 @@ func TestDeclarationRejectsAmbiguousOrUnusableRules(t *testing.T) {
 		{`"root":{"kind":"folder","requires":{"x":"root"}}`, "cycle"},
 		{`"root":{"kind":"folder","accepts":["a"]},"a":{"kind":"folder","requires":{"b":"b"}},"b":{"kind":"folder","requires":{"a":"a"}}`, "cycle"},
 		{`"root":{"kind":"folder","requires":{"a/b":"root"}}`, "unsafe"},
+		{`"root":{"kind":"folder","requires":{"\nnotes":"x"}},"x":{"kind":"folder"}`, "unsafe"},
 		{`"root":{"kind":"folder","requires":{"notes":"entry"}},"entry":{"kind":"folder","name":"note"}`, "notes"},
 		{`"root":{"kind":"folder","requires":{"README.txt":"index"}},"index":{"kind":"file","extensions":["md"]}`, "README.txt"},
 		{`"root":{"kind":"folder","name":"(?=x)"}`, "types.root"},

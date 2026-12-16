@@ -91,6 +91,7 @@ func TestDraftHistoryShowsWhyTheLastAppliedVersionCannotBeUndone(t *testing.T) {
 	if len(list) != 2 || list[0]["rollback"] != false || list[0]["rollbackReason"] != "unfinished migration draft" || list[1]["status"] != "draft" || list[1]["version"] != float64(2) {
 		t.Fatalf("draft: %+v", list)
 	}
+	contains(t, s.run(0, "migration", "list").out, "rollback=false: unfinished migration draft")
 	shown := s.json(0, "migration", "show", "2").Items
 	if len(shown) != 1 || shown[0]["transition"] == nil || shown[0]["name"] != "Review" {
 		t.Fatalf("draft details: %+v", shown)

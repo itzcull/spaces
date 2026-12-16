@@ -92,6 +92,7 @@ func TestAnUnmanagedFolderHidesItsContentsButCannotBeASymlink(t *testing.T) {
   }
 }`)
 	write(t, "library/repos/sample/spaces.json", "invalid")
+	write(t, "library/repos/sample/private/spaces.json", "invalid")
 	s.run(0, "config", "validate", "library")
 	s.run(0, "sync", "library", "--recursive")
 	s.run(0, "check", "library", "--recursive")
