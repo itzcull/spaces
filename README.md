@@ -1,8 +1,8 @@
 # Spaces
 
 Define folders and content types in [`spaces.json`](docs/declaration.md).
-Spaces validates the declaration and creates missing folders. It does not
-yet check files against content types.
+Spaces validates the declaration and creates missing folders. Use `spaces check`
+to find files outside the declared structure.
 
 ## Start a space
 

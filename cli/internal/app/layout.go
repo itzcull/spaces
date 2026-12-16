@@ -9,12 +9,13 @@ import (
 )
 
 type config struct {
-	Version      int                    `json:"version"`
-	Name         string                 `json:"name"`
-	Description  string                 `json:"description,omitempty"`
-	Folders      map[string]folder      `json:"folders"`
-	ContentTypes map[string]contentType `json:"contentTypes,omitzero"`
-	Exclude      []string               `json:"exclude,omitzero"`
+	foldersByPath map[string]folder
+	Version       int                    `json:"version"`
+	Name          string                 `json:"name"`
+	Description   string                 `json:"description,omitempty"`
+	Folders       map[string]folder      `json:"folders"`
+	ContentTypes  map[string]contentType `json:"contentTypes,omitzero"`
+	Exclude       []string               `json:"exclude,omitzero"`
 }
 
 type folder struct {
@@ -24,6 +25,7 @@ type folder struct {
 }
 
 type contentType struct {
+	filename   *regexp.Regexp
 	Extensions []string                `json:"extensions"`
 	Name       string                  `json:"name"`
 	Requires   *requirements           `json:"requires,omitempty"`
@@ -62,7 +64,7 @@ func requiredNames(field string, names []string) error {
 	return uniqueValues("requires."+field, names)
 }
 
-func (t contentType) validate() error {
+func (t *contentType) validate() error {
 	if len(t.Extensions) == 0 || t.Name == "" {
 		return fmt.Errorf("provide extensions and a name regex")
 	}
@@ -74,9 +76,11 @@ func (t contentType) validate() error {
 			return fmt.Errorf("invalid extension %q", ext)
 		}
 	}
-	if _, err := regexp.Compile(t.Name); err != nil {
+	pattern, err := regexp.Compile(`\A(?:` + t.Name + `)\z`)
+	if err != nil {
 		return fmt.Errorf("name: %w", err)
 	}
+	t.filename = pattern
 	if r := t.Requires; r != nil {
 		if !slices.Equal(t.Extensions, []string{"md"}) {
 			return fmt.Errorf("requires only applies to Markdown (md)")
@@ -167,10 +171,13 @@ func Resolve(data []byte) (manifest, error) {
 		if !namePattern.MatchString(key) {
 			return m, fmt.Errorf("invalid content type name %q", key)
 		}
-		if err := c.ContentTypes[key].validate(); err != nil {
+		typ := c.ContentTypes[key]
+		if err := typ.validate(); err != nil {
 			return m, fmt.Errorf("contentTypes.%s: %w", key, err)
 		}
+		c.ContentTypes[key] = typ
 	}
+	c.foldersByPath = make(map[string]folder, len(c.Folders))
 	for _, key := range sortedKeys(c.Folders) {
 		f := c.Folders[key]
 		if f.Accepts == nil {
@@ -184,6 +191,7 @@ func Resolve(data []byte) (manifest, error) {
 				return m, fmt.Errorf("folders.%s.accepts: unknown content type %q", key, name)
 			}
 		}
+		c.foldersByPath[resource.PathKey(f.Path)] = f
 		if f.Path != "." && !c.excluded(f.Path) {
 			m.Directories = append(m.Directories, f.Path)
 		}

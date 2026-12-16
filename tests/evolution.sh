@@ -9,7 +9,7 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-echo '{"version":1,"name":"study","folders":{"meetings":{"path":"meetings","accepts":[]}},"exclude":["private"]}' > "$tmp/input"
+echo '{"version":1,"name":"study","folders":{"root":{"path":".","accepts":["text"]},"meetings":{"path":"meetings","accepts":["text"]}},"contentTypes":{"text":{"extensions":["md"],"name":".+"}},"exclude":["private","preview","report","failure"]}' > "$tmp/input"
 "$bin" adopt . --config "$tmp/input"
 "$bin" sync
 echo text > meetings/a.md

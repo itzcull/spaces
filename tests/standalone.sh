@@ -13,8 +13,8 @@ echo '{"version":1,"name":"study","folders":{"notes":{"path":"Notes","accepts":[
 PATH=/nonexistent "$bin" plan | grep 'mkdir Notes'
 "$bin" config validate --config "$PWD/spaces.json"
 "$bin" --json config --help | jq -e '.data|contains("show")'
-if "$bin" check --json >result; then exit 1; else [[ $? == 1 ]]; fi
-jq -e '.code==1 and .items==[{"path":"Notes","status":"missing"}]' result
+if "$bin" check --json >"$tmp/result"; then exit 1; else [[ $? == 1 ]]; fi
+jq -e '.code==1 and .items==[{"path":"Notes","status":"missing"}]' "$tmp/result"
 PATH=/nonexistent "$bin" sync
 "$bin" check
 for args in '--bad-flag --json' '--json --bad-flag'; do

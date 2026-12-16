@@ -71,5 +71,15 @@ Map `spaces.json` to the [JSON Schema](../cli/schema/space.schema.json)
 in your [editor settings](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings).
 Do not add a `$schema` field. Run `spaces config validate` in the root.
 The CLI also checks duplicate keys, folder path conflicts, type references
-and Go regex syntax. It does not yet check template contents or files
-against the declared types.
+and Go regex syntax. It does not yet check template contents.
+
+## Checking files
+
+Run `spaces check --json` to see each path and its reason for drift.
+The nearest declared folder controls the file. A closer declaration replaces
+the rule of its parent. If no rule covers the folder, the reason is
+`undeclared_folder`. A file must match exactly one accepted type. Otherwise
+the reason is `no_matching_type` or `ambiguous_type`. Matching uses the
+exact extension, including compound extensions such as `tar.gz`.
+The check skips the declaration, symbolic links and empty folders.
+`sync` does not repair or remove files.

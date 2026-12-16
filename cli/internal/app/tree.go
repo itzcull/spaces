@@ -237,6 +237,8 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 	}
 	for _, value := range probe.out.Items {
 		switch v := value.(type) {
+		case FileFinding:
+			report(v.Path, "warning", v.Reason, "review the folder and content type")
 		case ResourceFinding:
 			report(v.Path, "warning", v.Status, "review plan and local changes")
 		case Warning:

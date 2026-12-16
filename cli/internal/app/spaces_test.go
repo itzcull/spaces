@@ -17,7 +17,7 @@ type memorySpace struct {
 }
 
 func (m *memorySpace) service() app.Service {
-	return app.Service{Files: m, Locations: m, Locks: m, Journals: m}
+	return app.Service{Layouts: memoryLayouts{space: m}, Files: m, Locations: m, Locks: m, Journals: m}
 }
 
 func (m *memorySpace) Registry() (string, []byte, error) {
@@ -147,9 +147,7 @@ func treeService(files map[string]string) app.Service {
 			space.MapFS[dir] = &fstest.MapFile{Mode: fs.ModeDir | 0755, Sys: dir}
 		}
 	}
-	service := space.service()
-	service.Layouts = memoryLayouts{space: space}
-	return service
+	return space.service()
 }
 
 func listedPaths(t *testing.T, report app.Report) []string {

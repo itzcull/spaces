@@ -325,8 +325,9 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 		}
 		opt.emit(change)
 	}
-	if (opt.Command == "check" || opt.Command == "doctor") && (len(changes) > 0 || len(pending) > 0) {
-		return true, nil
+	if opt.Command == "check" || opt.Command == "doctor" {
+		drift, err := opt.checkFiles(root, m.Config)
+		return drift || len(changes) > 0 || len(pending) > 0, err
 	}
 	return false, nil
 }

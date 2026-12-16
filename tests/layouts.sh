@@ -29,7 +29,8 @@ jq -e 'any(.items[]; .resource=="notes" and .origin=="configured")' "$tmp/out"
 expect 0 adopt "$root" --config "$tmp/input"
 [[ ! -e "$root/Client Work" && -s "$root/.spaces/snapshot.json" ]]
 expect 0 sync "$root"
-expect 0 check "$root"
+expect 1 check "$root"
+grep -q "meetings/a: undeclared_folder" "$tmp/out"
 [[ -d "$root/Client Work/Notes" && $(<"$root/meetings/a") == keep ]]
 jq '.folders.notes.accepts=[] | .exclude=["tmp"]' "$root/spaces.json" > "$tmp/next"
 mv "$tmp/next" "$root/spaces.json"

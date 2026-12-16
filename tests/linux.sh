@@ -16,18 +16,18 @@ tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpi
   tar xf -
   export PATH=/tmp:$PATH XDG_STATE_HOME=/tmp/state
   uname -sm
-  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"meetings\",\"accepts\":[]}}}" > input
+  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"meetings\",\"accepts\":[\"note\"]}},\"contentTypes\":{\"note\":{\"extensions\":[\"md\"],\"name\":\"a\"}}}" > input
   spaces init study --config input
   cd study
-  echo body > meetings/a
-  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"notes\",\"accepts\":[]}}}" > spaces.json
+  echo body > meetings/a.md
+  echo "{\"version\":1,\"name\":\"study\",\"folders\":{\"meetings\":{\"path\":\"notes\",\"accepts\":[\"note\"]}},\"contentTypes\":{\"note\":{\"extensions\":[\"md\"],\"name\":\"a\"}}}" > spaces.json
   spaces migration generate Move
   spaces migration plan
   spaces migration apply
-  test -f notes/a
+  test -f notes/a.md
   spaces check
   spaces migration rollback
-  test -f meetings/a
+  test -f meetings/a.md
   spaces migration apply
   spaces doctor
 '

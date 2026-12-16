@@ -17,14 +17,14 @@ jq '.folders.work.path="new"' spaces.json > next && mv next spaces.json
 "$bin" migrate
 records=("$XDG_STATE_HOME"/spaces/*.json)
 mv "${records[0]}" "$tmp/prior-device.json"
-if "$bin" sync 2>err; then exit 1; fi
-grep 'checkout identity' err
+if "$bin" sync 2>"$tmp/err"; then exit 1; fi
+grep 'checkout identity' "$tmp/err"
 mv "$tmp/prior-device.json" "${records[0]}"
 "$bin" check
 jq '.birthTime="prior-checkout"' "${records[0]}" > "$tmp/replaced"
 mv "$tmp/replaced" "${records[0]}"
-if "$bin" check 2>err; then exit 1; fi
-grep 'checkout identity' err
+if "$bin" check 2>"$tmp/err"; then exit 1; fi
+grep 'checkout identity' "$tmp/err"
 mkdir "$tmp/replacement"
 cp -R . "$tmp/replacement/"
 "$bin" check "$tmp/replacement"
