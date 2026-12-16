@@ -9,7 +9,7 @@ bin="$tmp/spaces"
 (cd cli && go build -o "$bin" .)
 mkdir "$tmp/study"
 cd "$tmp/study"
-"$bin" adopt
+echo '{"files":{"guide":"first"}}' > space.json
 "$bin" sync
 records=("$XDG_STATE_HOME"/spaces/*.json)
 mv "${records[0]}" "$tmp/prior-device.json"

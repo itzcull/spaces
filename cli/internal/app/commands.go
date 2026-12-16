@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 )
 
 type Target struct {
@@ -15,10 +14,10 @@ type Target struct {
 
 type Request struct {
 	Target
-	Command                                       string
-	DryRun, Fresh, DirectoriesOnly                bool
-	TemplateNames                                 []string
-	Argument, Title, With, Branch, Ref, SkillPath string
+	Command                        string
+	DryRun, Fresh, DirectoriesOnly bool
+	TemplateNames                  []string
+	Argument                       string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -55,9 +54,6 @@ func (o execution) run() (bool, error) {
 	switch o.Command {
 	case "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
-		"meeting filename", "decision create", "decision list", "decision show", "decision supersede",
-		"repo add", "repo remove", "repo list", "repo status", "repo sync",
-		"skill add", "skill remove", "skill list", "skill sync",
 		"config show", "config validate", "config diff":
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
@@ -167,16 +163,6 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			opt.data("Adopted " + root + "; review with spaces plan")
 		}
 		return false, nil
-	case "meeting filename":
-		if m.Config == nil {
-			return false, errors.New("meeting filenames require version 1")
-		}
-		name, err := m.Config.meetingFilename(opt.Argument, opt.Title)
-		if err != nil {
-			return false, err
-		}
-		opt.data(name)
-		return false, nil
 	case "config show":
 		if m.Config != nil {
 			opt.data(m.Config)
@@ -185,23 +171,11 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 		return false, nil
 	case "config validate":
-		if m.Config != nil {
-			if err := m.Config.validateSources(root, opt.Service); err != nil {
-				return false, err
-			}
-			prior, err := baseline(opt.Files, root)
-			if err != nil {
-				return false, err
-			}
-			if err := m.Config.validateDecisionChange(opt.Files, root, prior); err != nil {
-				return false, err
-			}
-		}
 		opt.data("valid")
 		return false, nil
 	}
 	switch opt.Command {
-	case "migration create", "migration generate", "init", "sync", "migrate", "rollback", "decision create", "decision supersede", "repo sync", "repo add", "repo remove", "skill add", "skill remove", "skill sync":
+	case "migration create", "migration generate", "init", "sync", "migrate", "rollback":
 		unlock, err := opt.Locks.Lock(root)
 		if unlock != nil {
 			defer func() {
@@ -217,48 +191,12 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return false, err
 		}
 	}
-	if m.Source == "" && (opt.Command == "repo add" || opt.Command == "repo remove" || opt.Command == "skill add" || opt.Command == "skill remove") {
-		section := strings.Fields(opt.Command)[0] + "s"
-		for _, key := range sortedKeys(opt.registry) {
-			if opt.registry[key].Root == item.Root {
-				return false, fmt.Errorf("read-only host source; edit %s.declaration.%s in the host configuration", key, section)
-			}
-		}
-		return false, fmt.Errorf("edit %s in the host declaration for %s", section, root)
-	}
-	if strings.HasPrefix(opt.Command, "repo ") {
-		if m.Config == nil {
-			return false, errors.New("repo commands require version 1")
-		}
-		if opt.Command == "repo add" || opt.Command == "repo remove" {
-			return false, opt.repoEdit(root, m)
-		}
-		if opt.Command == "repo list" {
-			opt.listRepositories(m.Config)
-			return false, nil
-		}
-		if opt.Command == "repo status" {
-			_, err := opt.previewRepositories(root, m.Config)
-			return false, err
-		}
-	}
-	if strings.HasPrefix(opt.Command, "skill ") && m.Config == nil {
-		return false, errors.New("skill commands require version 1")
-	}
-	if opt.Command == "skill add" || opt.Command == "skill remove" {
-		return false, opt.skillEdit(root, m)
-	}
 	if m.Config != nil {
 		if err := m.loadTransitions(opt.Files, root); err != nil {
 			return false, fail(MigrationHistory, "%w", err)
 		}
 		if err := opt.protectChildren(root, m); err != nil {
 			return false, err
-		}
-		if opt.Command == "sync" || opt.preflight {
-			if _, err := m.Config.decisionTemplate(opt.Files, root, opt.Templates); err != nil {
-				return false, err
-			}
 		}
 		m.Fresh = opt.Fresh
 	}
@@ -295,7 +233,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 				return false, errors.New("unreviewed relocation")
 			}
 			switch opt.Command {
-			case "sync", "migrate", "repo sync", "decision create", "decision supersede":
+			case "sync", "migrate":
 				return false, errors.New("layout changed; generate and review a migration first")
 			case "check", "doctor":
 				return true, nil
@@ -307,46 +245,6 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 	} else if opt.Command == "config diff" {
 		return false, errors.New("config diff requires version 1")
 	}
-	if m.Config != nil && (opt.Command == "check" || opt.Command == "doctor") {
-		if info, e := opt.Files.Checked(root, m.Config.Layout["decisions"]); e == nil && info != nil && !info.IsDir() {
-			opt.emit(ResourceFinding{Path: m.Config.Layout["decisions"], Status: "conflict"})
-			return true, nil
-		}
-		if _, err := opt.loadState(root); err != nil {
-			return false, err
-		}
-		records, err := m.Config.decisions(opt.Files, root)
-		if err != nil {
-			return false, err
-		}
-		if err := verifyDecisionLinks(records); err != nil {
-			return false, err
-		}
-	}
-	if strings.HasPrefix(opt.Command, "decision ") {
-		if m.Config == nil {
-			return false, errors.New("decisions require version 1")
-		}
-		var journal *state
-		if opt.Command == "decision create" || opt.Command == "decision supersede" {
-			s, e := opt.loadJournal(root)
-			if e != nil {
-				return false, e
-			}
-			if s.PendingLink != nil && opt.Command != "decision supersede" {
-				return false, s.PendingLink.interrupted()
-			}
-			journal = s
-			pending, e := s.pendingVersions(opt.Layouts, root, m)
-			if e != nil {
-				return false, e
-			}
-			if len(pending) > 0 {
-				return false, errors.New("pending migration")
-			}
-		}
-		return false, opt.decision(root, m.Config, journal)
-	}
 	return opt.apply(root, m)
 }
 
@@ -354,19 +252,6 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 	state, err := opt.loadState(root)
 	if err != nil {
 		return false, err
-	}
-	skillsOnly := opt.Command == "skill sync"
-	if m.Config != nil && opt.Command != "rollback" && opt.Command != "migrate" && opt.Command != "repo sync" && opt.Command != "migration plan" {
-		if err := opt.prepareSkills(root, &m, state); err != nil {
-			return false, err
-		}
-		if opt.Command == "skill list" {
-			return false, nil
-		}
-		if opt.Command == "skill sync" {
-			m.Directories = nil
-			opt.Command = "sync"
-		}
 	}
 	if opt.Command == "rollback" {
 		outcome, err := state.rollback(opt.Layouts, root, m)
@@ -406,16 +291,10 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 	if opt.Command == "migration plan" {
 		return false, nil
 	}
-	if len(pending) > 0 && (opt.preflight || opt.Command == "sync" || opt.Command == "repo sync") {
+	if len(pending) > 0 && (opt.preflight || opt.Command == "sync") {
 		return false, errors.New("pending moves require explicit migration")
 	}
-	if opt.Command == "repo sync" {
-		return false, opt.syncRepositories(root, m.Config)
-	}
-	repoDrift := false
-	includeRepos := m.Config != nil && !skillsOnly && opt.Command != "migrate"
 	changes, err := inspectTree(opt.Files, root, m, state)
-	changes = append(changes, m.PendingSkills...)
 	if err != nil {
 		return false, err
 	}
@@ -426,7 +305,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 			}
 		}
 		if opt.preflight {
-			return false, opt.preflightRepositories(root, m.Config)
+			return false, nil
 		}
 		if opt.Command == "migrate" {
 			completed, err := state.migrate(opt.Layouts, root, pending)
@@ -439,11 +318,6 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 				opt.emit(ReviewReferences{})
 			}
 			return false, nil
-		}
-		if includeRepos {
-			if err := opt.syncRepositories(root, m.Config); err != nil {
-				return false, err
-			}
 		}
 		completed, err := synchronize(opt.Files, root, m, state, changes, opt.DirectoriesOnly)
 		if err != nil {
@@ -459,13 +333,7 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 		}
 		change.report(m, opt)
 	}
-	if includeRepos && opt.Command != "sync" && opt.Command != "init" {
-		repoDrift, err = opt.previewRepositories(root, m.Config)
-		if err != nil {
-			return false, err
-		}
-	}
-	if (opt.Command == "check" || opt.Command == "doctor") && (repoDrift || len(changes) > 0 || len(pending) > 0) {
+	if (opt.Command == "check" || opt.Command == "doctor") && (len(changes) > 0 || len(pending) > 0) {
 		return true, nil
 	}
 	return false, nil

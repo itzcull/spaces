@@ -36,20 +36,6 @@ var commands = map[string]string{
 	"migration plan":     "Check pending moves and references without writing",
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
-	"meeting filename":   "YYYY-MM-DD TITLE Print the configured filename without creating a note",
-	"decision create":    "TITLE Create a numbered proposal",
-	"decision list":      "List decisions in numeric order",
-	"decision show":      "ID Read a record with history links",
-	"decision supersede": "OLD --with NEW Link two records without removing text",
-	"repo add":           "URL [--branch NAME] Register a project without cloning",
-	"repo remove":        "NAME Stop managing a project; keep local work",
-	"repo list":          "List declared projects offline",
-	"repo status":        "Inspect checkout state without fetching",
-	"repo sync":          "Clone missing or fast-forward clean default branches",
-	"skill add":          "SOURCE [--ref REV] [--path DIR] Register a local or pinned Git skill",
-	"skill remove":       "NAME Stop managing a custom skill; keep its files",
-	"skill list":         "Show selected sources and local installation state",
-	"skill sync":         "Install declared skills only",
 	"list":               "List registered spaces",
 	"inspect":            "Show observed differences without changes",
 	"check":              "Report drift without writing (exit 1 for drift)",
@@ -71,10 +57,6 @@ var flagCommands = map[string][]string{
 	"recursive":        {"list", "check", "plan", "sync"},
 	"fresh":            {"sync"},
 	"directories-only": {"sync"},
-	"ref":              {"skill add"},
-	"path":             {"skill add"},
-	"branch":           {"repo add"},
-	"with":             {"decision supersede"},
 }
 
 func supportsFlag(command, name string) bool {
@@ -116,10 +98,6 @@ func selector(target *string) func(string) error {
 func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
-	flags.StringVar(&o.SkillPath, "path", "", "Relative Git skill directory")
-	flags.StringVar(&o.Ref, "ref", "", "Git revision for skill add")
-	flags.StringVar(&o.Branch, "branch", "", "Default branch for repo add")
-	flags.StringVar(&o.With, "with", "", "Replacement ID for decision supersede")
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
 	flags.BoolVar(&o.Recursive, "recursive", false, "Include nested spaces for list, plan, check or sync")
 	help := flags.BoolP("help", "h", false, "Show usage")
@@ -182,8 +160,6 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		case "init", "adopt":
 			lines = append(lines, "Example: spaces "+o.Command+" ./study --config ./study.json",
 				"Use a positional target with --config. Do not combine --space with --config.")
-		case "skill remove":
-			lines = append(lines, "To restore spaces-decisions, remove conventions.decisions.skill from the configuration, then run spaces skill sync.")
 		case "sync":
 			lines = append(lines, "Use --recursive, --fresh or --directories-only separately.")
 		}
@@ -210,13 +186,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		o.Command = "migrate"
 	case "migration rollback":
 		o.Command = "rollback"
-	case "meeting filename":
-		if len(rest) != 2 {
-			return nil, fmt.Errorf("expected meeting filename YYYY-MM-DD TITLE")
-		}
-		o.Argument, o.Title = rest[0], rest[1]
-		rest = nil
-	case "migration create", "migration generate", "migration show", "skill add", "skill remove", "repo add", "repo remove", "decision create", "decision show", "decision supersede":
+	case "migration create", "migration generate", "migration show":
 		if len(rest) != 1 {
 			return nil, fmt.Errorf("expected one argument for %s", o.Command)
 		}

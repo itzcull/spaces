@@ -12,24 +12,18 @@ cd "$tmp/study"
 refuse() { if "$bin" "$@"; then echo "unexpected success: $*" >&2; exit 1; fi; }
 echo '{"version":1,"name":"study","Name":"other"}' > space.json
 refuse config validate
-echo '{"version":1,"name":"study","conventions":{"decisions":{"template":"../external"}}}' > space.json
+echo '{"version":1,"name":"study","layout":{"x":"../external"}}' > space.json
 refuse init "$tmp/unsafe" --config space.json
 [[ ! -e "$tmp/unsafe" ]]
 echo '{"version":1,"name":"study","layout":{"reports":"reports"}}' > "$tmp/config"
 echo '{"migrations":[[{"from":"old","to":"next","definition":""}]]}' > space.json
 refuse config validate
-echo '{"version":1,"name":"study","skills":{"one":{"source":"./skills/same"},"two":{"source":"./skills/same"}}}' > space.json
-refuse config show
 rm space.json
 touch reports
 refuse adopt . --config "$tmp/config"
 [[ ! -e space.json && ! -e .spaces ]]
 rm reports
 refuse list --config "$tmp/missing"
-echo '{"version":1,"name":"study","conventions":{"decisions":{"template":"./missing.md"}}}' > space.json
-refuse sync
-[[ ! -e meetings ]]
-rm space.json
 "$bin" adopt
 "$bin" sync
 echo private > decisions/one
@@ -52,16 +46,5 @@ refuse rollback
 [[ -f choices/one ]]
 mkdir "$tmp/invalid"
 cd "$tmp/invalid"
-echo '{"version":1,"name":"invalid","skills":{"review":{"source":"./absent"}}}' > space.json
-refuse config validate
-refuse init "$tmp/invalid-init" --config space.json
-[[ ! -e "$tmp/invalid-init" ]]
 echo '{"version":1,"name":"invalid","layout":{"meetings":"meetings"}}' > space.json
 refuse sync --recursive --directories-only
-mkdir -p "$tmp/another/decisions"
-echo user > "$tmp/another/decisions/001-existing.md"
-cd "$tmp/another"
-"$bin" adopt
-"$bin" decision create Another
-[[ -f decisions/002-another.md ]]
-grep user decisions/001-existing.md

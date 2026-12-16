@@ -3,7 +3,12 @@ source "$(dirname "$0")/harness.sh"
 version=$(<cli/version.txt)
 [[ $(spaces --version) == "spaces $version" ]]
 spaces --version --json | jq -e --arg version "$version" '.data == ("spaces " + $version)' >/dev/null
-spaces --help >/dev/null
+spaces --help > "$tmp/help"
+for group in skill repo decision meeting; do
+  if grep -q "^$group " "$tmp/help"; then exit 1; fi
+  expect 2 "$group"
+  grep -q 'unknown command' "$tmp/err"
+done
 root="$tmp/research"
 printf '{"study":{"root":"%s"}}\n' "$root" >"$SPACES_REGISTRY"
 [[ $(spaces list) == "study $root" ]]
@@ -32,16 +37,16 @@ echo '{}' > "$root/space.json"
 expect 0 sync study
 expect 0 sync study
 [[ -d $root/scratch && ! -s $tmp/out ]]
-echo '{"skills":{"review":"v1"},"policies":{"rules":"one"},"files":{"guide":"a"}}' > "$root/space.json"
+echo '{"policies":{"rules":"one"},"files":{"guide":"a"}}' > "$root/space.json"
 expect 0 sync study
-[[ $(<"$root/.agents/skills/review/SKILL.md") == v1 && $(<"$root/policies/rules.md") == one ]]
-echo '{"skills":{"review":"v2"},"policies":{"rules":"two"},"files":{"guide":"b"}}' > "$root/space.json"
+[[ $(<"$root/policies/rules.md") == one ]]
+echo '{"policies":{"rules":"two"},"files":{"guide":"b"}}' > "$root/space.json"
 echo local > "$root/guide"
 expect 2 sync study
 [[ $(<"$root/guide") == local && $(<"$root/policies/rules.md") == one ]]
 printf a > "$root/guide"
 expect 0 sync study
-[[ $(<"$root/.agents/skills/review/SKILL.md") == v2 && $(<"$root/guide") == b ]]
+[[ $(<"$root/guide") == b ]]
 expect 0 check study
 echo '{"files":{"guide":"b","local":"bad"}}' > "$root/space.json"
 echo keep > "$root/local"

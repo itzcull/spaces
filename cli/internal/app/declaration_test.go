@@ -3,12 +3,12 @@ package app
 import "testing"
 
 func TestLegacyDeclarationUsesTheSuppliedTemplates(t *testing.T) {
-	templates := Templates{Maintenance: "instructions", Policy: "policy"}
+	templates := Templates{Policy: "policy"}
 	m, err := templates.Resolve([]byte(`{"templates":["maintenance"]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Files[".agents/skills/space-maintenance/SKILL.md"] != "instructions" || m.Files["policies/space.md"] != "policy" {
+	if m.Files["policies/space.md"] != "policy" {
 		t.Fatalf("unexpected files: %v", m.Files)
 	}
 }

@@ -29,7 +29,7 @@ func (o execution) protectChildren(root string, m manifest) error {
 		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
 		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
 		if m.Config != nil {
-			if blocked(".spaces") || blocked(".agents") || blocked(m.Config.Layout["decisions"]) || blocked(m.Config.Layout["repos"]) {
+			if blocked(".spaces") {
 				return fmt.Errorf("protected host space: %s", child)
 			}
 		}
@@ -326,21 +326,12 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 				missing = true
 			}
 		}
-		if _, err := c.decisionTemplate(o.Files, root, o.Templates); err != nil {
-			report(root, "error", err.Error(), "check conventions.decisions.template")
-			return false, err
-		}
-		if len(c.Repos) > 0 && !o.Sources.Available() {
-			report(root, "error", "Git unavailable", "install Git for repo sync")
-			return false, fmt.Errorf("install Git for repo sync")
-		}
+
 	}
 	drift, err := probe.execute(root, item)
 	if err != nil {
 		action := "review config validate and plan"
 		switch FailureCodeOf(err) {
-		case InvalidDecision, InvalidDecisionLink:
-			action = "review decision filenames, IDs and reciprocal links before writing"
 		case MigrationEndpoint:
 			action = "review both migration paths and restore the last consistent snapshot and history"
 		case MigrationHistory, RollbackBlocked:
@@ -356,8 +347,6 @@ func (o execution) doctor(root string, item registration) (bool, error) {
 		case Warning:
 			drift = true
 			report(v.Path, "warning", v.Status, v.Action)
-		case CheckoutFinding:
-			report(v.Path, "warning", v.Status, "inspect repo status")
 		default:
 			report(root, "warning", "pending layout change", "review migration plan")
 		}

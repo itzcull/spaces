@@ -14,9 +14,7 @@ import (
 )
 
 type Templates struct {
-	Maintenance string
-	Policy      string
-	Decision    string
+	Policy string
 }
 
 var namePattern = regexp.MustCompile("^[a-z][a-z0-9-]*$")
@@ -25,7 +23,6 @@ type legacy struct {
 	Templates   []string          `json:"templates"`
 	Directories []string          `json:"directories"`
 	Files       map[string]string `json:"files"`
-	Skills      map[string]string `json:"skills"`
 	Policies    map[string]string `json:"policies"`
 	Migrations  [][]struct {
 		From string `json:"from"`
@@ -139,7 +136,6 @@ func (templates Templates) Resolve(data []byte) (manifest, error) {
 		case "knowledge":
 			m.Directories = append(m.Directories, "knowledge/decisions", "knowledge/domain", "knowledge/meetings", "knowledge/journal")
 		case "maintenance":
-			m.Files[".agents/skills/space-maintenance/SKILL.md"] = templates.Maintenance
 			m.Files["policies/space.md"] = templates.Policy
 		default:
 			return m, fmt.Errorf("unknown template: %s", t)
@@ -147,10 +143,10 @@ func (templates Templates) Resolve(data []byte) (manifest, error) {
 	}
 	slices.Sort(m.Directories)
 	m.Directories = slices.Compact(m.Directories)
-	for pattern, entries := range map[string]map[string]string{".agents/skills/%s/SKILL.md": l.Skills, "policies/%s.md": l.Policies, "%s": l.Files} {
+	for pattern, entries := range map[string]map[string]string{"policies/%s.md": l.Policies, "%s": l.Files} {
 		for key, text := range entries {
 			if pattern != "%s" && !namePattern.MatchString(key) {
-				return m, fmt.Errorf("invalid skill or policy name: %s", key)
+				return m, fmt.Errorf("invalid policy name: %s", key)
 			}
 			path := fmt.Sprintf(pattern, key)
 			if existing, ok := m.Files[path]; ok && existing != text {

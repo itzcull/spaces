@@ -18,7 +18,6 @@ tar -C "$tmp" -cf - spaces | docker run --rm -i --network none --pull never alpi
   uname -sm
   spaces init study
   cd study
-  spaces decision create "Linux test"
   echo body > meetings/a
   echo "{\"version\":1,\"name\":\"study\",\"layout\":{\"meetings\":\"notes\"}}" > space.json
   spaces migration generate Move

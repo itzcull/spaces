@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/itzcull/spaces/internal/resource"
+	"golang.org/x/text/unicode/norm"
 )
 
 const versionsDir = ".spaces/migrations"
@@ -31,6 +32,12 @@ type transition struct {
 	After      map[string]string `json:"after"`
 	Operations []operation       `json:"operations"`
 	Draft      bool              `json:"draft,omitempty"`
+}
+
+var separator = regexp.MustCompile(`[^\pL\pN\pM]+`)
+
+func slug(title string) string {
+	return strings.Trim(separator.ReplaceAllString(strings.ToLower(norm.NFC.String(title)), "-"), "-")
 }
 
 func (t transition) filename() string { return fmt.Sprintf("%03d-%s.json", t.Version, slug(t.Name)) }
@@ -184,9 +191,6 @@ func (o execution) generate(root string, m manifest, s *state) error {
 		if len(t.Operations) == 0 {
 			return nil
 		}
-	}
-	if err := m.Config.validateDecisionChange(o.Files, root, prior); err != nil {
-		return err
 	}
 	if err := t.validate(previous); err != nil {
 		return err

@@ -10,7 +10,7 @@ path does not confirm that your knowledge is there.
 If a mapping is wrong or ambiguous, supply a reviewed [configuration](declaration.md)
 with `spaces adopt PATH --config INPUT --dry-run`. The preview labels explicit
 mappings as configured. To record the baseline, repeat the command without
-`--dry-run`. Adoption does not move knowledge or install skills.
+`--dry-run`. Adoption does not move knowledge.
 
 For v1, commit space.json and .spaces/snapshot.json. The snapshot contains
 resolved defaults. Keep credentials, local machine paths and private
@@ -21,8 +21,6 @@ Save that output as .spaces/snapshot.json in a new, trusted directory.
 Do not replace an existing baseline to bypass a conflict. If a mapped
 directory differs from a populated default path, Spaces can refuse sync
 without a snapshot. This check cannot reconstruct earlier custom paths.
-Before changing decision filenames or templates, run `spaces config validate`.
-Migration generation refuses to discard rules needed to identify a record.
 
 ## Change a v1 layout
 

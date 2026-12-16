@@ -24,16 +24,13 @@ cd example
 spaces config show
 spaces plan
 spaces check
-spaces decision create "Use Go"
-spaces decision show 001
 ```
 
 For an existing directory **without** a declaration, preview the mappings
 with `spaces adopt PATH --dry-run`. If they match your layout, run
 `spaces adopt PATH`. Review the declaration and snapshot. Run `spaces plan PATH --diff`.
 If you approve the changes, run `spaces sync PATH` and `spaces check PATH`.
-For an existing space.json, skip adoption. Review any code or skills before
-trusting a space. Use Git for Git sources. Local operations need no agent,
+For an existing space.json, skip adoption. Local operations need no agent,
 Nix installation or cloud account.
 
 For optional Nix packaging, run `nix run . -- --help` or `nix build`.
@@ -104,9 +101,8 @@ The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
 To check upgrade and rollback with a previous build, run
 `bash tests/upgrade.sh /path/to/previous/bin/spaces`.
 
-Use `bash tests/standalone.sh` for the offline CLI. The layouts, skills,
-repositories, decisions, evolution, guards, remount and tree scripts in
-[tests](tests/) cover v1 behavior. They use Bash, Go, jq and local Git.
+Use `bash tests/standalone.sh` for the offline CLI. The layouts, evolution,
+guards, remount and tree scripts in [tests](tests/) use Bash, Go and jq.
 The cli, migrations, ownership and declarations scripts also run without Nix.
 The home and activation scripts require Nix.
 Run `bash tests/compatibility.sh CANDIDATE PREVIOUS`

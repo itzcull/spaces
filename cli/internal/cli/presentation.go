@@ -31,10 +31,8 @@ type result struct {
 var recoveryActions = map[app.FailureCode]string{
 	app.ResourceConflict: "review_local_changes", app.MigrationEndpoint: "review_endpoints",
 	app.MigrationHistory: "review_history", app.RollbackBlocked: "preserve_edits",
-	app.InvalidDecision: "review_decision_ids", app.InvalidDecisionLink: "review_decision_links",
 	app.InvalidSelector: "correct_selector", app.LockBusy: "wait_and_recheck",
-	app.RepoFetch: "verify_remote_branch", app.ChildConflict: "review_child_ownership",
-	app.RepoClone: "verify_remote_branch", app.RepoIgnoredConflict: "preserve_ignored_file", app.SkillFetch: "verify_skill_source",
+	app.ChildConflict: "review_child_ownership",
 }
 
 func (r *result) finish(code int, err error) {
@@ -53,18 +51,11 @@ func (r *result) finish(code int, err error) {
 	}
 	var conflict *app.PathConflict
 	var endpoint *app.EndpointConflict
-	var preflight *app.PreflightError
-	if r.Phase == "" && errors.As(err, &preflight) {
-		r.Phase = "preflight"
-	}
-	var update *app.UpdateConflict
 	var child *app.ChildLocationError
 	switch {
 	case errors.As(err, &child):
 		r.Root = child.Path
 		r.Details = map[string]string{"path": child.Path}
-	case errors.As(err, &update) && !update.IsChildSpace():
-		r.Details = map[string]string{"path": update.Path, "conflictPath": update.ConflictPath}
 	case errors.As(err, &conflict):
 		r.Details = map[string]string{"path": conflict.Path}
 	case errors.As(err, &endpoint):
@@ -120,11 +111,6 @@ func (o options) printData(report *app.Report) {
 		if report.Err == nil {
 			fmt.Printf("rolled back v%d\n", v.Version)
 		}
-	case app.Decision:
-		if o.Command == "decision show" {
-			fmt.Println(v.ID, v.Path)
-			fmt.Println(v.Text)
-		}
 	case map[string][]string:
 	// Completed moves are part of the failure receipt only.
 	case string:
@@ -158,9 +144,6 @@ func (o options) present(item any, root string) (any, string) {
 			m["diff"] = string(diff.Diff("current/"+v.Path, v.Current, "proposed/"+v.Path, []byte(v.Proposed)))
 			line += "\n" + strings.TrimSuffix(m["diff"], "\n")
 		}
-		if v.Status == "retained" {
-			line += " (not in the selected skill; review manually)"
-		}
 		return m, line
 	case app.RegisteredSpace:
 		return map[string]string{"name": v.Name, "path": v.Path}, v.Name + " " + v.Path
@@ -174,15 +157,6 @@ func (o options) present(item any, root string) (any, string) {
 			}
 		}
 		return v, line
-	case app.CheckoutFinding:
-		return v, checkoutText(v)
-	case app.SkillFinding:
-		return map[string]string{"name": v.Name, "source": v.Source, "ref": v.Ref, "path": v.Path, "status": v.Status}, v.Name + " " + v.Source + " " + v.Ref + " " + v.Status
-	case app.Decision:
-		if o.Command == "decision create" {
-			return v, v.ID + " " + v.Path
-		}
-		return v, strings.Join([]string{v.ID, v.Status, v.Title, v.Path}, " ")
 	case app.Adoption:
 		return map[string]string{"resource": v.Resource, "path": v.Path, "origin": v.Origin}, fmt.Sprintf("%s -> %s (%s)", v.Resource, v.Path, v.Origin)
 	case app.Difference:
@@ -217,41 +191,4 @@ func (o options) present(item any, root string) (any, string) {
 	default:
 		panic(fmt.Sprintf("unhandled finding %T", item))
 	}
-}
-
-func checkoutText(p app.CheckoutFinding) string {
-	switch p.Status {
-	case "":
-		return strings.Join([]string{p.Name, p.Path, p.URL, p.Branch, p.Description, p.Purpose}, " ")
-	case "deferred":
-		return "deferred " + p.Path + " (repository not checked)"
-	case "not_processed":
-		return "not processed " + p.Path
-	case "failed":
-		return "failed " + p.Path
-	}
-	line := p.Status + " " + p.Path
-	switch {
-	case p.Status == "dirty":
-		if p.Tracked {
-			line += " (tracked)"
-		}
-		if p.Untracked {
-			line += " (untracked)"
-		}
-		if p.Skipped {
-			line += " (skipped)"
-		}
-	case strings.EqualFold(p.ConflictPath, "space.json"):
-		line += " (incoming space declaration; manage separately)"
-	case p.ConflictPath != "":
-		line += fmt.Sprintf(" (preserve ignored file %q before retrying)", p.ConflictPath)
-	case p.MayFastForward:
-		line += " (offline preview; sync may fast-forward)"
-	case p.Skipped:
-		line += " (skipped)"
-	case p.Status == "advanced":
-		line += " " + p.Before + " -> " + p.After
-	}
-	return line
 }

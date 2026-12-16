@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 const snapshotPath = ".spaces/snapshot.json"
@@ -139,7 +138,7 @@ func changesBetween(a, b *config) ([]Difference, error) {
 	if err := json.Unmarshal(pretty(right), &new); err != nil {
 		return nil, fmt.Errorf("decode current configuration: %w", err)
 	}
-	for _, k := range []string{"name", "description", "conventions", "skills", "repos", "spaces"} {
+	for _, k := range []string{"name", "description", "spaces"} {
 		if string(old[k]) != string(new[k]) {
 			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
 		}
@@ -157,8 +156,6 @@ func (o execution) compare(root string, c *config) (bool, error) {
 		switch o.Command {
 		case "sync", "check", "doctor", "plan", "migration plan":
 			keys = []string{"meetings", "decisions", "spaces", "repos", "scratch"}
-		case "decision create", "decision supersede":
-			keys = []string{"decisions"}
 		}
 		for _, key := range keys {
 			if c.Layout[key] == key {
@@ -192,9 +189,6 @@ func (o execution) compare(root string, c *config) (bool, error) {
 		if change.Kind == "relocate" {
 			moves = true
 		} else if o.Command != "config diff" {
-			continue
-		}
-		if strings.HasPrefix(o.Command, "decision ") {
 			continue
 		}
 		o.emit(change)

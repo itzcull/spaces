@@ -11,17 +11,11 @@ const (
 	ResourceConflict FailureCode = "resource_conflict"
 	MigrationHistory FailureCode = "migration_history"
 
-	RollbackBlocked     FailureCode = "rollback_blocked"
-	RepoFetch           FailureCode = "repo_fetch"
-	ChildConflict       FailureCode = "child_conflict"
-	RepoClone           FailureCode = "repo_clone"
-	RepoIgnoredConflict FailureCode = "repo_ignored_conflict"
-	SkillFetch          FailureCode = "skill_fetch"
-	MigrationEndpoint   FailureCode = "migration_endpoint"
-	InvalidDecision     FailureCode = "invalid_decision"
-	InvalidDecisionLink FailureCode = "invalid_decision_link"
-	InvalidSelector     FailureCode = "invalid_selector"
-	LockBusy            FailureCode = "lock_busy"
+	RollbackBlocked   FailureCode = "rollback_blocked"
+	ChildConflict     FailureCode = "child_conflict"
+	MigrationEndpoint FailureCode = "migration_endpoint"
+	InvalidSelector   FailureCode = "invalid_selector"
+	LockBusy          FailureCode = "lock_busy"
 )
 
 type failure struct {
@@ -56,21 +50,6 @@ func FailureCodeOf(err error) FailureCode {
 	var child *ChildLocationError
 	if errors.As(err, &child) {
 		return ChildConflict
-	}
-	var fetch *FetchError
-	if errors.As(err, &fetch) {
-		return RepoFetch
-	}
-	var clone *CloneError
-	if errors.As(err, &clone) {
-		return RepoClone
-	}
-	var update *UpdateConflict
-	if errors.As(err, &update) {
-		if update.IsChildSpace() {
-			return ChildConflict
-		}
-		return RepoIgnoredConflict
 	}
 	var conflict *PathConflict
 	if errors.As(err, &conflict) {

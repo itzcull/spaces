@@ -17,14 +17,13 @@ type registration struct {
 }
 
 type manifest struct {
-	Versions      []transition      `json:"-"`
-	Fresh         bool              `json:"-"`
-	PendingSkills []change          `json:"-"`
-	Config        *config           `json:"-"`
-	Source        string            `json:"-"`
-	Directories   []string          `json:"directories"`
-	Files         map[string]string `json:"files"`
-	Migrations    [][]move          `json:"migrations"`
+	Versions    []transition      `json:"-"`
+	Fresh       bool              `json:"-"`
+	Config      *config           `json:"-"`
+	Source      string            `json:"-"`
+	Directories []string          `json:"directories"`
+	Files       map[string]string `json:"files"`
+	Migrations  [][]move          `json:"migrations"`
 }
 
 type move struct {
@@ -142,11 +141,6 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 			}
 			return m, err
 		}
-		if m.Config != nil {
-			if err := m.Config.validateSources(root, opt.Service); err != nil {
-				return m, err
-			}
-		}
 		if err := opt.protectChildren(root, m); err != nil {
 			return m, err
 		}
@@ -207,11 +201,6 @@ func loadManifest(root string, item registration, opt execution) (manifest, erro
 		if opt.Command == "sync" {
 			if err := opt.protectChildren(root, m); err != nil {
 				return m, err
-			}
-			if m.Config != nil {
-				if err := m.Config.validateSources(root, opt.Service); err != nil {
-					return m, err
-				}
 			}
 			return m, opt.Files.EnsureDir(root)
 		}

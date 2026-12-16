@@ -35,7 +35,7 @@ for format in deb rpm; do
     test "$(spaces --version)" = "spaces $2"
     spaces init ./study >/dev/null
     spaces check ./study
-    sha256sum study/space.json state/spaces/*.json > before
+    sha256sum study/space.json study/.spaces/snapshot.json > before
     case "$1" in
       deb) apt-get -qq remove spaces ;;
       rpm) rpm -e spaces ;;

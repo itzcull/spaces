@@ -35,9 +35,6 @@ func (m *memorySpace) Checked(root, relative string) (fs.FileInfo, error) {
 	}
 	return info, err
 }
-func (m *memorySpace) SkillDirectory(root, p string) (fs.FS, error) {
-	return fs.Sub(m.MapFS, path.Join(root, p))
-}
 func (m *memorySpace) CreateRoot(p string) error {
 	if _, err := m.Stat(p); err == nil {
 		return fs.ErrExist

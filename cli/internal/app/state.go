@@ -6,23 +6,13 @@ import (
 )
 
 type state struct {
-	PendingLink *decisionLink `json:"pendingLink,omitempty"`
-	journal     Journal
-	BirthTime   string            `json:"birthTime,omitempty"`
-	Pins        map[string]string `json:"pins,omitempty"`
-	Files       map[string]string `json:"files,omitempty"`
-	History     []entry           `json:"history"`
+	journal   Journal
+	BirthTime string            `json:"birthTime,omitempty"`
+	Files     map[string]string `json:"files,omitempty"`
+	History   []entry           `json:"history"`
 }
 
 func (svc Service) loadState(root string) (*state, error) {
-	s, err := svc.loadJournal(root)
-	if err == nil && s.PendingLink != nil {
-		return nil, s.PendingLink.interrupted()
-	}
-	return s, err
-}
-
-func (svc Service) loadJournal(root string) (*state, error) {
 	journal, err := svc.Journals.Open(root)
 	if err != nil {
 		return nil, err
@@ -45,5 +35,5 @@ func (s *state) save() error {
 	if err != nil {
 		return err
 	}
-	return s.journal.Save(data, len(s.History) == 0 && s.Files == nil && s.PendingLink == nil)
+	return s.journal.Save(data, len(s.History) == 0 && s.Files == nil)
 }

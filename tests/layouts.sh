@@ -11,12 +11,12 @@ mkdir "$tmp/study"
 cd "$tmp/study"
 if "$bin" init "$tmp/design room" 2>problem; then exit 1; fi
 grep 'design room.*--config' problem
-"$bin" init "$tmp/new"
-"$bin" meeting filename 2028-02-29 "Road Map" --config "$tmp/new/space.json" --json | jq -e '.data=="2028-02-29-road-map.md"'
-jq '.conventions.meetings.filename="{slug}_{date}.md"' "$tmp/new/space.json" > next && mv next "$tmp/new/space.json"
-[[ $("$bin" meeting filename 2028-02-29 "Road Map" --config "$tmp/new/space.json") == road-map_2028-02-29.md ]]
-if "$bin" meeting filename 2027-02-29 "Road Map" --config "$tmp/new/space.json"; then exit 1; fi
-[[ -z $(ls -A "$tmp/new/meetings") ]]
+PATH=/nonexistent "$bin" init "$tmp/new"
+[[ ! -e "$tmp/new/.agents" ]]
+mkdir -p "$tmp/new/.agents/skills/local"
+echo original > "$tmp/new/.agents/skills/local/SKILL.md"
+PATH=/nonexistent "$bin" sync "$tmp/new"
+[[ $(<"$tmp/new/.agents/skills/local/SKILL.md") == original ]]
 [[ -d "$tmp/new/spaces" && -f "$tmp/new/.spaces/snapshot.json" ]]
 mkdir -p spaces
 touch spaces/east

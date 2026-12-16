@@ -21,88 +21,6 @@
           "propertyNames": {"$ref": "#/$defs/name"},
           "additionalProperties": {"$ref": "#/$defs/layoutPath"}
         },
-        "conventions": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "decisions": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "filename": {
-                  "description": "Requires one {number}. Can include {date} and {slug}.",
-                  "type": "string",
-                  "pattern": "^([^{}/\\\\\\x00-\\x1f\\x7f-\\x9f]|\\{date\\}|\\{slug\\})*\\{number\\}([^{}/\\\\\\x00-\\x1f\\x7f-\\x9f]|\\{date\\}|\\{slug\\})*\\.md$",
-                  "default": "{number}-{slug}.md"
-                },
-                "template": {
-                  "description": "The built-in template or a local Markdown file.",
-                  "anyOf": [{"const": "builtin:decision"}, {"$ref": "#/$defs/localSource"}],
-                  "default": "builtin:decision"
-                },
-                "skill": {
-                  "description": "The built-in writing procedure or a local skill directory.",
-                  "anyOf": [{"const": "builtin:spaces-decisions"}, {"$ref": "#/$defs/localSkill"}],
-                  "default": "builtin:spaces-decisions"
-                }
-              }
-            },
-            "meetings": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "filename": {
-                  "description": "Can include {date} and {slug}.",
-                  "type": "string",
-                  "pattern": "^([^{}/\\\\\\x00-\\x1f\\x7f-\\x9f]|\\{date\\}|\\{slug\\})+\\.md$",
-                  "default": "{date}-{slug}.md"
-                }
-              }
-            }
-          }
-        },
-        "skills": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/name",
-            "not": {"enum": ["spaces-cli", "spaces-migrations", "spaces-decisions"]}
-          },
-          "additionalProperties": {
-            "oneOf": [
-              {
-                "type": "object",
-                "required": ["source"],
-                "additionalProperties": false,
-                "properties": {"source": {"$ref": "#/$defs/localSkill"}}
-              },
-              {
-                "type": "object",
-                "required": ["source", "ref"],
-                "additionalProperties": false,
-                "properties": {
-                  "source": {"$ref": "#/$defs/gitURL"},
-                  "ref": {"description": "A full Git commit ID.", "type": "string", "pattern": "^[a-f0-9]{40}$"},
-                  "path": {"$ref": "#/$defs/path"}
-                }
-              }
-            ]
-          }
-        },
-        "repos": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/name"},
-          "additionalProperties": {
-            "type": "object",
-            "required": ["url", "branch"],
-            "additionalProperties": false,
-            "properties": {
-              "url": {"$ref": "#/$defs/gitURL"},
-              "branch": {"type": "string", "minLength": 1, "pattern": "^[^ ~^:?*\\[\\\\]+$", "not": {"pattern": "^HEAD$|^-"}},
-              "description": {"type": "string"},
-              "purpose": {"type": "string"}
-            }
-          }
-        },
         "spaces": {
           "description": "Children that sync creates when they are missing.",
           "type": "object",
@@ -124,11 +42,6 @@
         "files": {
           "type": "object",
           "propertyNames": {"$ref": "#/$defs/path"},
-          "additionalProperties": {"type": "string"}
-        },
-        "skills": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/name"},
           "additionalProperties": {"type": "string"}
         },
         "policies": {
@@ -161,21 +74,6 @@
     "layoutPath": {
       "$ref": "#/$defs/path",
       "not": {"pattern": "^\\.[aA][gG][eE][nN][tT][sS](/|$)"}
-    },
-    "localSource": {
-      "description": "A path below the space root that starts with ./",
-      "type": "string",
-      "pattern": "^\\./[^\\x00-\\x1f\\x7f-\\x9f]+$",
-      "not": {"pattern": "^\\./(.*/)?(\\.{0,2}|\\.[gG][iI][tT]|\\.[sS][pP][aA][cC][eE][sS]|[sS][pP][aA][cC][eE]\\.[jJ][sS][oO][nN])(/|$)"}
-    },
-    "localSkill": {
-      "$ref": "#/$defs/localSource",
-      "not": {"pattern": "^\\./\\.[aA][gG][eE][nN][tT][sS](/|$)"}
-    },
-    "gitURL": {
-      "description": "An HTTPS, SSH or local file URL without credentials.",
-      "type": "string",
-      "pattern": "^(https://[^@/?#\\s]+/[^?#\\s]+|ssh://(git@)?[^@/?#\\s]+/[^?#\\s]+|file:///[^?#\\s]*|git@[a-zA-Z0-9.-]+:[a-zA-Z0-9._/-]+)$"
     }
   }
 }

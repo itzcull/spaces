@@ -15,10 +15,6 @@ type ResourceFinding struct {
 	Proposed             string
 }
 
-type SkillFinding struct {
-	Name, Source, Ref, Path, Status string
-}
-
 type Adoption struct{ Resource, Path, Origin string }
 type RegisteredSpace struct{ Name, Path string }
 type PlannedMove struct {

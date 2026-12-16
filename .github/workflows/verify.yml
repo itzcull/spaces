@@ -30,11 +30,10 @@ jobs:
         shell: bash
         run: |
           format='{{range .Imports}}{{$.ImportPath}} {{println .}}{{end}}'
-          core=(./internal/{app,repository,resource})
+          core=(./internal/{app,resource})
           imports=$(go list -f "$format" "${core[@]}")
           while read -r package dependency; do
             case "$dependency" in
-              github.com/itzcull/spaces/internal/repository|\
               github.com/itzcull/spaces/internal/resource) continue ;;
               github.com/itzcull/spaces/*|github.com/spf13/pflag|\
               os|os/exec|syscall|golang.org/x/sys/unix)
@@ -49,7 +48,7 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           (cd cli && go vet ./... && go test ./... && test -z "$(gofmt -l .)")
           for suite in cli ownership migrations declarations standalone \
-            layouts skills repositories decisions evolution guards remount tree
+            layouts evolution guards remount tree
           do
             echo "::group::$suite"
             bash "tests/$suite.sh"
@@ -76,7 +75,7 @@ jobs:
           spaces init "$RUNNER_TEMP/study" >/dev/null
           spaces check "$RUNNER_TEMP/study"
           shasum -a 256 "$RUNNER_TEMP/study/space.json" \
-            "$XDG_STATE_HOME"/spaces/*.json > "$RUNNER_TEMP/before"
+            "$RUNNER_TEMP/study/.spaces/snapshot.json" > "$RUNNER_TEMP/before"
           brew uninstall itzcull/spaces-ci/spaces
           test ! -e "$(brew --prefix)/bin/spaces"
           shasum -a 256 -c "$RUNNER_TEMP/before"

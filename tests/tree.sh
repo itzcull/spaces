@@ -23,7 +23,6 @@ if SPACES_REGISTRY="$tmp/hosts" "$bin" sync "$tmp/legacy"; then exit 1; fi
 "$bin" plan --recursive --diff --json > preview
 jq -e '.items[] | select((.root // "")|endswith("/domains/eng")) |
   ([.items[]|select(.status=="mkdir")]|length)==5 and
-  ([.items[]|select(.path|startswith(".agents/skills/")) | select(.diff|contains("SKILL.md"))]|length)==3 and
   any(.items[]; .path=="space.json") and any(.items[]; .path==".spaces/snapshot.json")' preview
 [[ ! -e domains/eng ]]
 if "$bin" check --recursive --json > absent;then exit 1;fi
@@ -32,11 +31,12 @@ jq -e '.items[1].code==1 and .items[1].outcome=="drift" and .items[1].items[0].m
 jq -e '.items[] | select(.root|endswith("/domains/eng")) | any(.items[]; .path=="space.json" and .status=="created") and any(.items[]; .path==".spaces/snapshot.json" and .status=="created")' receipt
 [[ -f domains/eng/space.json ]]
 jq '.spaces={"tools":{}}' domains/eng/space.json > tmp && mv tmp domains/eng/space.json
-echo changed > domains/sales/.agents/skills/spaces-cli/SKILL.md
+rmdir domains/sales/scratch
+echo changed > domains/sales/scratch
 if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '.phase=="preflight" and (.root|endswith("domains/sales")) and .outcome=="failure" and .errorCode=="resource_conflict" and .details.path==".agents/skills/spaces-cli/SKILL.md" and .recovery=="review_local_changes"' failure
+jq -e '.phase=="preflight" and (.root|endswith("domains/sales")) and .outcome=="failure" and .errorCode=="resource_conflict" and .details.path=="scratch" and .recovery=="review_local_changes"' failure
 [[ ! -d domains/eng/spaces/tools ]]
-cp .agents/skills/spaces-cli/SKILL.md domains/sales/.agents/skills/spaces-cli/SKILL.md
+rm domains/sales/scratch
 "$bin" sync --recursive
 "$bin" list --recursive --json | jq -e '.items|length==4'
 "$bin" check --recursive
@@ -45,22 +45,6 @@ rmdir domains/eng/scratch
 if "$bin" check --recursive --json > drift; then exit 1; fi
 jq -e '.outcome=="drift" and .items[1].outcome=="drift"' drift
 "$bin" sync --recursive
-if "$bin" decision list --recursive; then exit 1; fi
-git init -qb main "$tmp/stage"
-echo original > "$tmp/stage/note"
-git -C "$tmp/stage" add note
-git -C "$tmp/stage" -c user.name=test -c user.email=test@example.com commit -qm first
-"$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/sales/space.json
-rmdir domains/sales/repos
-if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '.outcome=="partial" and .items[0].outcome=="success" and .items[-1].outcome=="partial" and .errorCode=="repo_clone" and (.error|contains("unavailable")) and (.error|contains("not processed:")|not) and
-  (.items[-1] | .errorCode=="repo_clone" and any(.items[];.path=="repos/stage" and .status=="failed") and any(.items[]; .path=="repos" and .status=="created"))' failure
-[[ -d domains/sales/repos && ! -e domains/sales/repos/stage ]]
-"$bin" repo remove stage --config domains/sales/space.json
-"$bin" repo add "file://$tmp/stage" --branch unavailable --config domains/eng/space.json
-if "$bin" sync --recursive --json > failure; then exit 1; fi
-jq -e '(.notProcessed|length)==2 and (.notProcessed[0]|endswith("eng/spaces/tools")) and (.notProcessed[1]|endswith("domains/sales"))' failure
-"$bin" repo remove stage --config domains/eng/space.json
 mv domains/eng "$tmp/real"
 ln -s "$tmp/real" domains/eng
 if "$bin" sync --recursive --json > failure; then exit 1; fi
@@ -76,7 +60,7 @@ echo '{"version":1,"name":"mission","layout":{"reports":"reports"}}' > projects/
 echo '{"templates":[],"directories":["parts"],"files":{"guide":"first"}}' > projects/apollo/rig/space.json
 echo '{"version":1,"name":"outside"}' > "$tmp/outside/space.json"
 ln -s "$tmp/outside" external/link
-git clone -q "file://$tmp/stage" external/checkout
+mkdir -p external/checkout/.git
 echo '{"version":1,"name":"checkout"}' > external/checkout/space.json
 "$bin" check
 if "$bin" check --recursive --json > drift; then exit 1; fi

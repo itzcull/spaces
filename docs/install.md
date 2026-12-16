@@ -1,7 +1,7 @@
 # Install Spaces
 
 Choose one installation method. The private builds need no Go toolchain at
-runtime. Install Git separately if you use Git sources.
+runtime.
 
 | Host (`uname -sm`) | Target | Package manager |
 | --- | --- | --- |
