@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
@@ -98,6 +99,52 @@ func (n SpaceNode) children(files Files, c *config) ([]SpaceNode, error) {
 	return children, nil
 }
 
+// unlisted finds nested declarations that neither the parent nor the caller names.
+// It stops at each one, because that space controls everything below it.
+func (o execution) unlisted(n SpaceNode, c *config, named []SpaceNode) ([]SpaceNode, error) {
+	repos, scratch := "repos", "scratch"
+	if c != nil {
+		repos, scratch = c.Layout["repos"], c.Layout["scratch"]
+	}
+	skipped := map[string]bool{}
+	for _, dir := range []string{repos, scratch, ".agents"} {
+		skipped[resource.PathKey(filepath.Join(n.Path, dir))] = true
+	}
+	for _, other := range named {
+		skipped[resource.PathKey(other.Path)] = true
+	}
+	var found []SpaceNode
+	err := o.Layouts.Walk(n.Path, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == n.Path || !entry.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(n.Path, path)
+		if err != nil {
+			return err
+		}
+		if !resource.SafePath(rel) || skipped[resource.PathKey(path)] {
+			return filepath.SkipDir
+		}
+		// A checkout's declaration belongs to its own repository.
+		if _, err := o.Files.Lookup(filepath.Join(path, ".git")); err == nil {
+			return filepath.SkipDir
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if _, err := o.Files.Lookup(filepath.Join(path, "space.json")); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		found = append(found, SpaceNode{Parent: n.Path, Path: path})
+		return filepath.SkipDir
+	})
+	return found, err
+}
+
 func (o execution) forRoot(command, configPath string) execution {
 	return execution{Service: o.Service, registry: o.registry, Request: Request{Command: command, Target: Target{ConfigPath: configPath}}, out: &Report{}}
 }
@@ -143,7 +190,7 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 			return err
 		}
 		if m.Config != nil {
-			if n.Parent != "" && m.Config.Name != n.Name {
+			if n.Parent != "" && n.Name != "" && m.Config.Name != n.Name {
 				return fmt.Errorf("child %s declares a different name: %s", n.Path, m.Config.Name)
 			}
 			n.Name = m.Config.Name
@@ -155,7 +202,11 @@ func (o execution) tree(roots []SpaceNode) (bool, error) {
 		if err != nil {
 			return err
 		}
-		for _, child := range children {
+		nested, err := o.unlisted(n, m.Config, slices.Concat(roots, children))
+		if err != nil {
+			return err
+		}
+		for _, child := range append(children, nested...) {
 			if err := visit(child); err != nil {
 				if o.out.Root == "" {
 					o.out.Root = child.Path

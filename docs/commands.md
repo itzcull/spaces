@@ -23,7 +23,9 @@ For init and adopt, specify a target and use `--config` to copy a reviewed input
 Only list, plan, sync and check support `--recursive`. Review
 `spaces plan --recursive --diff` to see the declaration, snapshot, directories
 and skills that `spaces sync --recursive` will create for each missing child. A child owns its own space.json. It does not
-inherit parent conventions. Recursive sync checks the tree before writing.
+inherit parent conventions. These commands also include every
+[nested space](declaration.md#nested-spaces) that the parent does not list.
+Recursive sync checks the tree before writing.
 It is not one transaction. If it stops, inspect each reported root before
 retrying. Use `spaces list --recursive .` to select one local tree.
 

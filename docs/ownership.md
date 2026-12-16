@@ -17,5 +17,7 @@ mount and journal together. Do not rename a journal to claim a replacement
 checkout. After replacing a checkout, review the plan before a full sync.
 Match the committed files to the template before claiming them. Updates
 preserve ordinary permission bits.
+Recursive sync also applies declarations that the parent does not list. They
+can install skills and clone repositories. First review `plan --recursive`.
 Only synchronize trusted declarations. Review changes to skills and policies
 as carefully as executable code.

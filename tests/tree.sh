@@ -66,3 +66,39 @@ ln -s "$tmp/real" domains/eng
 if "$bin" sync --recursive --json > failure; then exit 1; fi
 jq -e '.phase=="discovery" and .errorCode=="child_conflict" and (.root|endswith("/domains/eng"))' failure
 if "$bin" doctor; then exit 1; fi
+
+# Unlisted declarations apply to the folders that contain them.
+export XDG_STATE_HOME="$tmp/nested-state"
+"$bin" init "$tmp/lab"
+cd "$tmp/lab"
+mkdir -p projects/apollo/rig external "$tmp/outside"
+echo '{"version":1,"name":"mission","layout":{"reports":"reports"}}' > projects/apollo/space.json
+echo '{"templates":[],"directories":["parts"],"files":{"guide":"first"}}' > projects/apollo/rig/space.json
+echo '{"version":1,"name":"outside"}' > "$tmp/outside/space.json"
+ln -s "$tmp/outside" external/link
+git clone -q "file://$tmp/stage" external/checkout
+echo '{"version":1,"name":"checkout"}' > external/checkout/space.json
+"$bin" check
+if "$bin" check --recursive --json > drift; then exit 1; fi
+jq -e '(.items|length)==3 and .items[0].outcome=="success" and
+  (.items[1].root|endswith("/projects/apollo")) and any(.items[1].items[]; .path=="reports" and .status=="missing") and
+  (.items[2].root|endswith("/projects/apollo/rig")) and .items[2].outcome=="drift"' drift
+"$bin" plan --recursive
+[[ ! -e projects/apollo/reports ]]
+echo local > projects/apollo/rig/guide
+if "$bin" sync --recursive --json > failure; then exit 1; fi
+jq -e '.phase=="preflight" and (.root|endswith("/apollo/rig")) and .errorCode=="resource_conflict"' failure
+[[ ! -e projects/apollo/reports ]]
+rm projects/apollo/rig/guide
+"$bin" sync --recursive
+[[ -d projects/apollo/reports && -d projects/apollo/rig/parts && $(<projects/apollo/rig/guide) == first ]]
+[[ ! -e external/checkout/scratch && ! -e $tmp/outside/scratch ]]
+"$bin" check --recursive
+# A listed child keeps its name rule and appears once.
+mkdir spaces/eng
+echo '{"version":1,"name":"eng"}' > spaces/eng/space.json
+jq '.spaces={"eng":{}}' space.json > next && mv next space.json
+"$bin" list --recursive --json | jq -e '[.items[]|select(.name=="eng")]|length==1'
+echo '{"version":1,"name":"other"}' > spaces/eng/space.json
+if "$bin" list --recursive --json > failure; then exit 1; fi
+jq -e '.errorCode=="child_conflict" and (.error|contains("different name"))' failure

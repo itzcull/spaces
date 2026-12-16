@@ -121,7 +121,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags.StringVar(&o.Branch, "branch", "", "Default branch for repo add")
 	flags.StringVar(&o.With, "with", "", "Replacement ID for decision supersede")
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
-	flags.BoolVar(&o.Recursive, "recursive", false, "Include declared descendants for list, plan, check or sync")
+	flags.BoolVar(&o.Recursive, "recursive", false, "Include nested spaces for list, plan, check or sync")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")

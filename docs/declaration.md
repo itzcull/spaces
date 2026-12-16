@@ -35,9 +35,23 @@ A skill selects a local directory or a Git URL with an immutable ref and
 optional subdirectory (path). Only conventions.decisions.skill can replace
 a built-in. A repo needs a URL and branch. Description and purpose are optional.
 Each child entry is an empty object. Its own declaration controls its contents.
+A listed child must use its key as its name. See [nested spaces](#nested-spaces).
 
 Do not use null, duplicate keys or unknown fields. For an unsupported version,
 install a compatible binary. The CLI does not downgrade or rewrite the input.
+
+## Nested spaces
+
+A folder below a space is a nested space if it contains a space.json. The
+parent does not need to list it. Use `--recursive` with list, plan, check or
+sync to apply each nested declaration, at any depth. An unlisted space can
+have a name that differs from its folder. List a child in `spaces` only if
+sync must create it when it is missing.
+
+Discovery does not follow links. It skips .git, .spaces, .agents, unlisted Git
+checkouts and the folders for repos and scratch. An invalid nested declaration
+stops the command before any write. A parent layout path that enters a nested
+space is a conflict.
 
 ## Skills
 
