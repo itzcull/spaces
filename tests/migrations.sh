@@ -132,3 +132,25 @@ expect 0 rollback "$project"
 [[ $(<"$project/work/docs/one.md") == keep ]]
 expect 0 rollback "$project"
 [[ $(<"$project/work/notes/one.md") == keep ]]
+
+# A change to a shared type needs a separate decision for each existing instance.
+project="$tmp/domains"
+mkdir -p "$project"/{design,research}
+echo '{"version":1,"name":"domains","root":"root","types":{"root":{"kind":"folder","accepts":["domain"]},"domain":{"kind":"folder","requires":{"notes":"collection"}},"collection":{"kind":"folder"}}}' > "$project/spaces.json"
+expect 0 sync "$project"
+echo design > "$project/design/notes/a"
+echo research > "$project/research/notes/b"
+jq '.types.domain.requires={docs:"collection"}' "$project/spaces.json" > "$tmp/next"
+mv "$tmp/next" "$project/spaces.json"
+expect 2 sync "$project"
+[[ ! -e "$project/design/docs" && ! -e "$project/research/docs" ]]
+expect 2 migration generate Rename --config "$project/spaces.json" --move design/notes=design/docs
+expect 0 migration generate Rename --config "$project/spaces.json" --move design/notes=design/docs --move research/notes=research/docs
+expect 0 migrate "$project"
+[[ $(<"$project/design/docs/a") == design && $(<"$project/research/docs/b") == research ]]
+mkdir "$project/product"
+expect 0 sync "$project"
+[[ -d "$project/product/docs" ]]
+expect 0 check "$project"
+expect 0 rollback "$project"
+[[ $(<"$project/design/notes/a") == design && $(<"$project/research/notes/b") == research ]]

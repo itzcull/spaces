@@ -201,7 +201,8 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 	}
 	switch opt.Command {
-	case "plan", "check", "doctor", "inspect", "sync", "content create":
+	case "plan", "check", "doctor", "inspect", "sync", "content create",
+		"config diff", "migration generate", "migration create", "migrate":
 		if err := opt.inspectContents(root, &m); err != nil {
 			return false, err
 		}
@@ -229,7 +230,7 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		}
 		return false, opt.generate(root, m, s)
 	}
-	moves, err := opt.compare(root, m.Config, s)
+	moves, err := opt.compare(root, m, s)
 	if err != nil || opt.Command == "config diff" {
 		return false, err
 	}

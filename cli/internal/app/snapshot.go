@@ -36,7 +36,25 @@ func saveBaseline(files ResourceStore, root string, c *config) error {
 	return files.CreateFile(path, pretty(c))
 }
 
-func baseline(files ResourceReader, root string) (*config, error) {
+// Compare both declarations against the same folder instances. Never walk
+// the old declaration: it could enter a folder the user now excludes.
+func (m *manifest) includeInstances(instances []string) error {
+	for _, path := range instances {
+		if m.folders[path] != "" || m.Config.excluded(path) {
+			continue
+		}
+		parent := m.folders[filepath.Dir(path)]
+		key, _ := m.Config.classify(parent, filepath.Base(path), true)
+		if key != "" {
+			if err := m.includeFolder(path, key); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func baseline(files ResourceReader, root string, instances []string) (*config, error) {
 	info, err := files.Checked(root, snapshotPath)
 	if err != nil {
 		return nil, err
@@ -54,6 +72,9 @@ func baseline(files ResourceReader, root string) (*config, error) {
 	m, err := Resolve(data)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", snapshotPath, err)
+	}
+	if err := m.includeInstances(instances); err != nil {
+		return nil, err
 	}
 	return m.Config, nil
 }
@@ -74,10 +95,8 @@ func changesBetween(a, b *config) ([]Difference, error) {
 		if from == to {
 			continue
 		}
-		kind := "relocate"
-		if from == "" {
-			kind = "add"
-		} else if to == "" {
+		kind := "add"
+		if to == "" {
 			kind = "unmanage"
 		}
 		changes = append(changes, Difference{k, kind, from, to})
@@ -100,8 +119,9 @@ func changesBetween(a, b *config) ([]Difference, error) {
 
 // A handwritten declaration may have no snapshot. Remember newly synced
 // paths privately until a reviewed migration includes them in the snapshot.
-func (s *state) baseline(files ResourceReader, root string) (*config, error) {
-	c, err := baseline(files, root)
+func (s *state) baseline(files ResourceReader, root string, m manifest) (*config, error) {
+	instances := sortedKeys(m.folders)
+	c, err := baseline(files, root, instances)
 	if err != nil || s.Synced == nil {
 		return c, err
 	}
@@ -109,12 +129,15 @@ func (s *state) baseline(files ResourceReader, root string) (*config, error) {
 	if err != nil {
 		return nil, fail(MigrationHistory, "invalid sync baseline: %w", err)
 	}
+	if err := synced.includeInstances(instances); err != nil {
+		return nil, err
+	}
 	if c == nil {
 		return synced.Config, nil
 	}
 	// A reviewed migration replaces the old paths from the last sync.
-	for _, e := range s.History {
-		for _, step := range e.Moves {
+	for _, moves := range m.Migrations {
+		for _, step := range moves {
 			for path := range synced.Config.paths {
 				if containsPath(step.From, path) {
 					delete(synced.Config.paths, path)
@@ -130,8 +153,8 @@ func (s *state) baseline(files ResourceReader, root string) (*config, error) {
 	return c, nil
 }
 
-func (o execution) compare(root string, c *config, s *state) (bool, error) {
-	previous, err := s.baseline(o.Files, root)
+func (o execution) compare(root string, m manifest, s *state) (bool, error) {
+	previous, err := s.baseline(o.Files, root, m)
 	if err != nil {
 		return false, err
 	}
@@ -141,23 +164,20 @@ func (o execution) compare(root string, c *config, s *state) (bool, error) {
 		}
 		return false, nil
 	}
-	changes, err := changesBetween(previous, c)
+	changes, err := changesBetween(previous, m.Config)
 	if err != nil {
 		return false, err
 	}
-	moves, added, removed := false, false, false
+	added, removed := false, false
 	for _, change := range changes {
 		added = added || change.Kind == "add"
 		removed = removed || change.Kind == "unmanage"
-		if change.Kind == "relocate" {
-			moves = true
-		} else if o.Command != "config diff" {
-			continue
+		if o.Command == "config diff" {
+			o.emit(change)
 		}
-		o.emit(change)
 	}
-	if added && removed {
-		moves = true
+	moves := added && removed
+	if moves {
 		if o.Command == "config diff" || o.Command == "plan" || o.Command == "check" || o.Command == "doctor" {
 			o.emit(AmbiguousChange{})
 		}

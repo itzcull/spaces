@@ -25,8 +25,9 @@ Require `context` instead. Its folder type must require `meetings`.
 
 `config diff` shows removed and added paths separately. A shared type does
 not identify a folder. Use `--move FROM=TO` to pair the old and new paths.
-Repeat the option for independent moves. Use paths that follow named
-requirements from the root. The first reviewed path identifies the folder
+Repeat the option for independent moves. If you change a required folder name
+in a shared type, map that child in each existing instance. For example,
+use `--move design/notes=design/docs --move research/notes=research/docs`. The first reviewed path identifies the folder
 in later versions. To move a folder with its children, map only the parent.
 Keep the child names unchanged. The plan shows one move.
 If a child also needs a new name, use a separate migration.

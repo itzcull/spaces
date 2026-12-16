@@ -230,6 +230,7 @@ func (m *manifest) includeFolder(path, key string) error {
 			m.files[rel] = child
 			continue
 		}
+		c.paths[rel] = rel
 		m.Directories = append(m.Directories, rel)
 		if err := m.includeFolder(rel, child); err != nil {
 			return err
@@ -301,14 +302,11 @@ func Resolve(data []byte) (manifest, error) {
 	if err := c.validateTypes(); err != nil {
 		return m, err
 	}
+	c.paths = map[string]string{}
 	m.folders = map[string]string{}
 	m.files = map[string]string{}
 	if err := m.includeFolder(".", c.Root); err != nil {
 		return m, err
-	}
-	c.paths = map[string]string{}
-	for _, p := range m.Directories {
-		c.paths[p] = p
 	}
 	slices.Sort(m.Directories)
 	return m, nil

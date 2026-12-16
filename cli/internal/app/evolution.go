@@ -153,7 +153,14 @@ func (m *manifest) loadTransitions(store DocumentReader, root string) error {
 		previous = t.After
 	}
 	if previous != nil && !m.draft() {
-		snapshot, err := baseline(store, root)
+		// Rebuild the reviewed layout, independent of later optional folders.
+		parents := map[string]bool{}
+		for _, path := range previous {
+			for dir := filepath.Dir(path); dir != "." && !parents[dir]; dir = filepath.Dir(dir) {
+				parents[dir] = true
+			}
+		}
+		snapshot, err := baseline(store, root, sortedKeys(parents))
 		if err != nil {
 			return err
 		}
@@ -226,7 +233,7 @@ func (t *transition) bindMoves(moves []string) error {
 }
 
 func (o execution) generate(root string, m manifest, s *state) error {
-	prior, err := s.baseline(o.Files, root)
+	prior, err := s.baseline(o.Files, root, m)
 	if err != nil {
 		return err
 	}
