@@ -71,7 +71,23 @@ Map `spaces.json` to the [JSON Schema](../cli/schema/space.schema.json)
 in your [editor settings](https://code.visualstudio.com/docs/languages/json#_json-schemas-and-settings).
 Do not add a `$schema` field. Run `spaces config validate` in the root.
 The CLI also checks duplicate keys, folder path conflicts, type references
-and Go regex syntax. It does not yet check template contents.
+and Go regex syntax. For each template, the CLI checks that the source
+is a regular file in this space. It checks the required Markdown structure.
+It tests the filename with `2006-01-02`, `example` and `1` for the date,
+slug and number. This sample cannot prove that every title will match.
+
+For Markdown, put metadata in a YAML mapping between two lines of `---` at
+the start of the file. Required fields are top-level keys. A key can have
+an empty value. Match the exact heading text at any level. Headings in
+code blocks do not count. For example, save this as `templates/note.md`
+for the declaration above:
+
+```markdown
+---
+source:
+---
+## Findings
+```
 
 ## Checking files
 

@@ -11,6 +11,14 @@ import (
 type FileFinding struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
+	Name   string `json:"name,omitempty"`
+}
+
+func (f FileFinding) Message() string {
+	if f.Name == "" {
+		return f.Reason
+	}
+	return f.Reason + ": " + f.Name
 }
 
 func (t contentType) matches(filename string) bool {

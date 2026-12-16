@@ -76,6 +76,9 @@ func (t *contentType) validate() error {
 			return fmt.Errorf("invalid extension %q", ext)
 		}
 	}
+	if _, err := regexp.Compile(t.Name); err != nil {
+		return fmt.Errorf("name: %w", err)
+	}
 	pattern, err := regexp.Compile(`\A(?:` + t.Name + `)\z`)
 	if err != nil {
 		return fmt.Errorf("name: %w", err)
@@ -101,7 +104,7 @@ func (t *contentType) validate() error {
 	for _, key := range sortedKeys(t.Templates) {
 		template := t.Templates[key]
 		if !namePattern.MatchString(key) || !resource.SafePath(template.Source) || !filenamePattern.MatchString(template.Filename) {
-			return fmt.Errorf("templates.%s: expected a valid name, safe source and filename pattern", key)
+			return fmt.Errorf("templates.%s: expected a valid name, safe source %q and filename pattern %q", key, template.Source, template.Filename)
 		}
 	}
 	return nil

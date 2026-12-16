@@ -36,6 +36,13 @@ func (o execution) protectChildren(root string, m manifest) error {
 		boundary := resource.PathKey(rel)
 		conflict := func(p string) bool { return containsPath(boundary, resource.PathKey(p)) }
 		blocked := func(p string) bool { return conflict(p) || containsPath(resource.PathKey(p), boundary) }
+		for key, typ := range m.Config.ContentTypes {
+			for name, t := range typ.Templates {
+				if conflict(t.Source) {
+					return fmt.Errorf("contentTypes.%s.templates.%s: protected host space: %s", key, name, t.Source)
+				}
+			}
+		}
 		if blocked(".spaces") {
 			return fmt.Errorf("protected host space: %s", child)
 		}

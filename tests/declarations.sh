@@ -20,10 +20,30 @@ reject '{"version":1,"name":"study","folders":null}' 'null'
 reject '{"version":1,"name":"study","folders":{}} {}' 'trailing'
 
 echo '{"version":1,"name":"study","folders":{"research":{"path":"Client Work/Notes","accepts":["note"],"subfolders":true}},"contentTypes":{"note":{"extensions":["md"],"name":"[a-z]+","requires":{"fields":["source"],"sections":["Findings"]},"templates":{"short":{"source":"templates/short.md","filename":"{slug}"}}}},"exclude":["templates"]}' > "$root/spaces.json"
+expect 2 config validate "$root"
+grep 'contentTypes.note.templates.short.*templates/short.md' "$tmp/err"
+mkdir "$root/templates"
+sourceFile="$root/templates/short.md"
+printf '%s\n' '---' 'source: site' '---' '# Findings' > "$tmp/note"
+ln -s "$tmp/note" "$sourceFile"
+expect 2 config validate "$root"
+rm "$sourceFile"
+printf '# Findings\n' > "$sourceFile"
+expect 2 config validate "$root"
+grep 'note.templates.short.*source' "$tmp/err"
+printf '%s\n' '---' 'source: a' '---' '~~~' '# Findings' '~~~' > "$sourceFile"
+expect 2 config validate "$root"
+grep 'note.templates.short.*Findings' "$tmp/err"
+cp "$tmp/note" "$sourceFile"
+cp "$root/spaces.json" "$tmp/valid"
+jq '.contentTypes.note.templates.short.filename="{date}-{slug}"' "$tmp/valid" > "$root/spaces.json"
+expect 2 config validate "$root"
+grep 'note.templates.short.*filename' "$tmp/err"
+cp "$tmp/valid" "$root/spaces.json"
 expect 0 config validate "$root"
 expect 0 config show "$root" --json
 jq -e --slurpfile expected "$root/spaces.json" '.data==$expected[0]' "$tmp/out"
 expect 0 sync "$root"
-[[ $(ls -A "$root") == $'Client Work\nspaces.json' && -d "$root/Client Work/Notes" ]]
+[[ $(ls -A "$root") == $'Client Work\nspaces.json\ntemplates' && -d "$root/Client Work/Notes" ]]
 expect 0 sync "$root"
 [[ ! -s "$tmp/out" ]]

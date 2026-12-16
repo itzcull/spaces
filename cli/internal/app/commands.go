@@ -172,6 +172,9 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 				return false, err
 			}
 		}
+		if err := opt.validateTemplates(root, m.Config); err != nil {
+			return false, err
+		}
 		opt.data("valid")
 		return false, nil
 	}
