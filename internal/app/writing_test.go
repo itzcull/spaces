@@ -27,9 +27,9 @@ const writing = `{
 
 const findings = "## Findings\n"
 
-func writingSpace(declaration string) app.Service {
+func writingSpace() app.Service {
 	return treeService(map[string]string{
-		"writing/spaces.json":         declaration,
+		"writing/spaces.json":         writing,
 		"writing/templates/start.md":  findings,
 		"writing/Notes/10-old.md":     findings,
 		"writing/Notes/2-other.md":    findings,
@@ -43,7 +43,7 @@ func newNote(template, folder string) app.Request {
 }
 
 func TestNumberingUsesTheHighestMatchingNumberInTheSelectedFolder(t *testing.T) {
-	svc := writingSpace(writing)
+	svc := writingSpace()
 	got := svc.Run(newNote("series", "Notes"))
 	if got.Err != nil || !got.Changed || got.Data != "Notes/11-new-note.md" {
 		t.Fatalf("create: %+v", got)
@@ -58,7 +58,7 @@ func TestNumberingUsesTheHighestMatchingNumberInTheSelectedFolder(t *testing.T) 
 }
 
 func TestCreatingANoteNeverReplacesAnEditedFile(t *testing.T) {
-	svc := writingSpace(writing)
+	svc := writingSpace()
 	request := newNote("plain", "Notes")
 	if result := svc.Run(request); result.Err != nil {
 		t.Fatal(result.Err)
@@ -82,7 +82,7 @@ func TestNoteCreationRejectsInvalidNamesAndChangedTemplatesBeforeWriting(t *test
 		{"missing heading", "New note", "modified", "new-note.md", "Findings"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			svc := writingSpace(writing)
+			svc := writingSpace()
 			if err := svc.Files.Replace("writing/templates/start.md", []byte(tc.template), 0644); err != nil {
 				t.Fatal(err)
 			}

@@ -76,7 +76,7 @@ func TestCheckReportsInvalidMetadataWithoutPrintingPrivateValues(t *testing.T) {
 	s := start(t)
 	write(t, "study/spaces.json", strings.Replace(library, `"name":"README"`, `"name":"README","requires":{"fields":["owner"],"sections":["Status"]}`, 1))
 	must(t, os.MkdirAll("study/Notes/closed", 0755))
-	write(t, "study/README.md", "---\nprivate: [secret\n---\n\x60\x60\x60md\n# Status\n\x60\x60\x60\n")
+	write(t, "study/README.md", "---\nprivate: [secret\n---\n```md\n# Status\n```\n")
 	human := s.run(1, "check", "study")
 	machine := s.run(1, "check", "study", "--json")
 	if strings.Contains(human.out+human.err+machine.out+machine.err, "secret") {
@@ -105,6 +105,29 @@ const writing = `{
   },
   "exclude":["templates"]
 }`
+
+func TestContentCreationPreservesEditsOnDiskAndRechecksTheTemplate(t *testing.T) {
+	s := start(t)
+	write(t, "writing/spaces.json", writing)
+	write(t, "writing/templates/start.md", "## Findings\n")
+	s.run(0, "sync", "writing")
+	t.Chdir("writing")
+	create := []string{"content", "create", "note", "New note", "--template", "plain", "--folder", "Notes"}
+	s.run(0, create...)
+	const path = "Notes/new-note.md"
+	const edited = "## Findings\nlocal edits\n"
+	write(t, path, edited)
+	s.run(2, create...)
+	if read(t, path) != edited {
+		t.Fatal("a second create overwrote local edits")
+	}
+	s.run(0, "check")
+	s.run(2, "content", "create", "note", "Invalid 4", "--template", "plain", "--folder", "Notes")
+	absent(t, "Notes/invalid-4.md")
+	write(t, "templates/start.md", "modified\n")
+	contains(t, s.run(2, "content", "create", "note", "Next", "--template", "series", "--folder", "Notes").err, "Findings")
+	absent(t, "Notes/1-next.md")
+}
 
 func TestContentCreationExplainsChoicesAndHonoursTheSelectedFolder(t *testing.T) {
 	s := start(t)

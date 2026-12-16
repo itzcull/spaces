@@ -55,8 +55,8 @@ func TestMigrationPlanLocatesOnlyAffectedLocalMarkdownLinks(t *testing.T) {
 	write(t, "links.md", `[minutes][report]
 [report]: <meetings/a file.md> "Report"
 [note]: meetings/a.md#top
-`+"\x60[sample](meetings/a.md)\x60 [actual](meetings/a.md)\n"+
-		"\x60\x60\x60markdown\n[example](meetings/a.md)\n\x60\x60\x60\n"+
+`+"`[sample](meetings/a.md)` [actual](meetings/a.md)\n"+
+		"```markdown\n[example](meetings/a.md)\n```\n"+
 		"~~~\n[example]: meetings/a.md\n~~~")
 	write(t, "nested/spaces.json", "invalid")
 	for _, path := range []string{"private/link.md", "nested/link.md"} {
