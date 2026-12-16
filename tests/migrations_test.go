@@ -70,6 +70,10 @@ func TestOnlyAnExplicitMigrationMovesFilesAndOnlyItsCheckoutCanUndoIt(t *testing
 	s.run(0, "check", "docs")
 	must(t, os.CopyFS("clone", os.DirFS("docs")))
 	s.run(0, "check", "clone")
+	external := s.json(0, "migration", "list", "clone").Items
+	if len(external) != 1 || external[0]["status"] != "external" || external[0]["rollback"] != false {
+		t.Fatalf("external migration: %+v", external)
+	}
 	s.run(2, "rollback", "clone")
 	s.run(0, "rollback", "docs")
 	if read(t, "docs/old/a.md") != "keep" || read(t, "clone/new/notes/a.md") != "keep" {

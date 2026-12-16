@@ -243,3 +243,35 @@ func TestPendingMovesBlockContentCreationAndFreshSyncOfOldPaths(t *testing.T) {
 	absent(t, "context")
 	folders(t, "meetings")
 }
+
+func TestLinkPreviewsUseCharacterColumnsAndIgnoreCodeAndNonLocalTargets(t *testing.T) {
+	s := planMeetingsMove(t)
+	write(t, "guide.md", "é [note](meetings/a.md)\n"+
+		"`[inline](meetings/a.md)`\n"+
+		"``outer ` [nested](meetings/a.md) ``\n"+
+		"```md\n```not a close\n[code](meetings/a.md)\n```\n"+
+		"[absolute](/meetings/a.md) [remote](meetings/x:y) [broken](meetings/%xx)\n")
+	write(t, "unlisted/sub/guide.md", "[local](../../meetings/a.md)")
+	must(t, os.Mkdir("example.md", 0755))
+	for _, args := range [][]string{{"plan"}, {"migration", "plan"}} {
+		text := s.run(0, args...).out
+		contains(t, text, "guide.md:1:10 -> meetings/a.md", "unlisted/sub/guide.md:1:9 -> meetings/a.md")
+		if strings.Count(text, "review reference") != 2 {
+			t.Fatalf("unexpected links in %s: %s", args, text)
+		}
+	}
+}
+
+func TestAppliedAndPendingVersionsRemainDistinctInTheHistory(t *testing.T) {
+	s := planMeetingsMove(t)
+	s.applyAndCheck()
+	write(t, "spaces.json", strings.Replace(meetings, `"meetings":"collection"`, `"notes":"collection"`, 1))
+	s.run(0, "migration", "generate", "Shorten", "--move", "context/meetings=notes")
+	contains(t, s.run(0, "migration", "show", "2").out, "002 Shorten pending", `"from": "context/meetings"`, `"to": "notes"`)
+	plan := s.json(0, "migration", "plan").Items
+	if len(plan) != 1 || plan[0]["definition"] == nil || plan[0]["definition"] == "" {
+		t.Fatalf("plan did not identify the reviewed move: %+v", plan)
+	}
+	s.run(0, "migration", "apply")
+	contains(t, s.run(0, "rollback").out, "restored context/meetings", "rolled back v2")
+}

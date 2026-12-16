@@ -15,6 +15,7 @@ const study = `{"version":1,"name":"study","root":"root","types":{
 func TestHelpDescribesSupportedCommandsOnly(t *testing.T) {
 	s := start(t)
 	help := s.run(0, "--help").out
+	contains(t, help, "--recursive", "--move", "--dry-run", "config validate", "migration generate")
 	for _, group := range []string{"skill", "repo", "decision", "meeting"} {
 		if strings.Contains("\n"+help, "\n"+group+" ") {
 			t.Fatalf("unexpected command %s", group)
@@ -30,7 +31,11 @@ func TestJSONErrorsRespectFlagOrderAndRejectConflictingSelectors(t *testing.T) {
 	s.run(0, "init", "relay")
 	write(t, "study/spaces.json", study)
 	for _, args := range [][]string{{"check", "--bad-flag", "--json"}, {"check", "--json", "--bad-flag"}} {
-		contains(t, decodeReceipt(t, s.run(2, args...), 2).Error, "bad-flag")
+		output := s.run(2, args...)
+		contains(t, decodeReceipt(t, output, 2).Error, "bad-flag")
+		if output.err != "" {
+			t.Fatalf("JSON error also written to stderr: %q", output.err)
+		}
 	}
 	for _, args := range [][]string{
 		{"sync", "--config=missing.json", "--json"},
@@ -93,7 +98,7 @@ func TestCommandHelpShowsOnlyApplicableOptions(t *testing.T) {
 	s := start(t)
 	for _, command := range []string{"init", "adopt"} {
 		help := s.run(0, command, "--help").out
-		contains(t, help, "spaces "+command+" ./study --config", "--config")
+		contains(t, help, "spaces "+command+" ./study --config", "--config", command+"  ")
 		if strings.Contains(help, "--move") || strings.Contains(help, "--recursive") {
 			t.Fatalf("unrelated flags for %s: %s", command, help)
 		}

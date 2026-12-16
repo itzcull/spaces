@@ -157,6 +157,10 @@ func TestNewerDeclarationsBlockRollbackOfAnInterruptedVersion(t *testing.T) {
 	data, err := json.Marshal(record)
 	must(t, err)
 	write(t, path, string(data))
+	items := s.json(0, "migration", "list").Items
+	if len(items) != 2 || items[0]["status"] != "interrupted" || items[0]["rollback"] != false || items[0]["rollbackReason"] != "interrupted version has newer declarations" {
+		t.Fatalf("unsafe rollback status: %+v", items)
+	}
 	if got := s.json(2, "rollback"); got.ErrorCode != "rollback_blocked" {
 		t.Fatalf("rollback: %+v", got)
 	}
