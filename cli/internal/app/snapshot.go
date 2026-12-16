@@ -103,8 +103,30 @@ func changesBetween(a, b *config) ([]Difference, error) {
 	return changes, nil
 }
 
-func (o execution) compare(root string, c *config) (bool, error) {
-	previous, err := baseline(o.Files, root)
+// A handwritten declaration may have no snapshot. Remember newly synced
+// paths privately until a reviewed migration includes them in the snapshot.
+func (s *state) baseline(files ResourceReader, root string) (*config, error) {
+	c, err := baseline(files, root)
+	if err != nil || s.Synced == nil {
+		return c, err
+	}
+	synced, err := Resolve(pretty(s.Synced))
+	if err != nil {
+		return nil, fail(MigrationHistory, "invalid sync baseline: %w", err)
+	}
+	if c == nil {
+		return synced.Config, nil
+	}
+	for key, f := range synced.Config.Folders {
+		if _, ok := c.Folders[key]; !ok {
+			c.Folders[key] = f
+		}
+	}
+	return c, nil
+}
+
+func (o execution) compare(root string, c *config, s *state) (bool, error) {
+	previous, err := s.baseline(o.Files, root)
 	if err != nil {
 		return false, err
 	}

@@ -7,6 +7,7 @@ import (
 
 type state struct {
 	journal   Journal
+	Synced    *config `json:"synced,omitempty"`
 	BirthTime string  `json:"birthTime,omitempty"`
 	History   []entry `json:"history"`
 }
@@ -34,5 +35,5 @@ func (s *state) save() error {
 	if err != nil {
 		return err
 	}
-	return s.journal.Save(data, len(s.History) == 0)
+	return s.journal.Save(data, len(s.History) == 0 && s.Synced == nil)
 }

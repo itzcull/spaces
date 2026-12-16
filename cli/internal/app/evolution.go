@@ -42,6 +42,16 @@ func slug(title string) string {
 
 func (t transition) filename() string { return fmt.Sprintf("%03d-%s.json", t.Version, slug(t.Name)) }
 
+func (t transition) carried(key string) bool {
+	from, to := t.Before[key], t.After[key]
+	for parent, base := range t.Before {
+		if suffix, ok := strings.CutPrefix(from, base+"/"); ok && t.After[parent] != "" && t.After[parent] != base && to == t.After[parent]+"/"+suffix {
+			return true
+		}
+	}
+	return false
+}
+
 func (t transition) validate(previous map[string]string) error {
 	if slug(t.Name) == "" || t.Version < 1 {
 		return fmt.Errorf("invalid migration name or number")
@@ -64,17 +74,29 @@ func (t transition) validate(previous map[string]string) error {
 	}
 	seen := map[string]bool{}
 	for _, op := range t.Operations {
-		if op.From == "." || op.To == "." || op.Type != "move" || seen[op.Resource] || t.Before[op.Resource] != op.From || t.After[op.Resource] != op.To || op.From == "" || op.To == "" || op.From == op.To {
+		if op.From == "." || op.To == "." || op.Type != "move" || seen[op.Resource] || t.carried(op.Resource) || t.Before[op.Resource] != op.From || t.After[op.Resource] != op.To || op.From == "" || op.To == "" || op.From == op.To {
 			return fmt.Errorf("invalid move for %s in v%d", op.Resource, t.Version)
 		}
 		seen[op.Resource] = true
-		for _, old := range t.Before {
+		for key, old := range t.Before {
+			if old == t.After[key] && strings.HasPrefix(op.To, old+"/") {
+				continue
+			}
+			if strings.HasPrefix(resource.PathKey(old), resource.PathKey(op.From)+"/") && !t.carried(key) {
+				return fmt.Errorf("move %s must preserve nested folder %s", op.Resource, key)
+			}
 			a, b := resource.PathKey(old), resource.PathKey(op.To)
 			if containsPath(a, b) || containsPath(b, a) {
 				return fmt.Errorf("overlapping move: %s and %s", old, op.To)
 			}
 		}
-		for _, target := range t.After {
+		for key, target := range t.After {
+			if strings.HasPrefix(resource.PathKey(target), resource.PathKey(op.To)+"/") && t.Before[key] != "" && !t.carried(key) {
+				return fmt.Errorf("overlapping move destinations: %s and %s", op.To, target)
+			}
+			if target == t.Before[key] && strings.HasPrefix(op.From, target+"/") {
+				continue
+			}
 			a, b := resource.PathKey(target), resource.PathKey(op.From)
 			if containsPath(a, b) || containsPath(b, a) {
 				return fmt.Errorf("overlapping move: %s and %s", op.From, target)
@@ -82,7 +104,7 @@ func (t transition) validate(previous map[string]string) error {
 		}
 	}
 	for key, from := range t.Before {
-		if to := t.After[key]; to != "" && to != from && !seen[key] {
+		if to := t.After[key]; to != "" && to != from && !seen[key] && !t.carried(key) {
 			return fmt.Errorf("missing move for %s", key)
 		}
 	}
@@ -153,7 +175,7 @@ func (m *manifest) addTransition(t transition) {
 }
 
 func (o execution) generate(root string, m manifest, s *state) error {
-	prior, err := baseline(o.Files, root)
+	prior, err := s.baseline(o.Files, root)
 	if err != nil {
 		return err
 	}
@@ -176,6 +198,9 @@ func (o execution) generate(root string, m manifest, s *state) error {
 	for _, d := range changes {
 		switch d.Kind {
 		case "relocate":
+			if t.carried(d.Key) {
+				continue
+			}
 			t.Operations = append(t.Operations, operation{"move", d.Key, d.Before, d.After})
 		case "add":
 			added = true
@@ -226,6 +251,18 @@ func (o execution) generate(root string, m manifest, s *state) error {
 	return nil
 }
 
+// A directory rename also changes the observed path of each declared
+// descendant. Track these paths without issuing a second physical rename.
+func (t transition) pathChanges() []operation {
+	changes := slices.Clone(t.Operations)
+	for key, from := range t.Before {
+		if t.carried(key) {
+			changes = append(changes, operation{"move", key, from, t.After[key]})
+		}
+	}
+	return changes
+}
+
 // Match the entire layout at one version boundary. A later move can consume an earlier destination.
 func matchingVersion(versions []transition, current, observed map[string]string, applied int, fresh bool) (int, error) {
 	match := -1
@@ -239,7 +276,7 @@ func matchingVersion(versions []transition, current, observed map[string]string,
 		if i == len(versions) {
 			break
 		}
-		for _, op := range versions[i].Operations {
+		for _, op := range versions[i].pathChanges() {
 			if current[op.Resource] != op.From {
 				return 0, fmt.Errorf("discontinuous history for %s", op.Resource)
 			}
@@ -268,7 +305,7 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 	}
 	endpoints := map[string]endpoint{}
 	for _, t := range m.Versions {
-		for _, op := range t.Operations {
+		for _, op := range t.pathChanges() {
 			if _, seen := endpoints[resource.PathKey(op.To)]; seen {
 				return nil, &EndpointConflict{op, fmt.Errorf("destination repeats an earlier migration path; choose a new path")}
 			}
@@ -285,8 +322,14 @@ func (s *state) pendingTransitions(store LayoutStore, root string, m manifest, f
 	}
 	layout := m.Config.layout()
 	for key, e := range endpoints {
-		for _, p := range layout {
+		for name, p := range layout {
 			candidate := resource.PathKey(p)
+			if key != candidate && containsPath(candidate, key) && name != e.op.Resource {
+				continue
+			}
+			if key != candidate && containsPath(key, candidate) && layout[e.op.Resource] == e.path {
+				continue
+			}
 			if key != candidate && (containsPath(key, candidate) || containsPath(candidate, key)) || key == candidate && layout[e.op.Resource] != p {
 				return nil, &EndpointConflict{e.op, fmt.Errorf("layout %s overlaps historical path %s", p, e.path)}
 			}

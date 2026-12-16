@@ -100,3 +100,34 @@ for journal in "$XDG_STATE_HOME"/spaces/*.json; do
 done
 expect 2 rollback "$root"
 [[ -f $root/new/notes/a.md && -d $root/work && ! -e $root/old ]]
+
+# An existing handwritten declaration gets a private baseline on first sync.
+project="$tmp/nested"
+mkdir "$project"
+echo '{"version":1,"name":"nested","folders":{"work":{"path":"work","accepts":[]},"notes":{"path":"work/notes","accepts":["note"]}},"contentTypes":{"note":{"extensions":["md"],"name":"one"}}}' > "$project/spaces.json"
+expect 0 sync "$project"
+echo keep > "$project/work/notes/one.md"
+jq '.folders.notes.path="work/docs"' "$project/spaces.json" > "$tmp/next"
+mv "$tmp/next" "$project/spaces.json"
+expect 2 sync "$project"
+[[ ! -e $project/work/docs && ! -e $project/.spaces ]]
+expect 0 migration generate Rename --config "$project/spaces.json"
+expect 0 migrate "$project"
+expect 0 check "$project"
+expect 0 rollback "$project"
+[[ $(<"$project/work/notes/one.md") == keep ]]
+expect 0 migrate "$project"
+
+# Moving a tree preserves the declared folders below it in one rename.
+jq '.folders.work.path="current" | .folders.notes.path="current/docs"' "$project/spaces.json" > "$tmp/next"
+mv "$tmp/next" "$project/spaces.json"
+expect 0 migration generate Organize --config "$project/spaces.json"
+expect 0 migration plan "$project" --json
+jq -e '[.items[] | select(.from)] | length==1 and .[0].from=="work"' "$tmp/out"
+expect 2 sync "$project"
+expect 0 migrate "$project"
+expect 0 check "$project"
+expect 0 rollback "$project"
+[[ $(<"$project/work/docs/one.md") == keep ]]
+expect 0 rollback "$project"
+[[ $(<"$project/work/notes/one.md") == keep ]]

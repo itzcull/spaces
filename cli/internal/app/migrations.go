@@ -21,7 +21,7 @@ func containsPath(parent, child string) bool {
 func moveDestination(pending [][]move, path string) bool {
 	for _, steps := range pending {
 		for _, step := range steps {
-			if path == step.To {
+			if containsPath(step.To, path) {
 				return true
 			}
 		}

@@ -10,10 +10,10 @@ has no folders or types. To record the baseline, repeat the command without
 
 Commit `spaces.json` and `.spaces/snapshot.json` together. Keep credentials,
 local machine paths and private execution state out of committed configuration.
-If you wrote a declaration by hand, restore the reviewed snapshot before
-changing a path. If no snapshot ever existed, review `spaces config show`
-**before editing the declaration**. Save that output as `.spaces/snapshot.json`.
-Do not replace a baseline to bypass a conflict.
+For a handwritten declaration, run a full `spaces sync` before changing
+paths. It saves the declaration in the private journal. The reviewed snapshot
+takes priority for folders it already lists. If a snapshot is missing from
+version control, restore it. Do not replace a baseline to bypass a conflict.
 
 ## Change a folder path
 
@@ -21,8 +21,10 @@ Stop concurrent writers. Back up the checkout and its matching private
 state together. If a declared folder is missing, `spaces sync` creates it.
 If its path changes, review the move first. Keep the folder key stable.
 For example, change `folders.meetings.path` from `meetings` to
-`context/meetings`. Do not move the folder yourself. The current migration
-checks can reject moves that overlap other declared folders.
+`context/meetings`. Do not move the folder yourself. You can move a folder
+inside another declared folder. To move a parent and its children together,
+change the common path prefix on each declaration. The plan shows one move.
+If a child also needs a new name, use a separate migration.
 
 ```sh
 spaces config diff

@@ -199,27 +199,23 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 		return false, err
 	}
 	m.Fresh = opt.Fresh
+	s, err := opt.loadState(root)
+	if err != nil {
+		return false, err
+	}
 	if opt.Command == "migration list" || opt.Command == "migration show" {
-		s, err := opt.loadState(root)
-		if err != nil {
-			return false, err
-		}
 		return false, opt.history(root, m, s)
 	}
 	if m.draft() {
 		return false, fail(MigrationHistory, "unfinished migration draft; review operations, set draft=false and update the snapshot before applying")
 	}
 	if opt.Command == "migration create" || opt.Command == "migration generate" {
-		s, err := opt.loadState(root)
-		if err != nil {
-			return false, err
-		}
 		if err := s.verifyHistory(m); err != nil {
 			return false, err
 		}
 		return false, opt.generate(root, m, s)
 	}
-	moves, err := opt.compare(root, m.Config)
+	moves, err := opt.compare(root, m.Config, s)
 	if err != nil || opt.Command == "config diff" {
 		return false, err
 	}
@@ -234,17 +230,13 @@ func (opt execution) execute(root string, item registration) (drift bool, result
 			return true, nil
 		case "plan":
 			opt.Command = "migration plan"
-			return opt.apply(root, m)
+			return opt.apply(root, m, s)
 		}
 	}
-	return opt.apply(root, m)
+	return opt.apply(root, m, s)
 }
 
-func (opt execution) apply(root string, m manifest) (bool, error) {
-	state, err := opt.loadState(root)
-	if err != nil {
-		return false, err
-	}
+func (opt execution) apply(root string, m manifest, state *state) (bool, error) {
 	if opt.Command == "rollback" {
 		outcome, err := state.rollback(opt.Layouts, root, m)
 		if outcome.Version != 0 {
@@ -311,7 +303,8 @@ func (opt execution) apply(root string, m manifest) (bool, error) {
 		if err := opt.synchronize(root, changes); err != nil {
 			return false, err
 		}
-		if len(m.Versions) > 0 && !opt.DirectoriesOnly {
+		if opt.Command == "sync" && !opt.DirectoriesOnly {
+			state.Synced = m.Config
 			return false, state.save()
 		}
 		return false, nil
