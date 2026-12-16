@@ -64,3 +64,21 @@ func TestCheckReportsOnlyMissingRequirementsAndSkipsAttachmentContents(t *testin
 		t.Fatalf("got %+v, want %v", got, want)
 	}
 }
+
+func TestMarkdownChecksIncludeNestedHeadingsButNotUnterminatedMetadata(t *testing.T) {
+	svc := treeService(map[string]string{
+		"lab/spaces.json": `{"version":1,"name":"lab","root":"home","types":{
+ "home":{"kind":"folder","accepts":["note"]},
+ "note":{"kind":"file","extensions":["md"],"requires":{"sections":["Summary"]}}}}`,
+		"lab/quoted.md": "> ## Summary\n",
+		"lab/open.md":   "---\nsource: site\n# Summary\n",
+	})
+	got := svc.Check(app.Target{Path: "lab"})
+	want := []any{
+		app.FileFinding{Path: "open.md", Reason: "invalid_metadata"},
+		app.FileFinding{Path: "open.md", Reason: "missing_section", Name: "Summary"},
+	}
+	if got.Err != nil || !got.Drift || !slices.Equal(got.Items, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

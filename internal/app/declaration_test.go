@@ -47,3 +47,34 @@ func TestDeclarationRejectsAmbiguousOrUnusableRules(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclarationsRejectInvalidTextAndMissingRules(t *testing.T) {
+	for _, tc := range []struct{ input, reason string }{
+		{strings.Replace(emptySpace, `"version":1`, `"version":2`, 1), "version 1"},
+		{strings.Replace(emptySpace, `"root":"tree"`, `"root":"missing"`, 1), "folder type"},
+		{strings.Replace(emptySpace, "lab", "\xff", 1), "UTF-8"},
+		{strings.Replace(emptySpace, `["tree"]`, `["tree",null]`, 1), "accepts.1"},
+		{strings.Replace(emptySpace, `["tree"]`, strings.Repeat("[", 40)+strings.Repeat("]", 40), 1), "nesting"},
+	} {
+		if _, err := app.Resolve([]byte(tc.input)); err == nil || !strings.Contains(err.Error(), tc.reason) {
+			t.Errorf("expected %s, got %v", tc.reason, err)
+		}
+	}
+}
+
+func TestRequiredPathsAreBoundedAcrossFolderTypes(t *testing.T) {
+	for _, size := range []int{4096, 4097} {
+		name := strings.Repeat("a", size-2)
+		data := `{"version":1,"name":"study","root":"home","types":{
+ "home":{"kind":"folder","requires":{"x":"group"}},
+ "group":{"kind":"folder","requires":{"` + name + `":"leaf"}},
+ "leaf":{"kind":"folder"}}}`
+		_, err := app.Resolve([]byte(data))
+		if size == 4096 && err != nil {
+			t.Fatal(err)
+		}
+		if size > 4096 && (err == nil || !strings.Contains(err.Error(), "too large")) {
+			t.Fatalf("oversized required path: %v", err)
+		}
+	}
+}
