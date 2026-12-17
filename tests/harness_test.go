@@ -30,7 +30,7 @@ func start(t *testing.T) session {
 	store := journal.Store{}
 	return session{t, base, app.Service{
 		Locations: local, Layouts: local, Files: local, Locks: local, Hooks: local,
-		Journals: store, Approvals: store, Processes: local,
+		Journals: store, Approvals: store, Processes: local, LookupEnv: os.LookupEnv,
 	}}
 }
 

@@ -30,6 +30,11 @@ type Reference struct {
 	Referrer, Target string
 	Line, Column     int
 }
+type EnvironmentFinding struct {
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+	Action string `json:"action"`
+}
 type Diagnostic struct{ Path, Severity, Reason, Action string }
 type Warning struct{ Path, Status, Action string }
 type ReviewReferences struct{}

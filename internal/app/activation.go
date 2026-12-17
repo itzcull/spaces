@@ -69,13 +69,15 @@ func (svc Service) TrustedActivation(selector string) (Activation, error) {
 	return a, nil
 }
 
-func (o execution) runTrusted() error {
+func (o execution) runTrusted() (bool, error) {
 	a, err := o.TrustedActivation(o.Path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	o.out.Root = a.Path
 	switch o.Command {
+	case "doctor --env":
+		return o.diagnoseEnvironment(a), nil
 	case "env":
 		o.data(a.Environment)
 	case "open":
@@ -83,7 +85,35 @@ func (o execution) runTrusted() error {
 	case "exec":
 		o.out.ChildExitCode, err = o.Processes.RunProgram(a, o.Program[0], o.Program[1:])
 	}
-	return err
+	return false, err
+}
+
+func (o execution) diagnoseEnvironment(a Activation) bool {
+	active, drift := false, false
+	for _, key := range sortedKeys(a.Environment) {
+		value, present := o.LookupEnv(key)
+		if present && (key == "SPACE_NAME" || key == "SPACE_ROOT") {
+			active = true
+		}
+		if present && value == a.Environment[key] {
+			continue
+		}
+		reason := "missing"
+		if present {
+			reason = "mismatched"
+		}
+		drift = true
+		o.emit(EnvironmentFinding{Key: key, Reason: reason, Action: "use spaces open for the selected space from the parent shell"})
+	}
+	switch {
+	case !active:
+		o.data("inactive")
+	case drift:
+		o.data("conflicting")
+	default:
+		o.data("matching")
+	}
+	return drift
 }
 
 func (o execution) manageTrust() error {

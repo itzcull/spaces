@@ -168,6 +168,8 @@ func present(item any) (any, string) {
 			line += "\n" + string(b) + "\n"
 		}
 		return m, line
+	case app.EnvironmentFinding:
+		return v, v.Key + ": " + v.Reason + "; " + v.Action
 	case app.Diagnostic:
 		return map[string]string{"path": v.Path, "severity": v.Severity, "reason": v.Reason, "action": v.Action}, v.Severity + " " + v.Path + ": " + v.Reason + "; " + v.Action
 	default:

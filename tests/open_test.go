@@ -49,6 +49,8 @@ func testOpen(t *testing.T, bin string) {
 	s := start(t)
 	home := filepath.Join(s.base, "home")
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("PATH", filepath.Dir(bin)+":/usr/bin:/bin")
 	t.Setenv("SPACES_HOME", filepath.Join(s.base, "spaces"))
 	t.Setenv("SPACE_NAME", "parent")
 	t.Setenv("HOST_TOKEN", "fixture-only")
@@ -92,9 +94,12 @@ func testOpen(t *testing.T, bin string) {
 		}
 		return func() {
 			t.Helper()
-			_, err := fmt.Fprintln(stdin, `cd "$HOME"; echo "$SPACE_NAME:$SPACE_ROOT"; exit 7`)
+			_, err := fmt.Fprintln(stdin, `spaces doctor --env && cd "$HOME"; echo "$SPACE_NAME:$SPACE_ROOT"; exit 7`)
 			must(t, err)
 			must(t, stdin.Close())
+			if !lines.Scan() || lines.Text() != "matching" {
+				t.Fatalf("wrong active identity in %s", name)
+			}
 			if !lines.Scan() || lines.Text() != name+":"+root {
 				t.Fatal("changing directories changed activation")
 			}

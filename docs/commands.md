@@ -58,6 +58,20 @@ Use an absolute path, a path relative to the root, or a name on the parent's
 `PATH`. Spaces passes each argument after the program name unchanged.
 It does not start a shell. Your calling shell still processes unquoted text.
 
+Run `spaces doctor --env [TARGET]` to compare the current environment with
+the approved settings. This check does not start a process or change files.
+It reports each missing or mismatched key and a corrective action, without
+printing values. With `--json`, read `items[].key`, `reason` and `action`.
+The result in `data` is:
+
+- `matching` (exit 0): both space variables and all declared settings match.
+- `inactive` (exit 1): both space variables are absent.
+- `conflicting` (exit 1): at least one space variable is present but the
+  environment does not match.
+
+If approval is missing or stale, the check stops before comparison (exit 2).
+A match does not prove that files or accounts are isolated.
+
 All activation commands use these selectors:
 
 - With no selector, use the nearest enclosing space, as `current` does.
@@ -91,6 +105,9 @@ move or replacement. Spaces needs a filesystem that reports the directory
 creation time. It keeps approval digests in `$XDG_STATE_HOME/spaces/approvals`
 (default `~/.local/state/spaces/approvals`). Keep this directory private and
 outside all spaces. Do not commit or copy approvals.
+The child does not inherit `XDG_STATE_HOME` or `SPACES_HOME`. If you use
+custom locations, supply them to the diagnostic command in the child
+or use an exact target path and the original state directory.
 
 `open` runs `/bin/bash --noprofile --norc -i` with the [declared settings](declaration.md#environment).
 It skips personal startup scripts and Readline settings. Bash uses no history

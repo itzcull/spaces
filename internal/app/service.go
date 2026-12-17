@@ -15,6 +15,7 @@ type Service struct {
 	Journals  Journals
 	Approvals Approvals
 	Processes Processes
+	LookupEnv func(string) (string, bool)
 	Hooks     GitHooks
 	Locations Locations
 	Files     Files

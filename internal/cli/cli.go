@@ -64,6 +64,7 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
+	"env":       {"doctor"},
 	"move":      {"migration generate"},
 	"template":  {"content create"},
 	"folder":    {"content create"},
@@ -119,6 +120,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags.SetOutput(os.Stderr)
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
 	flags.BoolVar(&o.Recursive, "recursive", false, "Include nested spaces for list, plan, check or sync")
+	checkEnv := flags.Bool("env", false, "Compare the current environment with an approved space (doctor only)")
 	help := flags.BoolP("help", "h", false, "Show usage")
 	version := flags.Bool("version", false, "Show version")
 	flags.BoolVar(&o.json, "json", false, "Return one JSON result")
@@ -198,6 +200,10 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		return nil, flagErr
 	}
 	switch o.Command {
+	case "doctor":
+		if *checkEnv {
+			o.Command = "doctor --env"
+		}
 	case "exec":
 		dash := flags.ArgsLenAtDash()
 		if dash < 1 {

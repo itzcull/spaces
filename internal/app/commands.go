@@ -54,7 +54,7 @@ func (svc Service) Run(request Request) Report {
 
 func (o execution) run() (bool, error) {
 	switch o.Command {
-	case "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+	case "doctor --env", "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":
 	default:
@@ -79,14 +79,14 @@ func (o execution) run() (bool, error) {
 		return false, errors.New("unsupported recursive operation")
 	}
 	switch o.Command {
-	case "env", "exec", "open", "trust", "untrust":
+	case "doctor --env", "env", "exec", "open", "trust", "untrust":
 		if o.ConfigPath != "" {
 			return false, SelectorError("--config does not apply to %s", o.Command)
 		}
 		if o.Command == "trust" || o.Command == "untrust" {
 			return false, o.manageTrust()
 		}
-		return false, o.runTrusted()
+		return o.runTrusted()
 	}
 	target := o.Path
 	creating := o.Command == "init" || o.Command == "adopt"
