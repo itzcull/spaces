@@ -1,0 +1,99 @@
+package tests_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestActivationPathsSelectOnlyTheSpecifiedRoot(t *testing.T) {
+	s := start(t)
+	write(t, "field notes/spaces.json", study)
+	root := filepath.Join(s.base, "field notes")
+	for _, selector := range []string{"./field notes", root} {
+		got, err := s.service.ResolveActivation(selector)
+		must(t, err)
+		if got.Name != "study" || got.Path != root {
+			t.Fatalf("%q selected %+v", selector, got)
+		}
+	}
+	write(t, "field notes/src/file", "")
+	if _, err := s.service.ResolveActivation("./field notes/src"); err == nil {
+		t.Fatal("explicit path selected a parent space")
+	}
+	absent(t, "field notes/Notes", "field notes/.spaces", "state")
+}
+
+func TestActivationWithoutASelectorFindsTheNearestSpace(t *testing.T) {
+	s := start(t)
+	write(t, "spaces.json", study)
+	write(t, "nested/spaces.json", study)
+	write(t, "nested/src/file", "")
+	t.Chdir("nested/src")
+
+	got, err := s.service.ResolveActivation("")
+	must(t, err)
+	if got.Path != filepath.Join(s.base, "nested") {
+		t.Fatalf("selected %+v", got)
+	}
+	write(t, "../spaces.json", "not JSON")
+	if _, err := s.service.ResolveActivation(""); err == nil {
+		t.Fatal("skipped a broken declaration")
+	}
+}
+
+func TestActivationIDsSelectOnlyTheConfiguredSpacesHome(t *testing.T) {
+	s := start(t)
+	t.Setenv("HOME", filepath.Join(s.base, "home"))
+	t.Setenv("SPACES_HOME", filepath.Join(s.base, "other spaces"))
+	for _, dir := range []string{"study", "home/spaces/study", "other spaces/study"} {
+		write(t, dir+"/spaces.json", study)
+	}
+
+	if got := s.run(0, "root", "study").out; got != filepath.Join(s.base, "study")+"\n" {
+		t.Fatalf("root changed selectors: %q", got)
+	}
+	for _, base := range []string{"other spaces", "home/spaces"} {
+		if base == "home/spaces" {
+			must(t, os.Unsetenv("SPACES_HOME"))
+		}
+		got, err := s.service.ResolveActivation("study")
+		must(t, err)
+		if got.Name != "study" || got.Path != filepath.Join(s.base, base, "study") {
+			t.Fatalf("expected study under %s, selected %+v", base, got)
+		}
+	}
+}
+
+func TestActivationIDsNeverSubstituteAnotherSpace(t *testing.T) {
+	s := start(t)
+	t.Setenv("SPACES_HOME", filepath.Join(s.base, "spaces"))
+	write(t, "spaces/relay/spaces.json", study)
+	write(t, "spaces/archive/study/spaces.json", study)
+	write(t, "study/spaces.json", study)
+	write(t, "Bad ID/spaces.json", study)
+
+	for _, selector := range []string{"study", "relay", "Bad ID", "spaces/../study"} {
+		if got, err := s.service.ResolveActivation(selector); err == nil {
+			t.Errorf("%q unexpectedly selected %+v", selector, got)
+		}
+	}
+}
+
+func TestActivationIDsRequireAnAbsoluteUnlinkedBaseAndSpace(t *testing.T) {
+	s := start(t)
+	write(t, "study/spaces.json", study)
+	write(t, "outside/study/spaces.json", study)
+	must(t, os.Symlink("outside", "linked-home"))
+	must(t, os.Mkdir("linked-root", 0755))
+	must(t, os.Symlink("../outside/study", "linked-root/study"))
+	must(t, os.MkdirAll("linked-file/study", 0755))
+	must(t, os.Symlink("../../outside/study/spaces.json", "linked-file/study/spaces.json"))
+
+	for _, home := range []string{"", "outside", s.base + "/linked-home", s.base + "/linked-root", s.base + "/linked-file"} {
+		t.Setenv("SPACES_HOME", home)
+		if got, err := s.service.ResolveActivation("study"); err == nil {
+			t.Errorf("SPACES_HOME=%q unexpectedly selected %+v", home, got)
+		}
+	}
+}

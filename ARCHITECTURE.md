@@ -38,6 +38,23 @@ function or a general wrapper around `os` or `exec`.
 | Layout and recovery | [Layout matching](internal/app/evolution.go) and [local history](internal/app/migrations.go) determine eligible moves. The [workspace adapter](internal/workspace/migrations.go) executes them. | [Migrations](tests/migrations.sh), [evolution](tests/evolution.sh) |
 | Recursive commands | [Tree sync](internal/app/tree.go) finds nested spaces and checks existing roots before writes. The [CLI](internal/cli/presentation.go) converts reports into text, JSON and exit codes. [Main](main.go) supplies adapters. | [Tree](tests/tree.sh), [CLI automation](tests/cli.sh) |
 
+## Activation selectors
+
+[Activation lookup](internal/app/activation.go) is internal. It does not start a
+shell or change how [existing commands](docs/commands.md) select a space.
+
+- With no selector, use the nearest enclosing space, as `current` does.
+- For an exact directory, use an absolute path, `.` or `..`, or a path that
+  starts with `./` or `../`. The folder name can differ from the declared name.
+- Otherwise, require a [space name](docs/declaration.md#fields) as the ID.
+  For `study`, read only `$SPACES_HOME/study/spaces.json`. If `SPACES_HOME`
+  is unset, use `~/spaces`. Require an absolute base directory and an exact
+  match between the ID and the declared name. Reject symbolic links at the
+  base directory, the named directory or the declaration.
+
+Never scan for a name or try another selector after a failure. See the
+[selector tests](tests/activation_test.go).
+
 ## How to verify changes
 
 - **Fast feedback:** From the repository root, run `go vet ./... && go test -count=1 ./...`

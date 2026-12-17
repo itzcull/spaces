@@ -20,6 +20,7 @@ func (m *memorySpace) service() app.Service {
 	return app.Service{Layouts: memoryLayouts{space: m}, Files: m, Locations: m, Locks: m, Journals: m}
 }
 
+func (m *memorySpace) SpacesHome() (string, error)          { return "spaces", nil }
 func (m *memorySpace) Absolute(p string) (string, error)    { return path.Clean(p), nil }
 func (m *memorySpace) Canonical(p string) (string, error)   { return p, nil }
 func (m *memorySpace) SameFile(a, b fs.FileInfo) bool       { return a.Sys() == b.Sys() }

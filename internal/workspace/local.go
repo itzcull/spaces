@@ -9,6 +9,21 @@ import (
 
 type Local struct{}
 
+func (Local) SpacesHome() (string, error) {
+	base, ok := os.LookupEnv("SPACES_HOME")
+	if !ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(home, "spaces")
+	}
+	if !filepath.IsAbs(base) {
+		return "", errors.New("SPACES_HOME must be an absolute directory")
+	}
+	return base, nil
+}
+
 func (Local) Absolute(path string) (string, error)               { return filepath.Abs(path) }
 func (Local) Stat(path string) (os.FileInfo, error)              { return os.Stat(path) }
 func (Local) SameFile(a, b os.FileInfo) bool                     { return os.SameFile(a, b) }
