@@ -27,8 +27,10 @@ func start(t *testing.T) session {
 	t.Chdir(base)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))
 	local := workspace.Local{}
+	store := journal.Store{}
 	return session{t, base, app.Service{
-		Locations: local, Layouts: local, Files: local, Locks: local, Hooks: local, Journals: journal.Store{}, Approvals: journal.Store{},
+		Locations: local, Layouts: local, Files: local, Locks: local, Hooks: local,
+		Journals: store, Approvals: store, Shell: local,
 	}}
 }
 

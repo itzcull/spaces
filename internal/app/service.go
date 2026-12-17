@@ -14,9 +14,14 @@ type Service struct {
 	Locks     RootLocker
 	Journals  Journals
 	Approvals Approvals
+	Shell     Shell
 	Hooks     GitHooks
 	Locations Locations
 	Files     Files
+}
+
+type Shell interface {
+	OpenShell(Activation) (int, error)
 }
 
 type Approvals interface {

@@ -3,6 +3,7 @@ package app
 type Report struct {
 	Root, Source, Phase string
 	Changed, Drift      bool
+	ChildExitCode       int
 	Err                 error
 	NotProcessed        []string
 	Data                any

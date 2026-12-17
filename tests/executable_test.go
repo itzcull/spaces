@@ -38,6 +38,8 @@ func TestExecutable(t *testing.T) {
 	if log, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
 		t.Fatalf("build spaces: %v\n%s", err, log)
 	}
+	t.Run("refuses to open invalid or untrusted spaces", func(t *testing.T) { testRejectedOpen(t, bin) })
+	t.Run("opens independent interactive shells", func(t *testing.T) { testOpen(t, bin) })
 	t.Run("reports the installed module version", func(t *testing.T) {
 		info, err := buildinfo.ReadFile(bin)
 		must(t, err)

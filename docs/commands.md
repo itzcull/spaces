@@ -37,6 +37,11 @@ retrying. Use `spaces list --recursive .` to select one local tree.
 
 ## Activation
 
+Run `spaces open [TARGET]` to start interactive Bash at a trusted root.
+Type `exit` to return to the original directory and environment. Changing
+directories inside the shell does not activate another space. Opening a
+space does not run sync or install anything.
+
 Use `spaces trust [TARGET]` to approve a space after you review its
 `spaces.json`. Use `spaces untrust [TARGET]` to revoke approval.
 Neither command starts a shell. Both print the absolute root on success.
@@ -58,6 +63,11 @@ For example, with the default base directory:
 ```sh
 spaces config show ~/spaces/study
 spaces trust study
+spaces open study
+# In the child shell:
+echo "$SPACE_NAME: $SPACE_ROOT"
+exit
+# Back in the parent shell:
 spaces untrust study
 ```
 
@@ -68,8 +78,13 @@ creation time. It keeps approval digests in `$XDG_STATE_HOME/spaces/approvals`
 (default `~/.local/state/spaces/approvals`). Keep this directory private and
 outside all spaces. Do not commit or copy approvals.
 
-Activation protects the parent settings `HOME`, `PATH`, `TERM`, `LANG` and
-`LC_CTYPE`. It also rejects [overrides](../internal/app/activation.go) of
+Spaces runs `/bin/bash --noprofile --norc -i` with the [declared settings](declaration.md#environment).
+It skips personal startup scripts and Readline settings. Bash uses no history
+file unless you declare `HISTFILE`. If you do, use a private, untracked file.
+The parent must provide an absolute `HOME`.
+
+Only `HOME`, `PATH`, `TERM`, `LANG` and `LC_CTYPE` pass from the parent.
+Activation protects these names and rejects [overrides](../internal/app/activation.go) of
 shell startup, loader and state location settings. This check applies to
 activation, not to structural validation. Approval is not a filesystem sandbox.
 
@@ -109,6 +124,10 @@ You can repeat either command. Uninstall removes only the unchanged
 Spaces hook. It works even if you removed or broke `spaces.json`.
 
 ## Automation
+
+`open` uses the terminal directly. It does not support `--json`.
+It returns the shell's normal exit status. If selection, approval or launch
+fails, it returns 2 without running a command in the space.
 
 Read `outcome` on the command and on each recursive result. The values are
 `success` (0), `drift` (1), `failure` (2) and `partial` (2). Partial means

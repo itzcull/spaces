@@ -21,9 +21,10 @@ func cliVersion() string {
 
 func main() {
 	local := workspace.Local{}
+	store := journal.Store{}
 	service := app.Service{
 		Layouts: local, Locations: local, Files: local, Locks: local,
-		Journals: journal.Store{}, Approvals: journal.Store{}, Hooks: local,
+		Journals: store, Approvals: store, Hooks: local, Shell: local,
 	}
 	os.Exit(cli.Run(service, os.Args[1:], cliVersion()))
 }

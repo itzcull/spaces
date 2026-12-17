@@ -13,6 +13,8 @@ field and a `Findings` heading in every note.
   break your rules. It leaves your files unchanged.
 - `spaces plan` previews missing folders and conflicts. `spaces sync` creates
   required folders. It never moves, rewrites, or deletes your files.
+- [`spaces open`](docs/commands.md#activation) starts an interactive shell
+  with a trusted space's settings. Type `exit` to return to your shell.
 - With a [template](docs/declaration.md#creating-files), `spaces content create`
   can start a new note with the required headings and a matching filename.
 
