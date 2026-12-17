@@ -11,11 +11,14 @@ import (
 	"github.com/itzcull/spaces/internal/resource"
 )
 
+type environment map[string]string
+
 type config struct {
 	Version     int                     `json:"version"`
 	Name        string                  `json:"name"`
 	Description string                  `json:"description,omitempty"`
 	Root        string                  `json:"root"`
+	Environment environment             `json:"environment,omitzero"`
 	NamingRules map[string]string       `json:"namingRules,omitzero"`
 	Types       map[string]*contentType `json:"types"`
 	Exclude     []string                `json:"exclude,omitzero"`
@@ -48,6 +51,7 @@ type fileTemplate struct {
 	Filename string `json:"filename"`
 }
 
+var variablePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 var extensionPattern = regexp.MustCompile(`^[A-Za-z0-9]+(\.[A-Za-z0-9]+)*$`)
 var filenamePattern = regexp.MustCompile(`^([^{}/\\\x00-\x1f\x7f-\x9f]|\{(date|slug|number)\})+$`)
@@ -174,6 +178,22 @@ func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 		template := t.Templates[key]
 		if !namePattern.MatchString(key) || !resource.SafePath(template.Source) || !filenamePattern.MatchString(template.Filename) {
 			return fmt.Errorf("templates.%s: expected a valid name, safe source %q and filename pattern %q", key, template.Source, template.Filename)
+		}
+	}
+	return nil
+}
+
+func (c *config) validateEnvironment() error {
+	for _, key := range sortedKeys(c.Environment) {
+		if !variablePattern.MatchString(key) {
+			return fmt.Errorf("environment: invalid variable name %q", key)
+		}
+		switch key {
+		case "SPACE_ROOT", "SPACE_NAME", "HOME":
+			return fmt.Errorf("environment: reserved variable %q", key)
+		}
+		if strings.ContainsRune(c.Environment[key], 0) {
+			return fmt.Errorf("environment.%s: NUL is not allowed", key)
 		}
 	}
 	return nil
@@ -347,6 +367,9 @@ func Resolve(data []byte) (manifest, error) {
 		if !resource.SafePath(p) {
 			return m, fmt.Errorf("unsafe exclude path %q", p)
 		}
+	}
+	if err := c.validateEnvironment(); err != nil {
+		return m, err
 	}
 	if err := c.validateTypes(); err != nil {
 		return m, err

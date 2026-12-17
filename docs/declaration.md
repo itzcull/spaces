@@ -41,6 +41,33 @@ and the keys of types, naming rules and templates. Start with a lowercase letter
 }
 ```
 
+### Environment
+
+Use the optional [environment map](../adrs/ADR-0008-declared-environment.md)
+for non-secret settings. Upgrade all readers before adding it. Older versions
+reject the field.
+
+```json
+{
+  "version": 1,
+  "name": "study",
+  "root": "workspace",
+  "environment": {
+    "PROJECT_DIR": "${SPACE_ROOT}/field notes",
+    "PROJECT_LABEL": "${SPACE_NAME}",
+    "PREFIX": ""
+  },
+  "types": {"workspace": {"kind": "folder"}}
+}
+```
+
+Start a variable name with an ASCII letter or underscore. Continue with
+ASCII letters, digits or underscores. Do not set `SPACE_ROOT`, `SPACE_NAME`
+or `HOME`. Use string values. An empty string is valid. A NUL character is not.
+
+Configuration output and snapshots keep the declared strings. Validation
+does not set variables or run commands. Nested spaces do not inherit settings.
+
 ### Naming rules
 
 Each type has a `kind`: `file` or `folder`. Both kinds can restrict names.

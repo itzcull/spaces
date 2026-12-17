@@ -31,6 +31,29 @@ func TestInvalidDeclarationsIdentifyTheProblemBeforeWriting(t *testing.T) {
 	absent(t, "unsafe", "external")
 }
 
+func TestEnvironmentErrorsIdentifyTheKeyWithoutPrintingItsValue(t *testing.T) {
+	s := start(t)
+	for _, tc := range []struct{ settings, key string }{
+		{`{"not-valid":"hidden"}`, "not-valid"},
+		{`{"HOME":"hidden"}`, "HOME"},
+		{`{"LABEL":"hidden\u0000"}`, "LABEL"},
+		{`{"LABEL":["hidden"]}`, "LABEL"},
+		{`{"LABEL":{"hidden":null}}`, "LABEL"},
+		{`{"LABEL":"hidden","LABEL":""}`, "LABEL"},
+	} {
+		write(t, "spaces.json", strings.TrimSuffix(study, "}")+`,"environment":`+tc.settings+"}")
+		for _, message := range []string{
+			s.run(2, "config", "validate").err,
+			s.json(2, "config", "validate").Error,
+		} {
+			contains(t, message, "environment", tc.key)
+			if strings.Contains(message, "hidden") {
+				t.Fatal("environment error disclosed a value")
+			}
+		}
+	}
+}
+
 const research = `{
   "version":1,"name":"study","root":"root","namingRules":{"word":"[a-z]+"},"types":{
     "root":{"kind":"folder","requires":{"Client Work":"work"}},
@@ -91,6 +114,30 @@ func TestInitCopiesAReviewedDeclarationForAPathWithSpaces(t *testing.T) {
 	}
 	folders(t, "design room/Client Work/Notes")
 	s.run(0, "check", "design room")
+}
+
+func TestEnvironmentSettingsStayLocalAndUnresolvedInConfiguration(t *testing.T) {
+	s := start(t)
+	t.Setenv("PROJECT_DIR", "parent")
+	const input = `{"version":1,"name":"study","root":"root","types":{"root":{"kind":"folder"}},
+		"environment":{"PROJECT_DIR":"${SPACE_ROOT}/field notes","LABEL":"","TEXT":"$(touch unexpected)"}}`
+	write(t, "input", input)
+	s.run(0, "init", "field site", "--config", "input")
+	s.run(0, "config", "validate", "field site")
+	equalJSON(t, string(s.json(0, "config", "show", "field site").Data), input)
+	equalJSON(t, read(t, "field site/.spaces/snapshot.json"), input)
+	write(t, "field site/nested/spaces.json", study)
+	equalJSON(t, string(s.json(0, "config", "show", "field site/nested").Data), study)
+	if os.Getenv("PROJECT_DIR") != "parent" {
+		t.Fatal("reading the declaration changed the process environment")
+	}
+	absent(t, "unexpected", "field site/unexpected")
+
+	write(t, "field site/spaces.json", strings.Replace(input, "field notes", "reports", 1))
+	changes := s.json(0, "config", "diff", "field site").Items
+	if len(changes) != 1 || changes[0]["key"] != "environment" {
+		t.Fatalf("environment change: %+v", changes)
+	}
 }
 
 func TestConfigDiffShowsAnEditToASharedNamingRule(t *testing.T) {

@@ -36,7 +36,10 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const file = base + `,"note":{"kind":"file",`
 	const note = file + `"extensions":["md"],"name":"example",`
 	const named = v1 + `"namingRules":{"slug":"[a-z]+"},"root":"home","types":{`
+	const environment = base + `},"environment":`
 	valid := []string{
+		environment + `{}}`,
+		environment + `{"_local2":"","Root":"${SPACE_ROOT}/field notes"}}`,
 		file + `"extensions":["md"],"name":"["}}}`,
 		named + `"home":{"kind":"folder","namingRule":{"$ref":"#/namingRules/slug"},"accepts":["note"]},"note":{"kind":"file","namingRule":{"$ref":"#/namingRules/slug"},"extensions":["md"]}}}`,
 		base + `}}`,
@@ -74,6 +77,13 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		note + `"templates":{"daily":{"source":"../note","filename":"x"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"{unknown}"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"a/{slug}"}}}}}`,
+	}
+	for _, settings := range []string{
+		`null`, `[]`, `"text"`, `{"":""}`, `{"1A":""}`, `{"A-B":""}`, `{"A\n":""}`,
+		`{"SPACE_NAME":"other"}`, `{"SPACE_ROOT":"."}`, `{"HOME":"."}`,
+		`{"A":null}`, `{"A":true}`, `{"A":3}`, `{"A":[]}`, `{"A":{}}`, `{"A":"a\u0000b"}`,
+	} {
+		invalid = append(invalid, environment+settings+`}`)
 	}
 	for _, rule := range []string{
 		`"["`, `null`, `[]`, `42`, `{}`, `{"$ref":1}`, `{"$ref":"slug"}`,

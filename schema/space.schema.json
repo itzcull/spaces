@@ -14,6 +14,14 @@
     },
     "name": {"$ref": "#/$defs/name"},
     "description": {"type": "string"},
+    "environment": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "not": {"enum": ["SPACE_ROOT", "SPACE_NAME", "HOME"]}
+      },
+      "additionalProperties": {"type": "string", "not": {"pattern": "\u0000"}}
+    },
     "root": {"$ref": "#/$defs/name"},
     "namingRules": {
       "type": "object",

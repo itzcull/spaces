@@ -20,6 +20,10 @@ func scanValue(d *json.Decoder, field string, typ reflect.Type, depth int) error
 		return fmt.Errorf("JSON nesting exceeds schema depth")
 	}
 	token, err := d.Token()
+	settings := typ == reflect.TypeFor[environment]()
+	if settings && (err != nil || token != json.Delim('{')) {
+		return fmt.Errorf("%s: expected an object of environment variables", field)
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", field, err)
 	}
@@ -40,6 +44,14 @@ func scanValue(d *json.Decoder, field string, typ reflect.Type, depth int) error
 					return fmt.Errorf("%s: duplicate key %q", field, key)
 				}
 				seen[key] = true
+			}
+			// Descending into a malformed setting could expose its contents in an error path.
+			if settings {
+				value, err := d.Token()
+				if _, ok := value.(string); err != nil || !ok {
+					return fmt.Errorf("%s.%q: expected a string", field, key)
+				}
+				continue
 			}
 			var child reflect.Type
 			if typ != nil && typ != reflect.TypeFor[json.RawMessage]() {
