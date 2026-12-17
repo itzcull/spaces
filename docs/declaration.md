@@ -65,7 +65,7 @@ Start a variable name with an ASCII letter or underscore. Continue with
 ASCII letters, digits or underscores. Do not set `SPACE_ROOT`, `SPACE_NAME`
 or `HOME`. Use string values. An empty string is valid. A NUL character is not.
 
-[Activation lookup](../ARCHITECTURE.md#activation-selectors) supplies
+[Activation lookup](commands.md#activation) supplies
 `SPACE_ROOT` (the absolute root directory) and `SPACE_NAME` (the declared
 name), even if you omit `environment`. It replaces only the exact text
 `${SPACE_ROOT}` and `${SPACE_NAME}` in a single pass. It leaves other text,

@@ -19,6 +19,17 @@ type record struct {
 	path, identityHint string
 }
 
+func stateHome() (string, error) {
+	if base := os.Getenv("XDG_STATE_HOME"); base != "" {
+		return base, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".local", "state"), nil
+}
+
 func (Store) Open(root string) (app.Journal, error) {
 	s := record{}
 	result := app.Journal{Save: s.save}
@@ -32,13 +43,9 @@ func (Store) Open(root string) (app.Journal, error) {
 	if !utf8.ValidString(root) {
 		return app.Journal{}, fmt.Errorf("invalid UTF-8 in root: %q", root)
 	}
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return app.Journal{}, err
-		}
-		base = filepath.Join(home, ".local", "state")
+	base, err := stateHome()
+	if err != nil {
+		return app.Journal{}, err
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	// Keep the previous journal key. Birth time can veto reused inodes, not grant ownership.

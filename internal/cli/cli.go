@@ -37,6 +37,8 @@ var commands = map[string]string{
 	"migration plan":     "Check pending moves and references without writing",
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
+	"trust":              "Approve the reviewed space for activation",
+	"untrust":            "Revoke local approval for activation",
 	"current":            "Print the name of the nearest enclosing space",
 	"root":               "Print the absolute path of the nearest enclosing space",
 	"list":               "Show the selected space. Use --recursive to include nested spaces",
@@ -65,6 +67,9 @@ var flagCommands = map[string][]string{
 }
 
 func supportsFlag(command, name string) bool {
+	if name == "config" && (command == "trust" || command == "untrust") {
+		return false
+	}
 	allowed := flagCommands[name]
 	if len(allowed) == 0 || command == "" {
 		return true

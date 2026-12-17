@@ -1,9 +1,10 @@
 # Commands
 
-Use `spaces COMMAND [PATH]`. The default is the current directory.
+For [activation](#activation), use a selector instead of PATH or `--config`.
+For other commands, use `spaces COMMAND [PATH]`. The default is the current directory.
 For commands with a required argument, use `--config PATH` to select
 the space. The parent directory of the file is the space root.
-Except for `hooks uninstall`, commands require a declaration or create one.
+Except for `hooks uninstall` and `untrust` by path, commands require a declaration or create one.
 An empty selector is an error.
 For init and adopt, specify a target and use `--config INPUT` to copy a
 reviewed declaration into the root. For other commands, `--config` selects
@@ -22,7 +23,7 @@ a file named `spaces.json`.
 | sync | Create missing required folders. Never move or change user files. |
 | doctor | Diagnose the selected root. Use `check --recursive` to check child contents. |
 
-Only `current` and `root` search parent directories. They start at PATH or
+`current` and `root` search parent directories. They start at PATH or
 the current directory and stop at the first `spaces.json`. If that file is
 invalid or a symbolic link, the command fails instead of selecting a parent.
 Use `--config` to select an exact declaration without searching.
@@ -33,6 +34,44 @@ Only list, plan, sync and check support `--recursive`. Use
 Recursive sync checks the tree before writing.
 It is not one transaction. If it stops, inspect each reported root before
 retrying. Use `spaces list --recursive .` to select one local tree.
+
+## Activation
+
+Use `spaces trust [TARGET]` to approve a space after you review its
+`spaces.json`. Use `spaces untrust [TARGET]` to revoke approval.
+Neither command starts a shell. Both print the absolute root on success.
+
+- With no selector, use the nearest enclosing space, as `current` does.
+- For an exact directory, use an absolute path, `.` or `..`, or a path that
+  starts with `./` or `../`. The folder name can differ from the declared name.
+- Otherwise, require a [space name](declaration.md#fields) as the ID.
+  For `study`, read only `$SPACES_HOME/study/spaces.json`. If `SPACES_HOME`
+  is unset, use `~/spaces`. Require an absolute base directory and an exact
+  match between the ID and the declared name. Reject symbolic links at the
+  base directory, the named directory or the declaration.
+
+Never scan for a name or try another selector after a failure.
+If the declaration is broken, revoke approval with an exact path.
+
+For example, with the default base directory:
+
+```sh
+spaces config show ~/spaces/study
+spaces trust study
+spaces untrust study
+```
+
+[Approval](../adrs/ADR-0009-activation-trust.md) applies only to the exact
+declaration bytes and checkout. Review and approve again after an edit,
+move or replacement. Spaces needs a filesystem that reports the directory
+creation time. It keeps approval digests in `$XDG_STATE_HOME/spaces/approvals`
+(default `~/.local/state/spaces/approvals`). Keep this directory private and
+outside all spaces. Do not commit or copy approvals.
+
+Activation protects the parent settings `HOME`, `PATH`, `TERM`, `LANG` and
+`LC_CTYPE`. It also rejects [overrides](../internal/app/activation.go) of
+shell startup, loader and state location settings. This check applies to
+activation, not to structural validation. Approval is not a filesystem sandbox.
 
 ## Configuration and resources
 

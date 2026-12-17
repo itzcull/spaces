@@ -13,9 +13,16 @@ type Service struct {
 	Layouts   LayoutStore
 	Locks     RootLocker
 	Journals  Journals
+	Approvals Approvals
 	Hooks     GitHooks
 	Locations Locations
 	Files     Files
+}
+
+type Approvals interface {
+	Approve(root, digest string) error
+	Revoke(root string) error
+	Approved(root, digest string) (bool, error)
 }
 
 type GitHooks interface {

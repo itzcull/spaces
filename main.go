@@ -23,7 +23,7 @@ func main() {
 	local := workspace.Local{}
 	service := app.Service{
 		Layouts: local, Locations: local, Files: local, Locks: local,
-		Journals: journal.Store{}, Hooks: local,
+		Journals: journal.Store{}, Approvals: journal.Store{}, Hooks: local,
 	}
 	os.Exit(cli.Run(service, os.Args[1:], cliVersion()))
 }

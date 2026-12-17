@@ -40,20 +40,10 @@ function or a general wrapper around `os` or `exec`.
 
 ## Activation selectors
 
-[Activation lookup](internal/app/activation.go) is internal. It does not start a
-shell or change how [existing commands](docs/commands.md) select a space.
-
-- With no selector, use the nearest enclosing space, as `current` does.
-- For an exact directory, use an absolute path, `.` or `..`, or a path that
-  starts with `./` or `../`. The folder name can differ from the declared name.
-- Otherwise, require a [space name](docs/declaration.md#fields) as the ID.
-  For `study`, read only `$SPACES_HOME/study/spaces.json`. If `SPACES_HOME`
-  is unset, use `~/spaces`. Require an absolute base directory and an exact
-  match between the ID and the declared name. Reject symbolic links at the
-  base directory, the named directory or the declaration.
-
-Never scan for a name or try another selector after a failure. See the
-[selector tests](tests/activation_test.go).
+[Activation lookup](internal/app/activation.go) uses the [activation selectors](docs/commands.md#activation).
+The [approval store](internal/journal/approvals.go) is independent of sync and
+migration history. See the [trust decision](adrs/ADR-0009-activation-trust.md),
+[selector tests](tests/activation_test.go) and [trust tests](tests/trust_test.go).
 
 ## How to verify changes
 

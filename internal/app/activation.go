@@ -1,13 +1,18 @@
 package app
 
 import (
+	"errors"
+	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 type Activation struct {
 	Name, Path  string
 	Environment map[string]string
+	digest      string
 }
 
 func (svc Service) ResolveActivation(selector string) (Activation, error) {
@@ -37,10 +42,78 @@ func (svc Service) ResolveActivation(selector string) (Activation, error) {
 	if id != "" && m.Config.Name != id {
 		return Activation{}, SelectorError("%s declares %q, expected %q", m.Source, m.Config.Name, id)
 	}
+	for _, key := range sortedKeys(m.Config.Environment) {
+		if protectedSetting(key) {
+			return Activation{}, fmt.Errorf("environment.%s: cannot override a protected activation setting", key)
+		}
+	}
 	return Activation{
 		Name: m.Config.Name, Path: root,
 		Environment: m.Config.activationEnvironment(root),
+		digest:      m.digest,
 	}, nil
+}
+
+func (svc Service) TrustedActivation(selector string) (Activation, error) {
+	a, err := svc.ResolveActivation(selector)
+	if err != nil {
+		return Activation{}, err
+	}
+	approved, err := svc.Approvals.Approved(a.Path, a.digest)
+	if err != nil {
+		return Activation{}, err
+	}
+	if !approved {
+		return Activation{}, errors.New("space is not trusted; review spaces.json and run spaces trust")
+	}
+	return a, nil
+}
+
+func (o execution) manageTrust() error {
+	var a Activation
+	var err error
+	if o.Command == "untrust" && explicitPath(o.Path) {
+		a.Path, err = o.resolveTarget(o.Path)
+	} else {
+		a, err = o.ResolveActivation(o.Path)
+	}
+	if err != nil {
+		return err
+	}
+	o.out.Root = a.Path
+	if o.Command == "untrust" {
+		err = o.Approvals.Revoke(a.Path)
+	} else {
+		err = o.Approvals.Approve(a.Path, a.digest)
+	}
+	if err == nil {
+		o.data(a.Path)
+	}
+	return err
+}
+
+var inheritedSettings = []string{"HOME", "PATH", "TERM", "LANG", "LC_CTYPE"}
+
+func (a Activation) ChildEnvironment(lookup func(string) (string, bool)) map[string]string {
+	values := maps.Clone(a.Environment)
+	for _, key := range inheritedSettings {
+		if value, ok := lookup(key); ok {
+			values[key] = value
+		}
+	}
+	return values
+}
+
+func protectedSetting(key string) bool {
+	switch key {
+	case "SHELL", "ENV", "SHELLOPTS", "INPUTRC", "PROMPT_COMMAND", "PS0", "PS1", "PS2", "PS3", "PS4",
+		"IFS", "CDPATH", "GLOBIGNORE", "POSIXLY_CORRECT", "PWD", "OLDPWD", "SHLVL", "_", "TMOUT",
+		"MAIL", "MAILPATH", "MAILCHECK", "HISTSIZE", "HISTFILESIZE", "HISTCONTROL", "HISTIGNORE",
+		"TERMINFO", "TERMINFO_DIRS", "TERMCAP", "LOCPATH", "GCONV_PATH", "XDG_STATE_HOME", "SPACES_HOME":
+		return true
+	}
+	return slices.Contains(inheritedSettings, key) || strings.HasPrefix(key, "BASH") ||
+		strings.HasPrefix(key, "LD_") || strings.HasPrefix(key, "DYLD_")
 }
 
 func (c *config) activationEnvironment(root string) map[string]string {
