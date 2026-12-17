@@ -85,10 +85,11 @@ func (o execution) runTrusted() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if o.Command == "doctor --env" {
+		return o.diagnoseEnvironment(a), nil
+	}
 	o.out.Root = a.Path
 	switch o.Command {
-	case "doctor --env":
-		return o.diagnoseEnvironment(a), nil
 	case "env":
 		o.data(a.Environment)
 	case "open":

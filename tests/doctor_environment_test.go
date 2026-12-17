@@ -21,18 +21,21 @@ func TestDoctorEnvironmentReportsKeysWithoutValues(t *testing.T) {
 	}
 	inactive := s.run(1, "doctor", "--env", "study").out
 	contains(t, inactive, "inactive", "SPACE_ROOT", "SPACE_NAME", "missing", "spaces open")
-	t.Setenv("SPACE_NAME", "study")
-	t.Setenv("PROFILE", "active-private")
 	diagnose := func(code int) receipt {
 		t.Helper()
 		result := s.run(code, "doctor", "--env", "./study", "--json")
-		for _, value := range []string{"declared-private", "active-private", "host-private", "HOST_TOKEN"} {
+		for _, value := range []string{s.base, "declared-private", "active-private", "host-private", "HOST_TOKEN"} {
 			if strings.Contains(result.out+result.err+inactive, value) {
 				t.Fatal("diagnosis disclosed a setting")
 			}
 		}
 		return decodeReceipt(t, result, code)
 	}
+	if got := diagnose(1); string(got.Data) != `"inactive"` {
+		t.Fatal("expected an inactive environment")
+	}
+	t.Setenv("SPACE_NAME", "study")
+	t.Setenv("PROFILE", "active-private")
 	conflict := diagnose(1)
 	if string(conflict.Data) != `"conflicting"` || len(conflict.Items) != 3 {
 		t.Fatal("partial identity must conflict")
