@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -67,6 +68,19 @@ func TestFolderModeLimitsReportOnlyExcessBitsAndNeverChangeAccess(t *testing.T) 
 			t.Errorf("changed permissions or ownership at %s", path)
 		}
 	}
+}
+
+func TestFolderModeWarningsRemainVisibleDuringLayoutReview(t *testing.T) {
+	s := start(t)
+	write(t, "input", limitedFolders)
+	s.run(0, "init", "study", "--config", "input")
+	must(t, os.Chmod("study", 0755))
+	write(t, "study/spaces.json", strings.Replace(limitedFolders, "Notes", "Logs", 1))
+
+	contains(t, s.run(1, "check", "study").out, "ambiguous", "0750", "0755")
+	contains(t, s.run(1, "doctor", "study").out, "pending layout change", "0750", "0755")
+	folders(t, "study/Notes")
+	absent(t, "study/Logs")
 }
 
 type inaccessibleFolder struct{ app.Files }

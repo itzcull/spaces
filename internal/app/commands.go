@@ -249,6 +249,9 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 	if err != nil || opt.Command == "config diff" {
 		return false, err
 	}
+	for _, issue := range m.permissions {
+		opt.emit(issue)
+	}
 	if moves {
 		if opt.preflight {
 			return false, errors.New("unreviewed relocation")
@@ -356,9 +359,6 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 	}
 	if opt.Command == "check" || opt.Command == "doctor" {
 		for _, issue := range m.findings {
-			opt.emit(issue)
-		}
-		for _, issue := range m.permissions {
 			opt.emit(issue)
 		}
 		return len(m.findings) > 0 || len(m.permissions) > 0 || len(changes) > 0 || len(pending) > 0, nil
