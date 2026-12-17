@@ -109,7 +109,7 @@ func changesBetween(a, b *config) ([]Difference, error) {
 	if err := json.Unmarshal(pretty(b), &new); err != nil {
 		return nil, fmt.Errorf("decode current configuration: %w", err)
 	}
-	for _, k := range []string{"name", "description", "root", "environment", "namingRules", "types", "exclude"} {
+	for _, k := range []string{"name", "description", "root", "metadata", "environment", "namingRules", "types", "exclude"} {
 		if string(old[k]) != string(new[k]) {
 			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
 		}

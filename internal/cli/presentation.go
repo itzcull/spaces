@@ -171,6 +171,8 @@ func present(item any) (any, string) {
 			line += "\n" + string(b) + "\n"
 		}
 		return m, line
+	case app.MissingProperty:
+		return map[string]string{"property": v.Property, "reason": "missing_property"}, v.Property + ": missing_property"
 	case app.EnvironmentFinding:
 		return v, v.Key + ": " + v.Reason + "; " + v.Action
 	case app.Diagnostic:

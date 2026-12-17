@@ -41,6 +41,14 @@ and the keys of types, naming rules and templates. Start with a lowercase letter
 }
 ```
 
+### Space metadata
+
+Use [metadata](../adrs/ADR-0010-space-metadata.md) for non-secret labels.
+For example, add `"metadata": {"color": "#336699", "session-label": "Field notes"}`.
+Use type keys and string values. Empty strings are valid. NUL characters
+are not. Metadata remains literal in configuration and snapshots. It does
+not set variables or pass to nested spaces. Upgrade readers before use.
+
 ### Environment
 
 Use the optional [environment map](../adrs/ADR-0008-declared-environment.md)

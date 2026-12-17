@@ -38,7 +38,10 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const note = file + `"extensions":["md"],"name":"example",`
 	const named = v1 + `"namingRules":{"slug":"[a-z]+"},"root":"home","types":{`
 	const environment = base + `},"environment":`
+	const metadata = base + `},"metadata":`
 	valid := []string{
+		metadata + `{}}`,
+		metadata + `{"color":"#336699","session-label":""}}`,
 		environment + `{}}`,
 		environment + `{"_local2":"","Root":"${SPACE_ROOT}/field notes"}}`,
 		file + `"extensions":["md"],"name":"["}}}`,
@@ -78,6 +81,9 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		note + `"templates":{"daily":{"source":"../note","filename":"x"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"{unknown}"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"a/{slug}"}}}}}`,
+	}
+	for _, value := range []string{`null`, `[]`, `{"Color":"text"}`, `{"key":null}`, `{"key":1}`, `{"key":{}}`, `{"key":"a\u0000b"}`} {
+		invalid = append(invalid, metadata+value+`}`)
 	}
 	for _, settings := range []string{
 		`null`, `[]`, `"text"`, `{"":""}`, `{"1A":""}`, `{"A-B":""}`, `{"A\n":""}`,

@@ -30,6 +30,7 @@ type Reference struct {
 	Referrer, Target string
 	Line, Column     int
 }
+type MissingProperty struct{ Property string }
 type EnvironmentFinding struct {
 	Key    string `json:"key"`
 	Reason string `json:"reason"`

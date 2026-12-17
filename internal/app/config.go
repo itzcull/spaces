@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -82,6 +83,41 @@ func scanValue(d *json.Decoder, field string, typ reflect.Type, depth int) error
 		_, err = d.Token()
 	}
 	return err
+}
+
+func (o execution) getProperty() (bool, error) {
+	keys := strings.Split(o.Argument, ".")
+	if slices.Contains(keys, "") {
+		return false, SelectorError("expected a nonempty dot-separated property path")
+	}
+	m, err := o.selectManifest(o.Path)
+	if err != nil {
+		return false, err
+	}
+	o.out.Source, o.out.Root = m.Source, filepath.Dir(m.Source)
+	// Query the validated bytes, not the expanded config. An empty string
+	// can disappear on re-encoding, and imported definitions are not local.
+	var value any
+	if err := json.Unmarshal(m.declaration, &value); err != nil {
+		return false, err
+	}
+	for _, key := range keys {
+		object, ok := value.(map[string]any)
+		if !ok {
+			return false, fmt.Errorf("property %q: expected an object before %q", o.Argument, key)
+		}
+		value, ok = object[key]
+		if !ok {
+			o.emit(MissingProperty{Property: o.Argument})
+			return true, nil
+		}
+	}
+	text, ok := value.(string)
+	if !ok {
+		return false, fmt.Errorf("property %q is not a string", o.Argument)
+	}
+	o.data(text)
+	return false, nil
 }
 
 func decode(data []byte, v any) error {

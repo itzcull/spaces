@@ -1,6 +1,6 @@
 # Commands
 
-For [activation](#activation), use a selector instead of PATH or `--config`.
+For `get` and [activation](#activation), use a selector instead of PATH or `--config`.
 For other commands, use `spaces COMMAND [PATH]`. The default is the current directory.
 For commands with a required argument, use `--config PATH` to select
 the space. The parent directory of the file is the space root.
@@ -121,6 +121,18 @@ activation, not to structural validation. Approval is not a filesystem sandbox.
 
 ## Configuration and resources
 
+Run `spaces get PROPERTY [TARGET]` to read a string from the selected
+`spaces.json`. For example, use `spaces get metadata.color study --json`.
+Use [activation selectors](#activation) without granting trust. Separate
+object keys with dots. Spaces validates the declaration but does not
+expand variables, query the host environment for values or activate a shell.
+
+- Exit 0: read the string on stdout or in JSON `data`. An empty string
+  prints one newline.
+- Exit 1: a key is missing. JSON reports `missing_property` in `items[].reason`.
+- Exit 2: the declaration, selector or property path is invalid, or the
+  value is not a string. Arrays and keys containing dots are not supported.
+
 Run `spaces GROUP --help` for command syntax.
 
 | Group | Operations |
@@ -186,7 +198,7 @@ Exit 0 means the command succeeded. It does not mean every resource is current.
 - If recursive sync stops during execution, inspect each root in `items`. The optional `notProcessed` array lists later roots that did not run.
 - For rollback, `data.version` identifies the version. `data.restored` lists paths already restored. Always check the exit code before treating a partial result as success.
 
-Exit 1 reports drift on check or a warning that needs attention on doctor.
+Exit 1 reports drift on check, a warning on doctor or a missing property on get.
 Exit 2 reports invalid input or a failed operation. Use `--version` for the build.
 
 ### Failure codes

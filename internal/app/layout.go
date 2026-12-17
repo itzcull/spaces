@@ -18,6 +18,7 @@ type config struct {
 	Name        string                  `json:"name"`
 	Description string                  `json:"description,omitempty"`
 	Root        string                  `json:"root"`
+	Metadata    map[string]string       `json:"metadata,omitzero"`
 	Environment environment             `json:"environment,omitzero"`
 	Imports     map[string]typeImport   `json:"imports,omitempty"`
 	NamingRules map[string]string       `json:"namingRules,omitzero"`
@@ -371,6 +372,11 @@ func resolve(data []byte, root string, files ResourceReader) (manifest, error) {
 	for _, p := range c.Exclude {
 		if !resource.SafePath(p) {
 			return m, fmt.Errorf("unsafe exclude path %q", p)
+		}
+	}
+	for _, key := range sortedKeys(c.Metadata) {
+		if !namePattern.MatchString(key) || strings.ContainsRune(c.Metadata[key], 0) {
+			return m, fmt.Errorf("metadata.%q: expected a type key and a string without NUL", key)
 		}
 	}
 	if err := c.validateEnvironment(); err != nil {

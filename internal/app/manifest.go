@@ -15,7 +15,7 @@ type manifest struct {
 	Fresh       bool
 	Config      *config
 	Source      string
-	digest      string
+	declaration []byte
 	Directories []string
 	folders     map[string]string
 	files       map[string]string
@@ -86,7 +86,7 @@ func loadManifest(root string, opt execution) (manifest, error) {
 	}
 	m, err := resolve(data, root, opt.Files)
 	m.Source = local
-	m.digest = resource.Digest(data)
+	m.declaration = data
 	if err != nil {
 		return m, fmt.Errorf("%s: %w", local, err)
 	}

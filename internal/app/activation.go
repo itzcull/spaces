@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/itzcull/spaces/internal/resource"
 )
 
 type Activation struct {
@@ -15,7 +17,7 @@ type Activation struct {
 	digest      string
 }
 
-func (svc Service) ResolveActivation(selector string) (Activation, error) {
+func (svc Service) selectManifest(selector string) (manifest, error) {
 	var root, id string
 	var err error
 	switch {
@@ -30,18 +32,27 @@ func (svc Service) ResolveActivation(selector string) (Activation, error) {
 		id = selector
 		root, err = svc.namedRoot(id)
 	default:
-		return Activation{}, SelectorError("invalid space ID %q; use ./ for a relative path", selector)
+		return manifest{}, SelectorError("invalid space ID %q; use ./ for a relative path", selector)
 	}
 	if err != nil {
-		return Activation{}, err
+		return manifest{}, err
 	}
 	m, err := loadManifest(root, execution{Service: svc})
 	if err != nil {
-		return Activation{}, err
+		return manifest{}, err
 	}
 	if id != "" && m.Config.Name != id {
-		return Activation{}, SelectorError("%s declares %q, expected %q", m.Source, m.Config.Name, id)
+		return manifest{}, SelectorError("%s declares %q, expected %q", m.Source, m.Config.Name, id)
 	}
+	return m, nil
+}
+
+func (svc Service) ResolveActivation(selector string) (Activation, error) {
+	m, err := svc.selectManifest(selector)
+	if err != nil {
+		return Activation{}, err
+	}
+	root := filepath.Dir(m.Source)
 	for _, key := range sortedKeys(m.Config.Environment) {
 		if protectedSetting(key) {
 			return Activation{}, fmt.Errorf("environment.%s: cannot override a protected activation setting", key)
@@ -50,7 +61,7 @@ func (svc Service) ResolveActivation(selector string) (Activation, error) {
 	return Activation{
 		Name: m.Config.Name, Path: root,
 		Environment: m.Config.activationEnvironment(root),
-		digest:      m.digest,
+		digest:      resource.Digest(m.declaration),
 	}, nil
 }
 
