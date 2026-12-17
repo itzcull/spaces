@@ -43,6 +43,24 @@ func (opt Service) resolveTarget(target string) (string, error) {
 	return opt.Locations.Canonical(path)
 }
 
+func (svc Service) enclosingRoot(start string) (string, error) {
+	if _, err := svc.Locations.Stat(start); err != nil {
+		return "", err
+	}
+	for dir := start; ; dir = filepath.Dir(dir) {
+		_, err := svc.Files.Lookup(filepath.Join(dir, resource.Declaration))
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		if filepath.Dir(dir) == dir {
+			return "", fmt.Errorf("no %s in %s or its parents", resource.Declaration, start)
+		}
+	}
+}
+
 func loadManifest(root string, opt execution) (manifest, error) {
 	local := filepath.Join(root, resource.Declaration)
 	info, err := opt.Files.Lookup(local)

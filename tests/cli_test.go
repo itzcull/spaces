@@ -68,6 +68,50 @@ func TestRelativeAndAbsoluteDeclarationsSelectTheSameSpace(t *testing.T) {
 	equalJSON(t, string(relative.Data), read(t, "relay/spaces.json"))
 }
 
+func TestCurrentAndRootIdentifyTheNearestSpace(t *testing.T) {
+	s := start(t)
+	s.run(0, "init", "parent")
+	write(t, "parent/my project/spaces.json", study)
+	root := filepath.Join(s.base, "parent/my project")
+	must(t, os.MkdirAll("parent/my project/src/api", 0755))
+	t.Chdir("parent/my project/src/api")
+
+	if got := s.run(0, "current").out; got != "study\n" {
+		t.Fatalf("current: %q", got)
+	}
+	if got := s.run(0, "root").out; got != root+"\n" {
+		t.Fatalf("root: %q", got)
+	}
+	result := s.json(0, "current", "..")
+	if result.Root != root || result.Source != filepath.Join(root, "spaces.json") {
+		t.Fatalf("current: %+v", result)
+	}
+	equalJSON(t, string(result.Data), `"study"`)
+	if got := s.run(0, "current", "--config", "../../../spaces.json").out; got != "parent\n" {
+		t.Fatalf("explicit declaration: %q", got)
+	}
+	s.run(2, "root", "--config", "../spaces.json")
+	s.run(2, "root", "missing")
+	s.run(2, "list")
+	absent(t, "../../Notes", "../../.spaces")
+}
+
+func TestDiscoveryDoesNotSkipAnInvalidOrLinkedDeclaration(t *testing.T) {
+	s := start(t)
+	write(t, "spaces.json", study)
+	write(t, "nested/spaces.json", "not JSON")
+	contains(t, s.run(2, "current", "nested").err, "nested/spaces.json")
+	must(t, os.Remove("nested/spaces.json"))
+	must(t, os.Symlink("../spaces.json", "nested/spaces.json"))
+	contains(t, s.run(2, "root", "nested").err, "nested/spaces.json")
+}
+
+func TestDiscoveryOutsideASpaceReportsTheStartingDirectory(t *testing.T) {
+	s := start(t)
+	result := s.json(2, "current")
+	contains(t, result.Error, "spaces.json", s.base)
+}
+
 func TestInspectPlanAndCheckReportDriftWithoutWriting(t *testing.T) {
 	s := start(t)
 	write(t, "study/spaces.json", study)

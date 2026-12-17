@@ -53,7 +53,7 @@ func (svc Service) Run(request Request) Report {
 
 func (o execution) run() (bool, error) {
 	switch o.Command {
-	case "hooks install", "hooks uninstall", "list", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+	case "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":
 	default:
@@ -91,6 +91,12 @@ func (o execution) run() (bool, error) {
 	root, err := o.resolveTarget(target)
 	if err != nil {
 		return false, err
+	}
+	if (o.Command == "current" || o.Command == "root") && o.ConfigPath == "" {
+		root, err = o.enclosingRoot(root)
+		if err != nil {
+			return false, err
+		}
 	}
 	if o.Recursive {
 		return o.tree(root)
@@ -144,6 +150,12 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 	}
 	opt.out.Source = m.Source
 	switch opt.Command {
+	case "current":
+		opt.data(m.Config.Name)
+		return false, nil
+	case "root":
+		opt.data(root)
+		return false, nil
 	case "list":
 		opt.emit(SpaceNode{Name: m.Config.Name, Path: root})
 		return false, nil

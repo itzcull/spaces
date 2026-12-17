@@ -37,6 +37,8 @@ var commands = map[string]string{
 	"migration plan":     "Check pending moves and references without writing",
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
+	"current":            "Print the name of the nearest enclosing space",
+	"root":               "Print the absolute path of the nearest enclosing space",
 	"list":               "Show the selected space. Use --recursive to include nested spaces",
 	"hooks install":      "Install a Git pre-commit hook to check the working tree recursively",
 	"hooks uninstall":    "Remove the unchanged Spaces pre-commit hook",

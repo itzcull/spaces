@@ -11,6 +11,8 @@ a file named `spaces.json`.
 
 | Space command | Effect |
 | --- | --- |
+| current | Print the declared name of the nearest enclosing space. |
+| root | Print the absolute path of the nearest enclosing space. |
 | list | Print the selected space name and root path. Use `--recursive` to include nested spaces. |
 | init | Create a new root, declaration, snapshot and declared folders. Refuse an existing root. |
 | adopt | Record the [baseline](lifecycle.md#establish-a-baseline) without moving or installing content. Use `--dry-run` to preview it. |
@@ -19,6 +21,11 @@ a file named `spaces.json`.
 | check | Report drift without writing. |
 | sync | Create missing required folders. Never move or change user files. |
 | doctor | Diagnose the selected root. Use `check --recursive` to check child contents. |
+
+Only `current` and `root` search parent directories. They start at PATH or
+the current directory and stop at the first `spaces.json`. If that file is
+invalid or a symbolic link, the command fails instead of selecting a parent.
+Use `--config` to select an exact declaration without searching.
 
 Only list, plan, sync and check support `--recursive`. Use
 `spaces plan --recursive` to preview the work for each
