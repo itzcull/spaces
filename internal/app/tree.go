@@ -39,12 +39,41 @@ type spaceEntry struct {
 	dir                    bool
 }
 
+// A folded name alone cannot distinguish aliases from separate folders on
+// a case-sensitive filesystem.
+func (o execution) folderName(parent *contentType, path string, entry fs.DirEntry) (string, error) {
+	name := entry.Name()
+	if parent == nil || len(parent.children) == 0 || parent.children[name] != "" {
+		return name, nil
+	}
+	required := parent.requiredNames[resource.PathKey(name)]
+	if required == "" {
+		return name, nil
+	}
+	info, err := o.Files.Lookup(filepath.Join(filepath.Dir(path), required))
+	if errors.Is(err, fs.ErrNotExist) {
+		return name, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	actual, err := entry.Info()
+	if err != nil {
+		return "", err
+	}
+	if o.Locations.SameFile(info, actual) {
+		return required, nil
+	}
+	return name, nil
+}
+
 // A parent must not read even the declaration inside an unmanaged folder.
 func (o execution) walkSpace(root string, c *config, child func(string), visit func(spaceEntry) error) error {
 	if !c.Types[c.Root].managed() {
 		return nil
 	}
-	parents := map[string]string{".": c.Root}
+	type folder struct{ rel, key string }
+	parents := map[string]folder{root: {".", c.Root}}
 	return o.Layouts.Walk(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -52,10 +81,9 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 		if path == root {
 			return nil
 		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			return err
-		}
+		parent := parents[filepath.Dir(path)]
+		name := entry.Name()
+		rel := filepath.Join(parent.rel, name)
 		if c.excluded(rel) || strings.EqualFold(entry.Name(), ".git") || strings.EqualFold(entry.Name(), ".spaces") {
 			if entry.IsDir() {
 				return filepath.SkipDir
@@ -65,7 +93,14 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 		if rel == resource.Declaration || !entry.IsDir() && !entry.Type().IsRegular() {
 			return nil
 		}
-		key, reason := c.classify(parents[filepath.Dir(rel)], entry.Name(), entry.IsDir())
+		if entry.IsDir() {
+			name, err = o.folderName(c.Types[parent.key], path, entry)
+			if err != nil {
+				return err
+			}
+			rel = filepath.Join(parent.rel, name)
+		}
+		key, reason := c.classify(parent.key, name, entry.IsDir())
 		opaque := entry.IsDir() && key != "" && !c.Types[key].managed()
 		if entry.IsDir() && !opaque {
 			if _, err := o.Files.Lookup(filepath.Join(path, resource.Declaration)); err == nil {
@@ -76,7 +111,7 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 			} else if !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
-			parents[rel] = key
+			parents[path] = folder{rel, key}
 		}
 		if visit != nil {
 			if err := visit(spaceEntry{path, rel, key, reason, entry.IsDir()}); err != nil {

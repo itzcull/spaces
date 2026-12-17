@@ -39,11 +39,12 @@ type contentType struct {
 	Extensions []string                `json:"extensions,omitzero"`
 	Templates  map[string]fileTemplate `json:"templates,omitzero"`
 
-	modeLimit fs.FileMode
-	ruleKey   string
-	pattern   *regexp.Regexp
-	children  map[string]string
-	markdown  *requirements
+	modeLimit     fs.FileMode
+	ruleKey       string
+	pattern       *regexp.Regexp
+	children      map[string]string
+	requiredNames map[string]string
+	markdown      *requirements
 }
 
 func (t *contentType) managed() bool { return t.Accepts != nil || t.children != nil }
@@ -263,16 +264,16 @@ func (c *config) checkReferences() ([]string, error) {
 				return fmt.Errorf("types.%s.accepts: unknown type %q", key, child)
 			}
 		}
-		seen := map[string]bool{}
+		t.requiredNames = make(map[string]string, len(t.children))
 		for _, name := range sortedKeys(t.children) {
 			if !resource.SafePath(name) || strings.Contains(name, "/") {
 				return fmt.Errorf("types.%s.requires: unsafe child name %q", key, name)
 			}
 			id := resource.PathKey(name)
-			if seen[id] {
+			if t.requiredNames[id] != "" {
 				return fmt.Errorf("types.%s.requires: same path %q", key, name)
 			}
-			seen[id] = true
+			t.requiredNames[id] = name
 			child := t.children[name]
 			typ := c.Types[child]
 			if typ == nil {

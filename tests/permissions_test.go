@@ -70,6 +70,25 @@ func TestFolderModeLimitsReportOnlyExcessBitsAndNeverChangeAccess(t *testing.T) 
 	}
 }
 
+func TestRequiredFolderLimitsTakePrecedenceOverAcceptedFolders(t *testing.T) {
+	s := start(t)
+	write(t, "study/spaces.json", `{"version":1,"name":"study","root":"home","types":{
+		"home":{"kind":"folder","requires":{"Notes":"private"},"accepts":["plain"]},
+		"private":{"kind":"folder","maxMode":"0700"},"plain":{"kind":"folder"}}}`)
+	must(t, os.Mkdir("study/notes", 0755))
+	must(t, os.Chmod("study/notes", 0755))
+	if _, err := os.Stat("study/Notes"); os.IsNotExist(err) {
+		// On a case-sensitive volume these are two different folders.
+		must(t, os.Mkdir("study/Notes", 0700))
+		s.run(0, "check", "study")
+		s.run(0, "doctor", "study")
+		return
+	}
+	for _, cmd := range []string{"check", "doctor"} {
+		contains(t, s.run(1, cmd, "study").out, "0700", "0755")
+	}
+}
+
 func TestFolderModeWarningsRemainVisibleDuringLayoutReview(t *testing.T) {
 	s := start(t)
 	write(t, "input", limitedFolders)
