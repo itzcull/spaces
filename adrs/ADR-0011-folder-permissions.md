@@ -2,8 +2,10 @@
 
 ## Status
 
-Proposed. This needs a [separate format decision](../ARCHITECTURE.md#how-to-verify-changes).
-The CLI does not yet support this field.
+Accepted. Optional addition to version 1.
+
+- Date: 2026-12-17
+- Decider: Will Cullen
 
 ## Context
 
@@ -12,7 +14,7 @@ A user needs to detect excess permissions without changing
 [ownership](../docs/ownership.md) or access. An exact mode would also
 flag folders with fewer permissions than the user permits.
 
-## Proposed decision
+## Decision
 
 On macOS and Linux, allow an optional `maxMode` on a version 1 folder type.
 Use a string with a leading zero and three octal digits. Each digit lists
@@ -51,7 +53,7 @@ A newly created folder can fail a later check. A pass says nothing about
 ownership, special mode bits, access control lists or effective access.
 Review those controls separately before relying on isolation.
 
-## Confirmation if accepted
+## Confirmation
 
 Compare matching, narrower and broader modes in disposable spaces. Include
 a numerically smaller mode that grants an extra bit. Verify unreadable

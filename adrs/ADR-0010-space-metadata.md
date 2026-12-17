@@ -2,8 +2,10 @@
 
 ## Status
 
-Proposed. This needs a [separate format decision](../ARCHITECTURE.md#how-to-verify-changes).
-The CLI does not yet support this field.
+Accepted. Optional addition to version 1.
+
+- Date: 2026-12-17
+- Decider: Will Cullen
 
 ## Context
 
@@ -12,7 +14,7 @@ display settings. Putting them in the [environment](ADR-0008-declared-environmen
 would pass them to every child process. A separate file would require
 another rule for finding the correct space.
 
-## Proposed decision
+## Decision
 
 Allow an optional top-level `metadata` map in version 1. Use the existing
 [type key rules](../docs/declaration.md#fields). Accept strings, including
@@ -49,7 +51,7 @@ values. Existing declarations stay valid. Older readers reject the new field.
 Do not store secrets. Even a metadata edit changes the
 [approval digest](ADR-0009-activation-trust.md).
 
-## Confirmation if accepted
+## Confirmation
 
 Check schema and CLI agreement. Query missing and empty values from a
 nested directory. Verify that a child space cannot see its parent's labels.

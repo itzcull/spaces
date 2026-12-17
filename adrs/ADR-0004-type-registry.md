@@ -2,8 +2,10 @@
 
 ## Status
 
-Proposed. **May a space select types from a reviewed local bundle?** This needs a [separate format decision](../ARCHITECTURE.md#how-to-verify-changes).
-The current CLI does not support the examples below.
+Accepted. Optional addition to version 1.
+
+- Date: 2026-12-17
+- Decider: Will Cullen
 
 ## Context
 
@@ -19,7 +21,7 @@ Only the local [spaces.json](../internal/app/manifest.go) selects rules.
 A publisher must not be able to change a check or a sync by replacing
 a file on a server.
 
-## Proposed decision
+## Decision
 
 A **bundle** is one JSON file that defines folder or file types and
 their naming rules. The consumer reviews a local file or downloads a
@@ -45,7 +47,7 @@ Birch hosts this bundle at `https://birch.example/notes/1.0.0/types.json`.
 ```
 
 The Atlas space saves those exact bytes in `.spaces/types/birch.json`.
-The digest includes the final newline. Its proposed `spaces.json` is:
+The digest includes the final newline. Its `spaces.json` is:
 
 ```json
 {
@@ -140,13 +142,13 @@ not register `birch-notebook`. Updating Atlas cannot change Relay.
 - **Fetch during resolution.** Less to commit, but a clean checkout needs
   a network connection or a populated cache. Even a check could send
   requests to hosts chosen by a declaration.
-- **Commit pinned bundles (proposed).** Checks work offline from a clean
+- **Commit pinned bundles.** Checks work offline from a clean
   checkout. The cost is manual updates and one extra file per import.
   Older CLIs reject the new fields. Start with existing space roots.
   For `init` and `adopt`, reject `--config` inputs with imports before
   writing. Add imports after creating the space instead.
 
-## Confirmation if accepted
+## Confirmation
 
 - Check [schema and CLI agreement](../schema/schema_test.go) for both
   formats. Keep [literal names and naming rules](ADR-0007-explicit-naming-rule-references.md) valid.
