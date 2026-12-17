@@ -65,6 +65,13 @@ Start a variable name with an ASCII letter or underscore. Continue with
 ASCII letters, digits or underscores. Do not set `SPACE_ROOT`, `SPACE_NAME`
 or `HOME`. Use string values. An empty string is valid. A NUL character is not.
 
+[Activation lookup](../ARCHITECTURE.md#activation-selectors) supplies
+`SPACE_ROOT` (the absolute root directory) and `SPACE_NAME` (the declared
+name), even if you omit `environment`. It replaces only the exact text
+`${SPACE_ROOT}` and `${SPACE_NAME}` in a single pass. It leaves other text,
+such as `${HOME}`, `$SPACE_NAME` and `$(command)`, unchanged. It does not
+read those variables or run a shell.
+
 Configuration output and snapshots keep the declared strings. Validation
 does not set variables or run commands. Nested spaces do not inherit settings.
 

@@ -5,7 +5,12 @@ import (
 	"strings"
 )
 
-func (svc Service) ResolveActivation(selector string) (SpaceNode, error) {
+type Activation struct {
+	Name, Path  string
+	Environment map[string]string
+}
+
+func (svc Service) ResolveActivation(selector string) (Activation, error) {
 	var root, id string
 	var err error
 	switch {
@@ -20,19 +25,31 @@ func (svc Service) ResolveActivation(selector string) (SpaceNode, error) {
 		id = selector
 		root, err = svc.namedRoot(id)
 	default:
-		return SpaceNode{}, SelectorError("invalid space ID %q; use ./ for a relative path", selector)
+		return Activation{}, SelectorError("invalid space ID %q; use ./ for a relative path", selector)
 	}
 	if err != nil {
-		return SpaceNode{}, err
+		return Activation{}, err
 	}
 	m, err := loadManifest(root, execution{Service: svc})
 	if err != nil {
-		return SpaceNode{}, err
+		return Activation{}, err
 	}
 	if id != "" && m.Config.Name != id {
-		return SpaceNode{}, SelectorError("%s declares %q, expected %q", m.Source, m.Config.Name, id)
+		return Activation{}, SelectorError("%s declares %q, expected %q", m.Source, m.Config.Name, id)
 	}
-	return SpaceNode{Name: m.Config.Name, Path: root}, nil
+	return Activation{
+		Name: m.Config.Name, Path: root,
+		Environment: m.Config.activationEnvironment(root),
+	}, nil
+}
+
+func (c *config) activationEnvironment(root string) map[string]string {
+	values := map[string]string{"SPACE_ROOT": root, "SPACE_NAME": c.Name}
+	expand := strings.NewReplacer("${SPACE_ROOT}", root, "${SPACE_NAME}", c.Name)
+	for key, value := range c.Environment {
+		values[key] = expand.Replace(value)
+	}
+	return values
 }
 
 func (svc Service) namedRoot(id string) (string, error) {

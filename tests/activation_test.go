@@ -1,6 +1,7 @@
 package tests_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -26,15 +27,17 @@ func TestActivationPathsSelectOnlyTheSpecifiedRoot(t *testing.T) {
 
 func TestActivationWithoutASelectorFindsTheNearestSpace(t *testing.T) {
 	s := start(t)
-	write(t, "spaces.json", study)
+	write(t, "spaces.json", `{"version":1,"name":"atlas","root":"tree","types":{"tree":{"kind":"folder"}},
+		"environment":{"PARENT_ONLY":"atlas"}}`)
 	write(t, "nested/spaces.json", study)
 	write(t, "nested/src/file", "")
 	t.Chdir("nested/src")
 
 	got, err := s.service.ResolveActivation("")
 	must(t, err)
-	if got.Path != filepath.Join(s.base, "nested") {
-		t.Fatalf("selected %+v", got)
+	root := filepath.Join(s.base, "nested")
+	if got.Path != root || !maps.Equal(got.Environment, map[string]string{"SPACE_ROOT": root, "SPACE_NAME": "study"}) {
+		t.Fatalf("expected only the nested space's name and root, selected %+v", got)
 	}
 	write(t, "../spaces.json", "not JSON")
 	if _, err := s.service.ResolveActivation(""); err == nil {
@@ -96,4 +99,41 @@ func TestActivationIDsRequireAnAbsoluteUnlinkedBaseAndSpace(t *testing.T) {
 			t.Errorf("SPACES_HOME=%q unexpectedly selected %+v", home, got)
 		}
 	}
+}
+
+func TestActivationExpandsOnlySpacePlaceholdersOnceAtTheSelectedRoot(t *testing.T) {
+	s := start(t)
+	t.Setenv("HOST_ONLY", "fixture-value")
+	t.Setenv("SPACE_NAME", "parent")
+	const input = `{
+		"version":1,"name":"study","root":"tree","types":{"tree":{"kind":"folder"}},
+		"environment":{
+			"CONFIG_DIR":"${SPACE_ROOT}/.config",
+			"LABEL":"${SPACE_NAME}:${SPACE_NAME}",
+			"EMPTY":"",
+			"TEXT":"${HOST_ONLY} $HOST_ONLY ${LABEL} $SPACE_NAME $(touch unexpected); *"
+		}
+	}`
+	write(t, "field site/spaces.json", input)
+	check := func(dir string) {
+		t.Helper()
+		root := filepath.Join(s.base, dir)
+		got, err := s.service.ResolveActivation(root)
+		must(t, err)
+		want := map[string]string{
+			"SPACE_ROOT": root, "SPACE_NAME": "study",
+			"CONFIG_DIR": root + "/.config", "LABEL": "study:study", "EMPTY": "",
+			"TEXT": "${HOST_ONLY} $HOST_ONLY ${LABEL} $SPACE_NAME $(touch unexpected); *",
+		}
+		if !maps.Equal(got.Environment, want) {
+			t.Fatal("activation did not resolve just the declared settings and space variables")
+		}
+		if read(t, dir+"/spaces.json") != input || os.Getenv("SPACE_NAME") != "parent" {
+			t.Fatal("activation lookup changed the declaration or caller")
+		}
+		absent(t, "unexpected", dir+"/unexpected", dir+"/.spaces", "state")
+	}
+	check("field site")
+	must(t, os.Rename("field site", "archive ${SPACE_NAME}"))
+	check("archive ${SPACE_NAME}")
 }
