@@ -139,6 +139,19 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 	absent(t, "new", "existing/spaces.json", "existing/.spaces")
 }
 
+func TestImportCycleIdentifiesThePathFromTheSelectedType(t *testing.T) {
+	s := start(t)
+	broken := strings.Replace(fieldBundle, `"Notes":"notes"`, `"nested":"repository"`, 1)
+	write(t, "atlas"+bundlePath, broken)
+	write(t, "atlas/spaces.json", projectDeclaration("atlas", broken))
+
+	r := s.json(2, "sync", "atlas")
+	contains(t, r.Details["reason"], "cycle")
+	contains(t, r.Details["chain"], "imports.field -> types.projects -> types.repository -> types.repository")
+	contains(t, s.run(2, "sync", "atlas").err, r.Details["chain"], "cycle")
+	absent(t, "atlas/Projects", "atlas/.spaces/snapshot.json", "state")
+}
+
 func TestImportChainStopsRecursiveSyncBeforeParentChanges(t *testing.T) {
 	s := start(t)
 	s.run(0, "init", "parent")

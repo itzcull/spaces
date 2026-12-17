@@ -244,13 +244,15 @@ func (c *config) parseType(key string, rules map[string]*regexp.Regexp) error {
 	return nil
 }
 
-func (c *config) checkReferences() error {
+func (c *config) checkReferences() ([]string, error) {
 	active, done := map[string]bool{}, map[string]bool{}
+	var chain []string
 	var visit func(string) error
 	visit = func(key string) error {
 		if done[key] {
 			return nil
 		}
+		chain = append(chain, key)
 		if active[key] {
 			return fmt.Errorf("required folder cycle at types.%s", key)
 		}
@@ -283,16 +285,17 @@ func (c *config) checkReferences() error {
 				return fmt.Errorf("types.%s.requires.%s -> %w", key, name, err)
 			}
 		}
+		chain = chain[:len(chain)-1]
 		delete(active, key)
 		done[key] = true
 		return nil
 	}
 	for _, key := range sortedKeys(c.Types) {
 		if err := visit(key); err != nil {
-			return err
+			return chain, err
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // Only named requirements can create paths. Accepted folders contribute
@@ -423,7 +426,7 @@ func resolve(data []byte, root string, files ResourceReader) (manifest, error) {
 	if !folder.matches(c.Name) {
 		return m, fmt.Errorf("space name %q does not match root type %s", c.Name, c.Root)
 	}
-	if err := c.checkReferences(); err != nil {
+	if _, err := c.checkReferences(); err != nil {
 		return m, err
 	}
 	c.paths = map[string]string{}

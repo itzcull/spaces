@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
 )
@@ -148,34 +149,37 @@ func (b *config) register(c *config, prefix string, selected []string, problem *
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{}
+	parents := map[string]string{}
 	rules := map[string]bool{}
-	var visit func(string) error
-	visit = func(key string) error {
-		if seen[key] {
+	var visit func(string, string) error
+	visit = func(key, parent string) error {
+		if _, seen := parents[key]; seen {
 			return nil
 		}
 		if !namePattern.MatchString(key) {
 			return fmt.Errorf("invalid type key %q", key)
 		}
-		before := problem.Chain
-		problem.Chain += " -> types." + key
+		parents[key] = parent
 		t := b.Types[key]
 		if t == nil {
+			problem.trace(parents, key)
 			return fmt.Errorf("unknown type %q", key)
 		}
 		if err := b.parseType(key, compiled); err != nil {
-			if t.ruleKey != "" {
+			problem.trace(parents, key)
+			if t.ruleKey != "" && compiled[t.ruleKey] == nil {
 				problem.Chain += " -> namingRules." + t.ruleKey
 			}
 			return err
 		}
 		if c.Types[prefix+key] != nil {
+			problem.trace(parents, key)
 			return fmt.Errorf("type collision at %s; choose another alias", prefix+key)
 		}
-		seen[key] = true
 		if rule := t.ruleKey; rule != "" && !rules[rule] {
 			if _, exists := c.NamingRules[prefix+rule]; exists {
+				problem.trace(parents, key)
+				problem.Chain += " -> namingRules." + rule
 				return fmt.Errorf("naming rule collision at %s; choose another alias", prefix+rule)
 			}
 			if c.NamingRules == nil {
@@ -185,32 +189,47 @@ func (b *config) register(c *config, prefix string, selected []string, problem *
 			rules[rule] = true
 		}
 		for _, name := range sortedKeys(t.children) {
-			if err := visit(t.children[name]); err != nil {
+			if err := visit(t.children[name], key); err != nil {
 				return err
 			}
 		}
 		for _, child := range t.Accepts {
-			if err := visit(child); err != nil {
+			if err := visit(child, key); err != nil {
 				return err
 			}
 		}
 		c.Types[prefix+key] = t.prefixed(prefix)
-		problem.Chain = before
 		return nil
 	}
 	for _, key := range selected {
-		if err := visit(key); err != nil {
+		if err := visit(key, ""); err != nil {
 			return err
 		}
 	}
 	for _, key := range sortedKeys(b.Types) {
-		if !seen[key] {
+		if _, seen := parents[key]; !seen {
 			if err := b.parseType(key, compiled); err != nil {
+				problem.Chain += " -> types." + key
 				return err
 			}
 		}
 	}
-	return b.checkReferences()
+	chain, err := b.checkReferences()
+	if err != nil {
+		problem.trace(parents, chain...)
+	}
+	return err
+}
+
+// Only required children form cycles, but the path from the selected type
+// to a cycle can also pass through accepted folders.
+func (e *ImportError) trace(parents map[string]string, chain ...string) {
+	var ancestors []string
+	for key := parents[chain[0]]; key != ""; key = parents[key] {
+		ancestors = append(ancestors, key)
+	}
+	slices.Reverse(ancestors)
+	e.Chain += " -> types." + strings.Join(append(ancestors, chain...), " -> types.")
 }
 
 func (t contentType) prefixed(prefix string) *contentType {
