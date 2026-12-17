@@ -19,7 +19,12 @@ func approvalPath(root string) (string, error) {
 	if !filepath.IsAbs(base) {
 		return "", errors.New("activation requires an absolute state directory")
 	}
-	base, err = (workspace.Local{}).Canonical(filepath.Clean(base))
+	local := workspace.Local{}
+	base, err = local.Absolute(base)
+	if err != nil {
+		return "", err
+	}
+	base, err = local.Canonical(base)
 	if err != nil {
 		return "", err
 	}

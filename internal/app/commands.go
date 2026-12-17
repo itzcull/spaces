@@ -103,7 +103,10 @@ func (o execution) run() (bool, error) {
 		if filepath.Base(o.ConfigPath) != resource.Declaration {
 			return false, fail(InvalidSelector, "select a %s file", resource.Declaration)
 		}
-		target = filepath.Dir(o.ConfigPath)
+		target, _ = filepath.Split(o.ConfigPath)
+		if target == "" {
+			target = "."
+		}
 	}
 	root, err := o.resolveTarget(target)
 	if err != nil {

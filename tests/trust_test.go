@@ -43,6 +43,35 @@ func TestTrustAppliesOnlyToTheReviewedDeclarationAndCheckout(t *testing.T) {
 	absent(t, ".spaces", "Notes")
 }
 
+func TestTrustResolvesLinksBeforeParentDirectories(t *testing.T) {
+	s := start(t)
+	write(t, "study/spaces.json", study)
+	write(t, "other/study/spaces.json", study)
+	must(t, os.Mkdir("other/sub", 0755))
+	must(t, os.Symlink("other/sub", "link"))
+	s.run(0, "trust", "./link/../study")
+	s.run(0, "env", "./other/study")
+	s.run(2, "env", "./study")
+	s.run(0, "untrust", s.base+"/link/../study")
+	s.run(2, "env", "./other/study")
+	s.run(2, "trust", "./missing/../study")
+	must(t, os.Symlink("study", "alias"))
+	s.run(2, "trust", "./alias/.")
+}
+
+func TestTrustUsesOneApprovalForAllSpellingsOfTheSameCheckout(t *testing.T) {
+	s := start(t)
+	write(t, "sites/study/spaces.json", study)
+	if _, err := os.Stat("Sites/Study"); os.IsNotExist(err) {
+		t.Skip("case-sensitive filesystem")
+	}
+	s.run(0, "trust", "./Sites/Study")
+	s.run(0, "untrust", "./sites/study")
+	s.run(2, "env", "./Sites/Study")
+	s.run(0, "trust", "./sites/study")
+	contains(t, s.run(0, "env", "./Sites/Study").out, filepath.Join(s.base, "sites/study"))
+}
+
 func TestTrustRejectsParentAndStartupOverridesWithoutPrintingValues(t *testing.T) {
 	s := start(t)
 	for _, key := range []string{

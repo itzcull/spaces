@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 type Local struct{}
@@ -24,7 +25,31 @@ func (Local) SpacesHome() (string, error) {
 	return base, nil
 }
 
-func (Local) Absolute(path string) (string, error)               { return filepath.Abs(path) }
+func (Local) Absolute(path string) (string, error) {
+	// Cleaning before lookup can resolve link/.. to the wrong parent.
+	if !filepath.IsAbs(path) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		path = cwd + "/" + path
+	}
+	return directoryPath(path), nil
+}
+
+func directoryPath(path string) string {
+	for {
+		path = strings.TrimRight(path, "/")
+		if path == "" {
+			return "/"
+		}
+		if !strings.HasSuffix(path, "/.") {
+			return path
+		}
+		path = strings.TrimSuffix(path, "/.")
+	}
+}
+
 func (Local) Stat(path string) (os.FileInfo, error)              { return os.Stat(path) }
 func (Local) SameFile(a, b os.FileInfo) bool                     { return os.SameFile(a, b) }
 func (Local) Lookup(path string) (os.FileInfo, error)            { return os.Lstat(path) }
@@ -41,18 +66,33 @@ func (l Local) CreateRoot(root string) error {
 
 // Init can create a root whose parent directories do not exist yet.
 func (l Local) Canonical(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if !os.IsNotExist(err) {
-		return resolved, err
+	// Use the filesystem's spelling for both approval and journal keys.
+	info, err := os.Lstat(path)
+	if err == nil {
+		resolved, err := physicalDirectory(path)
+		if err != nil {
+			return "", fmt.Errorf("resolve %s: %w", path, err)
+		}
+		if info.IsDir() {
+			actual, err := os.Lstat(resolved)
+			if err != nil || !os.SameFile(info, actual) {
+				return "", fmt.Errorf("directory changed while resolving %s", path)
+			}
+		}
+		return resolved, nil
 	}
-	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+	if !os.IsNotExist(err) {
+		return "", err
+	}
+	dir, name := filepath.Split(path)
+	if name == ".." || name == "" {
 		return "", fmt.Errorf("unresolved path: %s", path)
 	}
-	parent, err := l.Canonical(filepath.Dir(path))
+	parent, err := l.Canonical(directoryPath(dir))
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(parent, filepath.Base(path)), nil
+	return filepath.Join(parent, name), nil
 }
 
 func (Local) CreateFile(path string, data []byte) error {
