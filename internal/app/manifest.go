@@ -20,6 +20,7 @@ type manifest struct {
 	folders     map[string]string
 	files       map[string]string
 	findings    []FileFinding
+	permissions []PermissionFinding
 	Migrations  [][]move
 }
 

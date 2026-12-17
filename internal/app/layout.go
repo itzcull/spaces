@@ -3,9 +3,11 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
@@ -29,6 +31,7 @@ type config struct {
 
 type contentType struct {
 	Kind       string                  `json:"kind"`
+	MaxMode    *string                 `json:"maxMode,omitempty"`
 	Name       *string                 `json:"name,omitempty"`
 	NamingRule json.RawMessage         `json:"namingRule,omitempty"`
 	Requires   json.RawMessage         `json:"requires,omitempty"`
@@ -36,10 +39,11 @@ type contentType struct {
 	Extensions []string                `json:"extensions,omitzero"`
 	Templates  map[string]fileTemplate `json:"templates,omitzero"`
 
-	ruleKey  string
-	pattern  *regexp.Regexp
-	children map[string]string
-	markdown *requirements
+	modeLimit fs.FileMode
+	ruleKey   string
+	pattern   *regexp.Regexp
+	children  map[string]string
+	markdown  *requirements
 }
 
 func (t *contentType) managed() bool { return t.Accepts != nil || t.children != nil }
@@ -127,6 +131,16 @@ func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 			return fmt.Errorf("namingRule: %w", err)
 		}
 		t.pattern = pattern
+	}
+	if t.MaxMode != nil {
+		if t.Kind != "folder" {
+			return fmt.Errorf("maxMode applies only to folders")
+		}
+		mode, err := strconv.ParseUint(*t.MaxMode, 8, 9)
+		if err != nil || len(*t.MaxMode) != 4 || (*t.MaxMode)[0] != '0' {
+			return fmt.Errorf("maxMode: expected a leading zero and three octal digits")
+		}
+		t.modeLimit = fs.FileMode(mode)
 	}
 	switch t.Kind {
 	case "folder":

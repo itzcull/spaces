@@ -181,6 +181,22 @@ Review [activation approval](commands.md#activation) after edits.
 - `sync` creates required folders, including those inside existing accepted
   folders. It never creates a required file or an optional child.
 
+#### Folder permissions
+
+On macOS and Linux, add `"maxMode": "0700"` to a folder type to permit
+only owner access. Use a leading zero and three octal digits for owner,
+group and others. See [the permission rule](../adrs/ADR-0011-folder-permissions.md).
+Omit the field to skip the check. Upgrade readers before adding it.
+
+`check` and `doctor` report any permission bit outside the limit, including
+on the root. With a limit of `0700`, `0500` passes but `0501` fails. JSON
+findings include `path`, `reason` (`excess_permissions`), `expected` and
+`observed`. Excess permissions return 1. A failed observation returns 2.
+
+Spaces never changes permissions or ownership. After sync, check new
+folders. Review owners, special bits and access control lists separately.
+A passing check does not prove isolation.
+
 ### Files
 
 List `extensions` without leading dots. Only types with

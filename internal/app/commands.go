@@ -358,7 +358,10 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 		for _, issue := range m.findings {
 			opt.emit(issue)
 		}
-		return len(m.findings) > 0 || len(changes) > 0 || len(pending) > 0, nil
+		for _, issue := range m.permissions {
+			opt.emit(issue)
+		}
+		return len(m.findings) > 0 || len(m.permissions) > 0 || len(changes) > 0 || len(pending) > 0, nil
 	}
 	return false, nil
 }

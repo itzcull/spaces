@@ -205,6 +205,9 @@ func (o execution) doctor(root string) (bool, error) {
 	}
 	for _, value := range probe.out.Items {
 		switch v := value.(type) {
+		case PermissionFinding:
+			v.Action = "review folder permissions and access controls"
+			o.emit(v)
 		case FileFinding:
 			report(v.Path, "warning", v.Message(), "review the folder and content type")
 		case ResourceFinding:

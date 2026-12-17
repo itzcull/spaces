@@ -40,6 +40,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	const environment = base + `},"environment":`
 	const metadata = base + `},"metadata":`
 	valid := []string{
+		v1 + `"root":"home","types":{"home":{"kind":"folder","maxMode":"0000"}}}`,
 		metadata + `{}}`,
 		metadata + `{"color":"#336699","session-label":""}}`,
 		environment + `{}}`,
@@ -52,6 +53,7 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		note + `"requires":{"fields":["source"],"sections":["Title","Notes"]},"templates":{"daily":{"source":"templates/note.md","filename":"{date}-{number}-{slug}"}}}}}`,
 	}
 	invalid := []string{
+		file + `"extensions":["txt"],"maxMode":"0700"}}}`,
 		base + `},"patterns":{}}`,
 		base + `,"x":{"kind":"folder","pattern":"slug"}}}`,
 		named + `"home":{"kind":"folder","namingRule":{"$ref":"#/namingRules/slug"},"name":"study"}}}`,
@@ -81,6 +83,9 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 		note + `"templates":{"daily":{"source":"../note","filename":"x"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"{unknown}"}}}}}`,
 		note + `"templates":{"daily":{"source":"note","filename":"a/{slug}"}}}}}`,
+	}
+	for _, mode := range []string{`null`, `700`, `""`, `"700"`, `"07000"`, `"1700"`, `"0980"`, `"0755\n"`} {
+		invalid = append(invalid, v1+`"root":"home","types":{"home":{"kind":"folder","maxMode":`+mode+`}}}`)
 	}
 	for _, value := range []string{`null`, `[]`, `{"Color":"text"}`, `{"key":null}`, `{"key":1}`, `{"key":{}}`, `{"key":"a\u0000b"}`} {
 		invalid = append(invalid, metadata+value+`}`)

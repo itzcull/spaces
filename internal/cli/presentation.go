@@ -131,6 +131,14 @@ func (o options) printData(report *app.Report) {
 
 func present(item any) (any, string) {
 	switch v := item.(type) {
+	case app.PermissionFinding:
+		m := map[string]string{"path": v.Path, "reason": "excess_permissions", "expected": v.Expected, "observed": v.Observed}
+		line := fmt.Sprintf("%s: expected at most %s, observed %s", v.Path, v.Expected, v.Observed)
+		if v.Action != "" {
+			m["severity"], m["action"] = "warning", v.Action
+			line = "warning " + line + "; " + v.Action
+		}
+		return m, line
 	case app.FileFinding:
 		return v, v.Path + ": " + v.Message()
 	case app.ResourceFinding:

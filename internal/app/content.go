@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -64,8 +66,41 @@ func (c *config) classify(parent, name string, dir bool) (string, string) {
 	return match, ""
 }
 
+type PermissionFinding struct {
+	Path, Expected, Observed, Action string
+}
+
+func (o execution) checkFolderMode(m *manifest, path, rel, key string) error {
+	t := m.Config.Types[key]
+	if t.MaxMode == nil {
+		return nil
+	}
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return fmt.Errorf("%s: maxMode is unsupported on %s", rel, runtime.GOOS)
+	}
+	info, err := o.Files.Lookup(path)
+	if err != nil {
+		return fmt.Errorf("%s: cannot read folder permissions: %w", rel, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s: expected a folder while checking permissions", rel)
+	}
+	mode := info.Mode().Perm()
+	if mode&^t.modeLimit != 0 {
+		m.permissions = append(m.permissions, PermissionFinding{
+			Path: rel, Expected: *t.MaxMode, Observed: fmt.Sprintf("%04o", mode),
+		})
+	}
+	return nil
+}
+
 func (o execution) inspectContents(root string, m *manifest) error {
 	check := o.Command == "check" || o.Command == "doctor"
+	if check {
+		if err := o.checkFolderMode(m, root, ".", m.Config.Root); err != nil {
+			return err
+		}
+	}
 	err := o.walkSpace(root, m.Config, nil, func(e spaceEntry) error {
 		if e.dir && e.key != "" && m.folders[e.rel] == "" {
 			if err := m.includeFolder(e.rel, e.key); err != nil {
@@ -83,8 +118,11 @@ func (o execution) inspectContents(root string, m *manifest) error {
 			}
 			return nil
 		}
-		if e.dir || e.key == "" {
+		if e.key == "" {
 			return nil
+		}
+		if e.dir {
+			return o.checkFolderMode(m, e.path, e.rel, e.key)
 		}
 		required := m.Config.Types[e.key].markdown
 		if required == nil {

@@ -86,6 +86,7 @@
       "additionalProperties": false,
       "properties": {
         "kind": {"const": "folder"},
+        "maxMode": {"type": "string", "pattern": "^0[0-7]{3}$"},
         "namingRule": {"$ref": "#/$defs/namingRule"},
         "name": {"$ref": "#/$defs/literalName"},
         "requires": {
