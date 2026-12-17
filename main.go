@@ -24,7 +24,7 @@ func main() {
 	store := journal.Store{}
 	service := app.Service{
 		Layouts: local, Locations: local, Files: local, Locks: local,
-		Journals: store, Approvals: store, Hooks: local, Shell: local,
+		Journals: store, Approvals: store, Hooks: local, Processes: local,
 	}
 	os.Exit(cli.Run(service, os.Args[1:], cliVersion()))
 }

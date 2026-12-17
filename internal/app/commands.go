@@ -20,6 +20,7 @@ type Request struct {
 	Argument                string
 	Title, Template, Folder string
 	Moves                   []string
+	Program                 []string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -53,11 +54,14 @@ func (svc Service) Run(request Request) Report {
 
 func (o execution) run() (bool, error) {
 	switch o.Command {
-	case "env", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+	case "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":
 	default:
 		return false, fmt.Errorf("unknown command %q", o.Command)
+	}
+	if o.Command == "exec" && (len(o.Program) == 0 || o.Program[0] == "") {
+		return false, errors.New("expected exec [TARGET] -- PROGRAM [ARG...]")
 	}
 	if len(o.Moves) > 0 && o.Command != "migration generate" {
 		return false, errors.New("move requires migration generate")
@@ -75,7 +79,7 @@ func (o execution) run() (bool, error) {
 		return false, errors.New("unsupported recursive operation")
 	}
 	switch o.Command {
-	case "env", "open", "trust", "untrust":
+	case "env", "exec", "open", "trust", "untrust":
 		if o.ConfigPath != "" {
 			return false, SelectorError("--config does not apply to %s", o.Command)
 		}

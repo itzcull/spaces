@@ -52,6 +52,14 @@ values. Each line contains a name, `=` and a JSON string, in name order.
 Do not evaluate this text as shell code. For scripts, read the string map
 in `data` from `spaces env [TARGET] --json`.
 
+Run `spaces exec [TARGET] -- PROGRAM [ARG...]` to run one program at the
+approved root. For example, `spaces exec study -- pwd` prints the root.
+Use an absolute path, a path relative to the root, or a name on the parent's
+`PATH`. Spaces passes each argument after the program name unchanged.
+It does not start a shell. Your calling shell still processes unquoted text.
+
+All activation commands use these selectors:
+
 - With no selector, use the nearest enclosing space, as `current` does.
 - For an exact directory, use an absolute path, `.` or `..`, or a path that
   starts with `./` or `../`. The folder name can differ from the declared name.
@@ -84,7 +92,7 @@ creation time. It keeps approval digests in `$XDG_STATE_HOME/spaces/approvals`
 (default `~/.local/state/spaces/approvals`). Keep this directory private and
 outside all spaces. Do not commit or copy approvals.
 
-Spaces runs `/bin/bash --noprofile --norc -i` with the [declared settings](declaration.md#environment).
+`open` runs `/bin/bash --noprofile --norc -i` with the [declared settings](declaration.md#environment).
 It skips personal startup scripts and Readline settings. Bash uses no history
 file unless you declare `HISTFILE`. If you do, use a private, untracked file.
 The parent must provide an absolute `HOME`.
@@ -131,9 +139,12 @@ Spaces hook. It works even if you removed or broke `spaces.json`.
 
 ## Automation
 
-`open` uses the terminal directly. It does not support `--json`.
-It returns the shell's normal exit status. If selection, approval or launch
-fails, it returns 2 without running a command in the space.
+`open` and `exec` pass standard input, output and error directly to the
+child. Neither supports `--json`. Both return the child's exit status or
+2 if selection, approval or launch fails. If a signal terminates the child
+while Spaces is waiting, Spaces returns 128 plus the signal number.
+Spaces does not forward signals sent only to its own process ID.
+For terminal interrupts, the terminal signals the foreground process group.
 
 Read `outcome` on the command and on each recursive result. The values are
 `success` (0), `drift` (1), `failure` (2) and `partial` (2). Partial means

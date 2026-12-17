@@ -79,7 +79,9 @@ func (o execution) runTrusted() error {
 	case "env":
 		o.data(a.Environment)
 	case "open":
-		o.out.ChildExitCode, err = o.Shell.OpenShell(a)
+		o.out.ChildExitCode, err = o.Processes.OpenShell(a)
+	case "exec":
+		o.out.ChildExitCode, err = o.Processes.RunProgram(a, o.Program[0], o.Program[1:])
 	}
 	return err
 }

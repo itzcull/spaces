@@ -41,6 +41,7 @@ var commands = map[string]string{
 	"migration apply":    "Apply reviewed versions",
 	"migration rollback": "Reverse the latest eligible local version",
 	"env":                "Show a trusted space's resolved settings without activation",
+	"exec":               "[TARGET] -- PROGRAM [ARG...] Run a program in a trusted space",
 	"open":               "Start an interactive shell in a trusted space",
 	"trust":              "Approve the reviewed space for activation",
 	"untrust":            "Revoke local approval for activation",
@@ -72,7 +73,7 @@ var flagCommands = map[string][]string{
 }
 
 func supportsFlag(command, name string) bool {
-	if command == "open" && (name == "json" || name == "config") {
+	if (command == "open" || command == "exec") && (name == "json" || name == "config") {
 		return false
 	}
 	if name == "config" && (command == "env" || command == "trust" || command == "untrust") {
@@ -173,7 +174,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 			return nil, fmt.Errorf("unknown command %q", o.Command)
 		}
 		switch o.Command {
-		case "env", "open", "trust", "untrust":
+		case "env", "exec", "open", "trust", "untrust":
 			lines = append(lines, "Use an ID under SPACES_HOME (default ~/spaces), an exact path such as ./study, or no target for the nearest space.")
 		case "init", "adopt":
 			lines = append(lines, "Example: spaces "+o.Command+" ./study --config ./study.json",
@@ -197,6 +198,12 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		return nil, flagErr
 	}
 	switch o.Command {
+	case "exec":
+		dash := flags.ArgsLenAtDash()
+		if dash < 1 {
+			return nil, errors.New("expected -- before PROGRAM")
+		}
+		o.Program, rest = rest[dash-1:], rest[:dash-1]
 	case "content create":
 		if len(rest) != 2 {
 			return nil, errors.New("expected content create TYPE \"Title\"")
