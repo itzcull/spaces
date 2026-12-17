@@ -166,6 +166,55 @@ func TestSnapshotAndPrivateBaselineProtectDifferentKindsOfLayoutChange(t *testin
 	folders(t, "work", "archive")
 }
 
+const projectLayout = `{"version":1,"name":"study","root":"home","types":{
+	"home":{"kind":"folder","accepts":["project"]},
+	"project":{"kind":"folder","requires":{"Notes":"plain"}},
+	"plain":{"kind":"folder"}}}`
+
+func TestNewRequiredFoldersDoNotCountAsEarlierProjectInstances(t *testing.T) {
+	s := start(t)
+	write(t, "input", projectLayout)
+	s.run(0, "init", "study", "--config", "input")
+	s.run(0, "sync", "study")
+	write(t, "study/spaces.json", strings.Replace(projectLayout, `"accepts"`, `"requires":{"Archive":"plain"},"accepts"`, 1))
+	for _, item := range s.json(0, "config", "diff", "study").Items {
+		if item["kind"] == "unmanage" || item["kind"] == "ambiguous" {
+			t.Fatalf("a new folder cannot remove an earlier requirement: %+v", item)
+		}
+	}
+	s.run(0, "sync", "study")
+	folders(t, "study/Archive")
+	updated := strings.Replace(read(t, "study/spaces.json"), `"Archive":"plain"`, `"Archive":"plain","Tasks":"plain"`, 1)
+	write(t, "study/spaces.json", updated)
+	s.run(0, "sync", "study")
+	folders(t, "study/Tasks")
+	absent(t, "study/Archive/Notes")
+}
+
+func TestRemovingAnAcceptedTypeStillShowsExistingProjectRequirements(t *testing.T) {
+	s := start(t)
+	write(t, "study/spaces.json", projectLayout)
+	must(t, os.Mkdir("study/design", 0755))
+	s.run(0, "sync", "study")
+	write(t, "study/spaces.json", strings.Replace(projectLayout, `"accepts":["project"]`, `"requires":{"Archive":"plain"}`, 1))
+	contains(t, s.run(0, "config", "diff", "study").out, "unmanage design/Notes", "ambiguous")
+	s.run(2, "sync", "study")
+	folders(t, "study/design/Notes")
+	absent(t, "study/Archive")
+}
+
+func TestReorderingRequiredFoldersDoesNotChangeTheConfiguration(t *testing.T) {
+	s := start(t)
+	const pair = `"Notes":"plain","Tasks":"plain"`
+	input := strings.Replace(projectLayout, `"Notes":"plain"`, pair, 1)
+	write(t, "input", input)
+	s.run(0, "init", "study", "--config", "input")
+	write(t, "study/spaces.json", strings.Replace(input, pair, `"Tasks":"plain","Notes":"plain"`, 1))
+	if diff := s.json(0, "config", "diff", "study"); len(diff.Items) != 0 {
+		t.Fatalf("equivalent requirements produced a diff: %+v", diff.Items)
+	}
+}
+
 func TestAdoptProtectsExistingSnapshotsAndRefusesLinkedInputs(t *testing.T) {
 	s := start(t)
 	write(t, "input", study)

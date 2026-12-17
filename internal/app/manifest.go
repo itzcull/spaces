@@ -11,17 +11,18 @@ import (
 )
 
 type manifest struct {
-	Versions    []transition
-	Fresh       bool
-	Config      *config
-	Source      string
-	declaration []byte
-	Directories []string
-	folders     map[string]string
-	files       map[string]string
-	findings    []FileFinding
-	permissions []PermissionFinding
-	Migrations  [][]move
+	Versions        []transition
+	Fresh           bool
+	Config          *config
+	Source          string
+	declaration     []byte
+	Directories     []string
+	observedFolders []string
+	folders         map[string]string
+	files           map[string]string
+	findings        []FileFinding
+	permissions     []PermissionFinding
+	Migrations      [][]move
 }
 
 type move struct {

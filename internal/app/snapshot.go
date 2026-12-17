@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strings"
 )
 
 const snapshotPath = ".spaces/snapshot.json"
@@ -102,7 +104,7 @@ func changesBetween(a, b *config) ([]Difference, error) {
 		changes = append(changes, Difference{k, kind, from, to})
 	}
 
-	var old, new map[string]json.RawMessage
+	var old, new map[string]any
 	if err := json.Unmarshal(pretty(a), &old); err != nil {
 		return nil, fmt.Errorf("decode previous configuration: %w", err)
 	}
@@ -110,26 +112,43 @@ func changesBetween(a, b *config) ([]Difference, error) {
 		return nil, fmt.Errorf("decode current configuration: %w", err)
 	}
 	for _, k := range []string{"name", "description", "root", "metadata", "environment", "namingRules", "types", "exclude"} {
-		if string(old[k]) != string(new[k]) {
-			changes = append(changes, Difference{k, "update", string(old[k]), string(new[k])})
+		if !reflect.DeepEqual(old[k], new[k]) {
+			changes = append(changes, Difference{k, "update", settingText(old[k]), settingText(new[k])})
 		}
 	}
 	return changes, nil
 }
 
+func settingText(value any) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSuffix(string(pretty(value)), "\n")
+}
+
 // A handwritten declaration may have no snapshot. Remember newly synced
 // paths privately until a reviewed migration includes them in the snapshot.
 func (s *state) baseline(files ResourceReader, root string, m manifest) (*config, error) {
-	instances := sortedKeys(m.folders)
-	c, err := baseline(files, root, instances)
-	if err != nil || s.Synced == nil {
-		return c, err
+	if s.Synced == nil {
+		return baseline(files, root, m.observedFolders)
 	}
 	synced, err := Resolve(s.Synced)
 	if err != nil {
 		return nil, fail(MigrationHistory, "invalid sync baseline: %w", err)
 	}
-	if err := synced.includeInstances(instances); err != nil {
+	if err := synced.includeInstances(m.observedFolders); err != nil {
+		return nil, err
+	}
+	// A later sync may have created required folders. Do not reinterpret
+	// them as optional instances of an older snapshot.
+	var instances []string
+	for _, path := range m.observedFolders {
+		if synced.Config.paths[path] == "" {
+			instances = append(instances, path)
+		}
+	}
+	c, err := baseline(files, root, instances)
+	if err != nil {
 		return nil, err
 	}
 	if c == nil {

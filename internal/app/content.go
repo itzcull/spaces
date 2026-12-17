@@ -102,6 +102,9 @@ func (o execution) inspectContents(root string, m *manifest) error {
 		}
 	}
 	err := o.walkSpace(root, m.Config, nil, func(e spaceEntry) error {
+		if e.dir {
+			m.observedFolders = append(m.observedFolders, e.rel)
+		}
 		if e.dir && e.key != "" && m.folders[e.rel] == "" {
 			if err := m.includeFolder(e.rel, e.key); err != nil {
 				return err
