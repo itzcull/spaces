@@ -234,7 +234,8 @@ func TestUnreviewedRelocationBlocksWritesButCanBePreviewed(t *testing.T) {
 func TestPendingMovesBlockContentCreationAndFreshSyncOfOldPaths(t *testing.T) {
 	s := planMeetingsMove(t)
 	contains(t, s.run(2, "content", "create", "text", "New").err, "pending moves")
-	contains(t, s.run(2, "sync", "--fresh").err, "historical source")
+	must(t, os.CopyFS("../clone", os.DirFS(".")))
+	contains(t, s.run(2, "sync", "--fresh", "../clone").err, "historical source")
 	write(t, "spaces.json", strings.Replace(contextualMeetings, `["private"]`, `["meetings/private"]`, 1))
 	if result := s.json(2, "migrate"); result.ErrorCode != "migration_endpoint" {
 		t.Fatalf("move of excluded content: %+v", result)

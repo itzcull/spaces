@@ -236,6 +236,9 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 	if err != nil {
 		return false, err
 	}
+	if opt.Fresh && s.journal.Data != nil {
+		return false, fail(MigrationEndpoint, "cannot use --fresh with an existing journal; review migration list and restore missing paths")
+	}
 	if opt.Command == "migration list" || opt.Command == "migration show" {
 		return false, opt.history(root, m, s)
 	}
@@ -332,12 +335,12 @@ func (opt execution) apply(root string, m manifest, state *state) (bool, error) 
 		}
 		if opt.Command == "migrate" {
 			completed, err := state.migrate(opt.Layouts, root, pending)
+			opt.out.Changed = len(completed) > 0
 			if err != nil {
-				opt.out.Changed = len(completed) > 0
 				opt.out.Data = map[string][]string{"completed": completed}
 				return false, fail(MigrationHistory, "review migration history before retrying: %w", err)
 			}
-			if len(completed) > 0 {
+			if opt.out.Changed {
 				opt.emit(ReviewReferences{})
 			}
 			return false, nil

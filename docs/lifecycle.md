@@ -94,8 +94,9 @@ the backup or review the pending move again before applying.
 A version satisfied by another checkout is not a local undo point.
 If a **new** checkout has no migration endpoints because Git omitted empty
 directories, verify the history and use `spaces sync --fresh`. This provisions
-the latest layout without replaying obsolete moves. Do not use this option
-to repair missing content on an established checkout.
+the latest layout without replaying obsolete moves. If the checkout already
+has a private journal, Spaces rejects `--fresh`. Restore missing content
+from a backup instead.
 
 The private journal lives under `$XDG_STATE_HOME/spaces`, normally
 `~/.local/state/spaces`. The checkout key uses the path, device and inode.

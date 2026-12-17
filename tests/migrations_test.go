@@ -260,6 +260,31 @@ func TestSharedFolderChangesNeedOneMovePerExistingInstance(t *testing.T) {
 	}
 }
 
+func TestFreshSyncCannotReplaceMissingContentInAnEstablishedCheckout(t *testing.T) {
+	s := planMeetingsMove(t)
+	must(t, os.Rename("meetings", "../saved"))
+	journal, err := s.service.Journals.Open(s.base + "/study")
+	must(t, err)
+	contains(t, s.run(2, "sync", "--fresh").err, "existing journal")
+	absent(t, "context", "meetings")
+	if read(t, journal.Path) != string(journal.Data) {
+		t.Fatal("fresh sync changed migration history")
+	}
+	must(t, os.Rename("../saved", "meetings"))
+	s.applyAndCheck()
+}
+
+func TestMigrationReportsOnlyMovesMadeByThisRun(t *testing.T) {
+	s := planMeetingsMove(t)
+	for _, want := range []bool{true, false} {
+		result := s.service.Run(app.Request{Command: "migrate"})
+		must(t, result.Err)
+		if result.Changed != want {
+			t.Fatalf("migration reported Changed=%t, want %t", result.Changed, want)
+		}
+	}
+}
+
 func TestFailureBeforeTheFirstMoveDoesNotReportPartialWork(t *testing.T) {
 	s := planMeetingsMove(t)
 	s.service.Layouts = blockedDestination{s.service.Layouts, "context/meetings"}
