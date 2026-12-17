@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/itzcull/spaces/internal/app"
@@ -104,6 +106,11 @@ func (o options) printData(report *app.Report) {
 		}
 		if report.Err == nil {
 			fmt.Printf("rolled back v%d\n", v.Version)
+		}
+	case map[string]string:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			value, _ := json.Marshal(v[key])
+			fmt.Printf("%s=%s\n", key, value)
 		}
 	case map[string][]string:
 	// Completed moves are part of the failure receipt only.

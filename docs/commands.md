@@ -46,6 +46,12 @@ Use `spaces trust [TARGET]` to approve a space after you review its
 `spaces.json`. Use `spaces untrust [TARGET]` to revoke approval.
 Neither command starts a shell. Both print the absolute root on success.
 
+Run `spaces env [TARGET]` to inspect the approved settings without starting
+a shell. It shows only `SPACE_NAME`, `SPACE_ROOT` and the resolved declaration
+values. Each line contains a name, `=` and a JSON string, in name order.
+Do not evaluate this text as shell code. For scripts, read the string map
+in `data` from `spaces env [TARGET] --json`.
+
 - With no selector, use the nearest enclosing space, as `current` does.
 - For an exact directory, use an absolute path, `.` or `..`, or a path that
   starts with `./` or `../`. The folder name can differ from the declared name.

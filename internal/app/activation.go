@@ -69,13 +69,18 @@ func (svc Service) TrustedActivation(selector string) (Activation, error) {
 	return a, nil
 }
 
-func (o execution) openShell() error {
+func (o execution) runTrusted() error {
 	a, err := o.TrustedActivation(o.Path)
 	if err != nil {
 		return err
 	}
 	o.out.Root = a.Path
-	o.out.ChildExitCode, err = o.Shell.OpenShell(a)
+	switch o.Command {
+	case "env":
+		o.data(a.Environment)
+	case "open":
+		o.out.ChildExitCode, err = o.Shell.OpenShell(a)
+	}
 	return err
 }
 
