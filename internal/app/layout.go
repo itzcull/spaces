@@ -245,7 +245,7 @@ func (c *config) parseType(key string, rules map[string]*regexp.Regexp) error {
 	return nil
 }
 
-func (c *config) checkReferences() ([]string, error) {
+func (c *config) checkReferences(priority ...string) ([]string, error) {
 	active, done := map[string]bool{}, map[string]bool{}
 	var chain []string
 	var visit func(string) error
@@ -291,7 +291,7 @@ func (c *config) checkReferences() ([]string, error) {
 		done[key] = true
 		return nil
 	}
-	for _, key := range sortedKeys(c.Types) {
+	for _, key := range append(priority, sortedKeys(c.Types)...) {
 		if err := visit(key); err != nil {
 			return chain, err
 		}

@@ -214,7 +214,8 @@ func (b *config) register(c *config, prefix string, selected []string, problem *
 			}
 		}
 	}
-	chain, err := b.checkReferences()
+	// An unused type can lead into the same cycle as a selected type.
+	chain, err := b.checkReferences(sortedKeys(parents)...)
 	if err != nil {
 		problem.trace(parents, chain...)
 	}

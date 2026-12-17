@@ -120,6 +120,7 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 		{`"version":1`, `"version":1,"environment":{}`, "environment"},
 		{`"extensions"`, `"templates":{},"extensions"`, "templates"},
 		{`"kind":"file"`, `"kind":"wrong"`, "kind"},
+		{`"unused":{"kind":"folder"}`, `"unused":{"kind":"folder","requires":{"child":"unused"}}`, "cycle"},
 		{`"Notes":"notes"`, `"../Notes":"notes"`, "unsafe"},
 		{`"Notes":"notes"`, `"notes":"repository"`, "cycle"},
 		{`"Notes":"notes"`, `"Notes":"home"`, "home"},
@@ -141,7 +142,10 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 
 func TestImportCycleIdentifiesThePathFromTheSelectedType(t *testing.T) {
 	s := start(t)
-	broken := strings.Replace(fieldBundle, `"Notes":"notes"`, `"nested":"repository"`, 1)
+	broken := strings.NewReplacer(
+		`"Notes":"notes"`, `"nested":"repository"`,
+		`"unused":{"kind":"folder"}`, `"archive":{"kind":"folder","requires":{"nested":"repository"}}`,
+	).Replace(fieldBundle)
 	write(t, "atlas"+bundlePath, broken)
 	write(t, "atlas/spaces.json", projectDeclaration("atlas", broken))
 
