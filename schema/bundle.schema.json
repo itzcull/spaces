@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spaces type bundle",
+  "type": "object",
+  "required": ["version", "release", "types"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "release": {"$ref": "space.schema.json#/$defs/release"},
+    "namingRules": {"$ref": "space.schema.json#/properties/namingRules", "maxProperties": 1000},
+    "types": {
+      "$ref": "space.schema.json#/properties/types",
+      "maxProperties": 1000,
+      "additionalProperties": {"not": {"required": ["templates"]}}
+    }
+  }
+}

@@ -19,6 +19,7 @@ type config struct {
 	Description string                  `json:"description,omitempty"`
 	Root        string                  `json:"root"`
 	Environment environment             `json:"environment,omitzero"`
+	Imports     map[string]typeImport   `json:"imports,omitempty"`
 	NamingRules map[string]string       `json:"namingRules,omitzero"`
 	Types       map[string]*contentType `json:"types"`
 	Exclude     []string                `json:"exclude,omitzero"`
@@ -34,6 +35,7 @@ type contentType struct {
 	Extensions []string                `json:"extensions,omitzero"`
 	Templates  map[string]fileTemplate `json:"templates,omitzero"`
 
+	ruleKey  string
 	pattern  *regexp.Regexp
 	children map[string]string
 	markdown *requirements
@@ -84,7 +86,8 @@ func compileNamingRule(expression string) (*regexp.Regexp, error) {
 	return regexp.Compile(`\A(?:` + expression + `)\z`)
 }
 
-func resolveNamingRule(data json.RawMessage, rules map[string]*regexp.Regexp) (*regexp.Regexp, error) {
+func (t *contentType) resolveNamingRule(rules map[string]*regexp.Regexp) (*regexp.Regexp, error) {
+	data := t.NamingRule
 	if data[0] == '"' {
 		var expression string
 		if err := json.Unmarshal(data, &expression); err != nil {
@@ -103,6 +106,7 @@ func resolveNamingRule(data json.RawMessage, rules map[string]*regexp.Regexp) (*
 	if !ok || !namePattern.MatchString(key) {
 		return nil, fmt.Errorf("expected $ref of the form #/namingRules/<key>, got %q", ref.Pointer)
 	}
+	t.ruleKey = key
 	pattern := rules[key]
 	if pattern == nil {
 		return nil, fmt.Errorf("unknown naming rule %q", key)
@@ -117,7 +121,7 @@ func (t *contentType) parse(rules map[string]*regexp.Regexp) error {
 	case t.Name != nil && *t.Name == "":
 		return fmt.Errorf("name must not be empty")
 	case t.NamingRule != nil:
-		pattern, err := resolveNamingRule(t.NamingRule, rules)
+		pattern, err := t.resolveNamingRule(rules)
 		if err != nil {
 			return fmt.Errorf("namingRule: %w", err)
 		}
@@ -199,36 +203,33 @@ func (c *config) validateEnvironment() error {
 	return nil
 }
 
-func (c *config) validateTypes() error {
+func (c *config) compileRules() (map[string]*regexp.Regexp, error) {
 	rules := make(map[string]*regexp.Regexp, len(c.NamingRules))
 	for _, key := range sortedKeys(c.NamingRules) {
 		if !namePattern.MatchString(key) {
-			return fmt.Errorf("invalid naming rule key %q", key)
+			return nil, fmt.Errorf("invalid naming rule key %q", key)
 		}
 		pattern, err := compileNamingRule(c.NamingRules[key])
 		if err != nil {
-			return fmt.Errorf("namingRules.%s: %w", key, err)
+			return nil, fmt.Errorf("namingRules.%s: %w", key, err)
 		}
 		rules[key] = pattern
 	}
 
-	keys := sortedKeys(c.Types)
-	for _, key := range keys {
-		if !namePattern.MatchString(key) {
-			return fmt.Errorf("invalid type name %q", key)
-		}
-		if err := c.Types[key].parse(rules); err != nil {
-			return fmt.Errorf("types.%s: %w", key, err)
-		}
-	}
-	root := c.Types[c.Root]
-	if root == nil || root.Kind != "folder" {
-		return fmt.Errorf("root must name a folder type")
-	}
-	if !root.matches(c.Name) {
-		return fmt.Errorf("space name %q does not match root type %s", c.Name, c.Root)
-	}
+	return rules, nil
+}
 
+func (c *config) parseType(key string, rules map[string]*regexp.Regexp) error {
+	if !namePattern.MatchString(key) {
+		return fmt.Errorf("invalid type name %q", key)
+	}
+	if err := c.Types[key].parse(rules); err != nil {
+		return fmt.Errorf("types.%s: %w", key, err)
+	}
+	return nil
+}
+
+func (c *config) checkReferences() error {
 	active, done := map[string]bool{}, map[string]bool{}
 	var visit func(string) error
 	visit = func(key string) error {
@@ -264,14 +265,14 @@ func (c *config) validateTypes() error {
 				return fmt.Errorf("types.%s.requires: %s does not match %s", key, name, child)
 			}
 			if err := visit(child); err != nil {
-				return err
+				return fmt.Errorf("types.%s.requires.%s -> %w", key, name, err)
 			}
 		}
 		delete(active, key)
 		done[key] = true
 		return nil
 	}
-	for _, key := range keys {
+	for _, key := range sortedKeys(c.Types) {
 		if err := visit(key); err != nil {
 			return err
 		}
@@ -349,6 +350,10 @@ func (c *config) excluded(path string) bool {
 }
 
 func Resolve(data []byte) (manifest, error) {
+	return resolve(data, "", nil)
+}
+
+func resolve(data []byte, root string, files ResourceReader) (manifest, error) {
 	var c config
 	m := manifest{Config: &c}
 	if err := decode(data, &c); err != nil {
@@ -371,7 +376,34 @@ func Resolve(data []byte) (manifest, error) {
 	if err := c.validateEnvironment(); err != nil {
 		return m, err
 	}
-	if err := c.validateTypes(); err != nil {
+	if len(c.Types) == 0 {
+		return m, fmt.Errorf("provide local types")
+	}
+	if c.Imports != nil {
+		if files == nil {
+			return m, fmt.Errorf("imports require an existing space; add them after init or adopt")
+		}
+		if err := c.expandImports(root, files); err != nil {
+			return m, err
+		}
+	}
+	rules, err := c.compileRules()
+	if err != nil {
+		return m, err
+	}
+	for _, key := range sortedKeys(c.Types) {
+		if err := c.parseType(key, rules); err != nil {
+			return m, err
+		}
+	}
+	folder := c.Types[c.Root]
+	if folder == nil || folder.Kind != "folder" {
+		return m, fmt.Errorf("root must name a folder type")
+	}
+	if !folder.matches(c.Name) {
+		return m, fmt.Errorf("space name %q does not match root type %s", c.Name, c.Root)
+	}
+	if err := c.checkReferences(); err != nil {
 		return m, err
 	}
 	c.paths = map[string]string{}

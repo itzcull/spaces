@@ -14,6 +14,7 @@ const (
 	RollbackBlocked   FailureCode = "rollback_blocked"
 	ChildConflict     FailureCode = "child_conflict"
 	MigrationEndpoint FailureCode = "migration_endpoint"
+	InvalidImport     FailureCode = "invalid_import"
 	InvalidSelector   FailureCode = "invalid_selector"
 	LockBusy          FailureCode = "lock_busy"
 )

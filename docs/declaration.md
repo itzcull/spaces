@@ -107,8 +107,8 @@ passes. The folder `field-trip2` and the file `field-trip/day-one2.md` fail.
 
 `"namingRule": "slug"` is an inline expression. It matches only `slug`,
 even when a shared rule has that key. Only a `$ref` object selects a shared
-rule. The key must exist in this declaration. Spaces rejects external
-references, references to other fields and chains of references.
+rule. The key must exist in the effective declaration. Spaces rejects external
+naming rule references, references to other fields and chains of references.
 Spaces checks every shared expression, even if no type uses it.
 
 #### Upgrade existing declarations
@@ -133,6 +133,30 @@ If the private journal contains `patterns` or `pattern`, the CLI rejects
 that sync baseline. It does not convert the journal. Stop and preserve the
 checkout and its [matching journal](lifecycle.md#restore-or-roll-back).
 Do not delete the journal to bypass this check.
+
+### Import types
+
+Use a [type bundle](../schema/bundle.schema.json) to reuse reviewed types
+across spaces. See the [two complete examples](../adrs/ADR-0004-type-registry.md#fictional-publisher-and-two-consumers).
+Upgrade all readers first. Add imports after `init` or `adopt`.
+
+1. Review a local bundle or download a release outside Spaces. Save the
+   exact bytes as `.spaces/types/ALIAS.json` in each space. Use a type key
+   for the alias. Do not use links.
+2. Under `imports.ALIAS`, list selected type keys in `types`. Record the
+   exact `release` and lowercase `sha256` of the file, including any final
+   newline. For an external release, record the HTTPS source in `url`.
+   Spaces never fetches it. A digest does not authenticate the publisher.
+3. Refer to each selected type as `ALIAS-key`. Spaces adds its dependencies
+   with the same prefix. Bundle references resolve only within the bundle.
+   Choose another alias if a name conflicts.
+4. Run `spaces config validate`, `spaces config show`, `spaces plan` and
+   `spaces check`. Commit the bundle and declaration together.
+
+For updates, review the new file and repeat these steps. Use `config diff`
+to compare the expanded rules with the saved baseline. If folders moved,
+follow the [migration procedure](lifecycle.md#change-a-folder-path).
+Review [activation approval](commands.md#activation) after edits.
 
 ### Folders
 

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/itzcull/spaces/internal/app"
+	"github.com/itzcull/spaces/internal/workspace"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -110,6 +111,49 @@ func TestSchemaAgreesWithTheCLI(t *testing.T) {
 	}
 	for _, declaration := range invalid {
 		check(declaration, false)
+	}
+}
+
+func TestDocumentedBundleAndConsumersValidateOffline(t *testing.T) {
+	doc, err := os.ReadFile("../adrs/ADR-0004-type-registry.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := strings.Split(string(doc), "```json\n")[1:]
+	if len(blocks) != 3 {
+		t.Fatal("expected a bundle and two declarations")
+	}
+	bundle, _, _ := strings.Cut(blocks[0], "```")
+	format, err := jsonschema.NewCompiler().Compile("bundle.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := accepts(t, format, bundle); err != nil {
+		t.Fatal(err)
+	}
+	if accepts(t, format, strings.Replace(bundle, `"version":`, `"environment":{},"version":`, 1)) == nil {
+		t.Fatal("bundle accepted space settings")
+	}
+	schema := compileSchema(t)
+	local := workspace.Local{}
+	svc := app.Service{Locations: local, Files: local}
+	for _, block := range blocks[1:] {
+		input, _, _ := strings.Cut(block, "```")
+		if err := accepts(t, schema, input); err != nil {
+			t.Fatal(err)
+		}
+		root := t.TempDir()
+		if err := os.MkdirAll(root+"/.spaces/types", 0700); err != nil {
+			t.Fatal(err)
+		}
+		for path, data := range map[string]string{"/spaces.json": input, "/.spaces/types/birch.json": bundle} {
+			if err := os.WriteFile(root+path, []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if r := svc.Run(app.Request{Command: "config validate", Target: app.Target{Path: root}}); r.Err != nil {
+			t.Fatal(r.Err)
+		}
 	}
 }
 

@@ -197,6 +197,7 @@ If a code is absent or unknown, stop and inspect the failure. Only
 
 | Code | Action |
 | --- | --- |
+| `invalid_import` | Review the [bundle](declaration.md#import-types). Check `details.source`, `details.chain` and `details.reason`. |
 | `invalid_selector` | Supply a single nonempty selector. |
 | `migration_endpoint`, `migration_history`, `rollback_blocked` | Preserve edits and [review the migration](lifecycle.md#restore-or-roll-back). |
 | `resource_conflict` | Review ownership and local edits at the reported path. |

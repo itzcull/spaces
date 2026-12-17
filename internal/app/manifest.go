@@ -84,7 +84,7 @@ func loadManifest(root string, opt execution) (manifest, error) {
 	if err != nil {
 		return manifest{}, err
 	}
-	m, err := Resolve(data)
+	m, err := resolve(data, root, opt.Files)
 	m.Source = local
 	m.digest = resource.Digest(data)
 	if err != nil {

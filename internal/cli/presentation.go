@@ -32,7 +32,7 @@ var recoveryActions = map[app.FailureCode]string{
 	app.ResourceConflict: "review_local_changes", app.MigrationEndpoint: "review_endpoints",
 	app.MigrationHistory: "review_history", app.RollbackBlocked: "preserve_edits",
 	app.InvalidSelector: "correct_selector", app.LockBusy: "wait_and_recheck",
-	app.ChildConflict: "review_child_ownership",
+	app.ChildConflict: "review_child_ownership", app.InvalidImport: "review_import",
 }
 
 func (r *result) finish(code int, err error) {
@@ -51,7 +51,10 @@ func (r *result) finish(code int, err error) {
 	}
 	var conflict *app.PathConflict
 	var endpoint *app.EndpointConflict
+	var imported *app.ImportError
 	switch {
+	case errors.As(err, &imported):
+		r.Details = map[string]string{"source": imported.Source, "chain": imported.Chain, "reason": imported.Unwrap().Error()}
 	case errors.As(err, &conflict):
 		r.Details = map[string]string{"path": conflict.Path}
 	case errors.As(err, &endpoint):
