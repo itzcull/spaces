@@ -135,21 +135,21 @@ func TestInterruptedRollbackRequiresVerifiableHistoryAndSafeEndpoints(t *testing
 	var m manifest
 	m.addTransition(rename("work", "old", "new"))
 	for _, tc := range []struct {
-		name, denied                                     string
-		both, missingHash, changed, saveFailure, blocked bool
+		name, denied                                   string
+		both, extraHash, changed, saveFailure, blocked bool
 	}{
 		{name: "source unavailable", denied: "old"},
 		{name: "destination unavailable", denied: "new"},
 		{name: "both paths occupied", both: true},
-		{name: "missing fingerprint", missingHash: true},
+		{name: "extra fingerprint", extraHash: true},
 		{name: "edited move", changed: true},
 		{name: "journal read only", saveFailure: true},
 		{name: "rename denied", blocked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			record := entry{Moves: m.Migrations[0], Incomplete: true, Before: []string{"contents"}}
-			if tc.missingHash {
-				record.Before = nil
+			if tc.extraHash {
+				record.Before = append(record.Before, "unexpected")
 			}
 			if tc.changed {
 				record.Moves = []move{{From: "other", To: "new"}}

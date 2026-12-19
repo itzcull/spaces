@@ -5,7 +5,35 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/itzcull/spaces/internal/app"
 )
+
+type studyShell struct{ app.Processes }
+
+func (studyShell) OpenShell(space app.Activation) (int, error) {
+	if space.Name != "study" {
+		return 1, nil
+	}
+	return 23, nil
+}
+
+func TestOpenReturnsTheTrustedShellExitCode(t *testing.T) {
+	s := start(t)
+	s.service.Processes = studyShell{}
+	write(t, "study/spaces.json", study)
+	s.run(0, "trust", "./study")
+	s.run(23, "open", "./study")
+}
+
+func TestExplicitLocalDeclarationDoesNotConfuseObjectsWithScalarProperties(t *testing.T) {
+	s := start(t)
+	write(t, "spaces.json", study)
+	s.run(0, "config", "validate", "--config", "spaces.json")
+	contains(t, s.run(2, "get", "name.value").err, "expected an object")
+	write(t, "spaces.json", `{"version":1,"name":"study","root":"home","types":{}}`)
+	contains(t, s.run(2, "config", "validate").err, "provide local types")
+}
 
 func TestActivationPathsSelectOnlyTheSpecifiedRoot(t *testing.T) {
 	s := start(t)
