@@ -7,6 +7,13 @@ Each space in `spaces/NAME/spaces.json` is self-contained. A bundle in
 `types/NAME/VERSION.json` supplies types to [import](../docs/declaration.md#import-types)
 into an existing space. Add a new release instead of changing a published file.
 
+## Go projects
+
+The [go-project starter](spaces/go-project/spaces.json) checks a single
+module root. It requires `go.mod` but does not create it or run Go.
+It allows `go.sum`, Go source, Markdown and subdirectories. It does not
+inspect subdirectory contents.
+
 ## Use a public GitHub registry
 
 Publish the same `registry/` layout at the repository root. Use a unique

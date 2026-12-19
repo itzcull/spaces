@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "go-project",
+  "root": "module",
+  "types": {
+    "module": {
+      "kind": "folder",
+      "requires": {"go.mod": "module-file"},
+      "accepts": ["checksums", "source", "markdown", "directory"]
+    },
+    "module-file": {"kind": "file", "extensions": ["mod"]},
+    "checksums": {"kind": "file", "name": "go", "extensions": ["sum"]},
+    "source": {"kind": "file", "extensions": ["go"]},
+    "markdown": {"kind": "file", "extensions": ["md"]},
+    "directory": {"kind": "folder"}
+  },
+  "exclude": [".gitignore", "LICENSE"]
+}

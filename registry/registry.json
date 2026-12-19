@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "spaces": ["agent-skills"],
+  "spaces": ["agent-skills", "go-project"],
   "requiredFiles": {"agent-skills": {"skill": "SKILL.md"}},
   "types": {"skill-collection": "2.0.0"}
 }

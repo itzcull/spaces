@@ -26,6 +26,19 @@ func TestBrowseTheRegistryOutsideASpace(t *testing.T) {
 	absent(t, "spaces.json", ".spaces")
 }
 
+func TestGoProjectRequiresAModuleFileWithoutRunningGo(t *testing.T) {
+	s := withRegistry(t)
+	s.run(0, "init", "project", "--from", "go-project")
+	contains(t, s.run(1, "check", "project").out, "go.mod")
+	absent(t, "project/go.mod")
+	write(t, "project/go.mod", "")
+	write(t, "project/main.go", "")
+	write(t, "project/go.sum", "")
+	write(t, "project/internal/example/example.go", "")
+	s.run(0, "check", "project")
+	s.run(0, "check", "project", "--definition", "go-project")
+}
+
 func TestStartFromARegistrySpaceAndOwnTheCopy(t *testing.T) {
 	s := withRegistry(t)
 	s.run(0, "init", "notes", "--from", "agent-skills")
