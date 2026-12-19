@@ -92,6 +92,17 @@ type Difference struct {
 	After  string `json:"after,omitempty"`
 }
 
+// Compare the public JSON fields, not derived folder paths and compiled rules.
+func (c *config) settings() (map[string]any, error) {
+	data, err := json.Marshal(c)
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	err = json.Unmarshal(data, &values)
+	return values, err
+}
+
 func changesBetween(a, b *config) ([]Difference, error) {
 	var changes []Difference
 	keys := append(sortedKeys(a.paths), sortedKeys(b.paths)...)
@@ -108,12 +119,13 @@ func changesBetween(a, b *config) ([]Difference, error) {
 		changes = append(changes, Difference{k, kind, from, to})
 	}
 
-	var old, new map[string]any
-	if err := json.Unmarshal(pretty(a), &old); err != nil {
-		return nil, fmt.Errorf("decode previous configuration: %w", err)
+	old, err := a.settings()
+	if err != nil {
+		return nil, fmt.Errorf("read previous configuration: %w", err)
 	}
-	if err := json.Unmarshal(pretty(b), &new); err != nil {
-		return nil, fmt.Errorf("decode current configuration: %w", err)
+	new, err := b.settings()
+	if err != nil {
+		return nil, fmt.Errorf("read current configuration: %w", err)
 	}
 	for _, k := range []string{"name", "description", "root", "metadata", "environment", "namingRules", "types", "exclude"} {
 		if !reflect.DeepEqual(old[k], new[k]) {

@@ -95,29 +95,40 @@ func (o execution) getProperty() (bool, error) {
 		return false, err
 	}
 	o.out.Source, o.out.Root = m.Source, filepath.Dir(m.Source)
+	value, found, err := m.property(keys)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		o.emit(MissingProperty{Property: o.Argument})
+		return true, nil
+	}
+	o.data(value)
+	return false, nil
+}
+
+func (m manifest) property(keys []string) (string, bool, error) {
 	// Query the validated bytes, not the expanded config. An empty string
 	// can disappear on re-encoding, and imported definitions are not local.
 	var value any
 	if err := json.Unmarshal(m.declaration, &value); err != nil {
-		return false, err
+		return "", false, err
 	}
 	for _, key := range keys {
 		object, ok := value.(map[string]any)
 		if !ok {
-			return false, fmt.Errorf("property %q: expected an object before %q", o.Argument, key)
+			return "", false, fmt.Errorf("property %q: expected an object before %q", strings.Join(keys, "."), key)
 		}
 		value, ok = object[key]
 		if !ok {
-			o.emit(MissingProperty{Property: o.Argument})
-			return true, nil
+			return "", false, nil
 		}
 	}
 	text, ok := value.(string)
 	if !ok {
-		return false, fmt.Errorf("property %q is not a string", o.Argument)
+		return "", false, fmt.Errorf("property %q is not a string", strings.Join(keys, "."))
 	}
-	o.data(text)
-	return false, nil
+	return text, true, nil
 }
 
 func decode(data []byte, v any) error {
