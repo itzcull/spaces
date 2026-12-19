@@ -72,8 +72,10 @@ class CollectionPolicy(unittest.TestCase):
         self.assertIn("root must require skills", self.policy().stderr)
 
     def test_rejects_hidden_skills(self):
-        self.config["exclude"].append("skills/hidden")
-        self.assertIn("Do not exclude", self.policy().stderr)
+        for path in ("skills/hidden", "Skills", "SKILLS/hidden"):
+            with self.subTest(path=path):
+                self.config["exclude"] = [path]
+                self.assertIn("Do not exclude", self.policy().stderr)
 
     def test_rejects_an_independent_space_at_the_collection_root(self):
         (self.skills / "spaces.json").write_text("{}")

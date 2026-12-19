@@ -82,7 +82,7 @@ def check_policy(revision: str, publisher: str) -> None:
         sys.exit("The root must require skills as registry-skill-collection")
     for excluded in config.get("exclude", []):
         path = Path(excluded)
-        if path.parts[:1] == ("skills",) and excluded != "skills/.gitkeep":
+        if path.parts and path.parts[0].casefold() == "skills" and excluded != "skills/.gitkeep":
             sys.exit("Do not exclude skills or its contents")
 
     check_collection()
