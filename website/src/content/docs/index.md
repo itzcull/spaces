@@ -16,6 +16,8 @@ go install github.com/itzcull/spaces@latest
 spaces --version
 ```
 
+If your shell cannot find `spaces`, [check your installation](/install/#verify-the-installation).
+
 ## Create a space
 
 Choose a new directory for this example.
@@ -53,3 +55,9 @@ spaces check
 
 Use `spaces check` again after you change the files.
 It reports differences without changing your files.
+
+## Next steps
+
+- [Learn how Spaces checks files and folders.](/model/)
+- [Add rules to your declaration.](/declaration/)
+- [Look up a command.](/commands/)
