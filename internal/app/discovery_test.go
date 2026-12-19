@@ -68,6 +68,31 @@ func (w unreadableEntries) Walk(root string, visit fs.WalkDirFunc) error {
 	return w.LayoutStore.Walk(root, func(p string, e fs.DirEntry, err error) error { return visit(p, missingInfo{e}, err) })
 }
 
+type foldedGuide struct{ *memorySpace }
+
+func (m foldedGuide) Lookup(p string) (fs.FileInfo, error) {
+	if p == "study/guide" {
+		p = "study/Guide"
+	}
+	return m.memorySpace.Lookup(p)
+}
+func (m foldedGuide) Checked(root, rel string) (fs.FileInfo, error) {
+	if rel == "guide" {
+		rel = "Guide"
+	}
+	return m.memorySpace.Checked(root, rel)
+}
+
+func TestCaseAliasOfTheSameDirectorySatisfiesTheRequiredFolder(t *testing.T) {
+	m := study()
+	m.MapFS["study/Guide"] = &fstest.MapFile{Mode: fs.ModeDir, Sys: "guide"}
+	svc := m.service()
+	svc.Files = foldedGuide{m}
+	if got := svc.Check(app.Target{Path: "study"}); got.Err != nil || got.Drift {
+		t.Fatalf("same physical folder: %+v", got)
+	}
+}
+
 func TestCaseVariantsNeedPhysicalIdentityToSatisfyARequiredFolder(t *testing.T) {
 	for _, problem := range []string{"distinct", "missing", "lookup denied", "entry denied"} {
 		m := study()

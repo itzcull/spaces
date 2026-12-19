@@ -20,6 +20,8 @@ jobs:
           - {runner: ubuntu-24.04-arm, arch: aarch64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
+    env:
+      CORE_PACKAGES: github.com/itzcull/spaces/internal/app github.com/itzcull/spaces/internal/resource
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -48,7 +50,7 @@ jobs:
         shell: bash
         run: |
           format='{{range .Imports}}{{$.ImportPath}} {{println .}}{{end}}'
-          core=(./internal/{app,resource})
+          read -ra core <<< "$CORE_PACKAGES"
           imports=$(go list -f "$format" "${core[@]}")
           while read -r package dependency; do
             case "$dependency" in
@@ -59,7 +61,7 @@ jobs:
                 exit 1 ;;
             esac
           done <<< "$imports"
-      - name: Require 90% Go statement coverage
+      - name: Require 100% core and 90% overall Go statement coverage
         shell: bash
         run: |
           profile="$RUNNER_TEMP/coverage.out"
@@ -67,11 +69,35 @@ jobs:
           go tool cover -func="$profile" | tail -n 1
           # Several test packages can cover the same block. Count it once,
           # and compare statement counts before rounding the percentage.
-          awk '
+          awk -v core="$CORE_PACKAGES" '
+            BEGIN {
+              split(core, packages, " ")
+              for (i in packages) required[packages[i]] = 1
+            }
             NR == 1 { next }
-            !seen[$1]++ { total += $2 }
-            $3 > 0 && !hit[$1]++ { covered += $2 }
+            { statements[$1] = $2 }
+            $3 > 0 { hit[$1] = 1 }
             END {
+              for (block in statements) {
+                pkg = block
+                sub(/\/[^\/]+$/, "", pkg)
+                count[pkg] += statements[block]
+                total += statements[block]
+                if (hit[block]) {
+                  covered += statements[block]
+                } else if (statements[block] && (pkg in required)) {
+                  print "::error::Uncovered core block: " block
+                  failed = 1
+                }
+              }
+              for (pkg in required) {
+                if (!count[pkg]) {
+                  print "::error::Missing core coverage: " pkg
+                  failed = 1
+                }
+              }
+              if (failed) exit 1
+              for (pkg in required) printf "%s: all %d statements covered\n", pkg, count[pkg]
               if (!total || 100 * covered < 90 * total) {
                 print "::error::Go statement coverage is below 90%"
                 printf "Covered %d of %d statements\n", covered, total
