@@ -135,9 +135,14 @@ It does not need a separate setup step.
 ```
 
 Both interfaces run `spaces check --json` without sync or migrations.
-They return the [CLI exit status](docs/commands.md#automation) and check
-local [imports](docs/declaration.md#import-types). If a particular layout
-is mandatory, check its use separately against a trusted policy.
+They return the [CLI exit status](docs/commands.md#automation).
+By default, both check the local declaration and its [imports](docs/declaration.md#import-types).
+
+To [enforce a built-in definition](registry/#enforce-a-definition) instead,
+replace the `recursive` input with `definition: agent-skills`. This uses
+the definition from the pinned Spaces commit. To require a specific
+import alongside local rules, [verify its binding](registry/#skill-collections)
+before running the default check.
 
 ### Install the CLI for later steps
 
@@ -162,7 +167,8 @@ See the [Go architecture](ARCHITECTURE.md) for the application interface,
 adapters and tests. The [architecture decision records](adrs/) explain
 why we chose the current design.
 
-The CLI tests use Go 1.26 or later. Python 3 runs test fixtures only.
+The CLI tests use Go 1.26 or later. Python 3 runs test fixtures and the
+[skill collection policy](registry/#skill-collections).
 Use `bash tests/standalone.sh` for the offline CLI. The layouts, evolution,
 guards, remount and tree scripts in [tests](tests/) use Bash, Go and jq.
 Use `bash tests/linux.sh` with a local
