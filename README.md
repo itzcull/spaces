@@ -79,6 +79,35 @@ The [pre-commit hook](docs/commands.md#git-hooks) checks the working tree,
 including unstaged changes and nested spaces. If you already use a hook
 manager, add `spaces check --recursive` to it instead.
 
+## Check in GitHub Actions
+
+Replace `FULL_COMMIT_SHA` with a reviewed Spaces commit. The
+[composite action](action.yml) builds the CLI from that commit on Linux
+or macOS. It does not build the checked-out project.
+
+```yaml
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: itzcull/spaces@FULL_COMMIT_SHA
+        with:
+          path: 'example workspace'
+          recursive: 'true'
+```
+
+Omit `with` to check only the checkout root. The action runs
+`spaces check --json` and returns the [CLI exit status](docs/commands.md#automation).
+It never runs sync or migrations. It checks the local declaration and
+[imports](docs/declaration.md#import-types). If a particular layout is
+mandatory, check its use separately against a trusted policy.
+
 ## Upgrade a layout
 
 Follow [the lifecycle and recovery guide](docs/lifecycle.md). Do not
