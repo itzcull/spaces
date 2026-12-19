@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+func TestMissingEndpointsCannotBeReportedAsPendingHistory(t *testing.T) {
+	s := planMeetingsMove(t)
+	must(t, os.Rename("meetings", "../saved"))
+	contains(t, s.run(2, "migration", "list").err, "incomplete")
+	absent(t, "context", "meetings")
+}
+
 func TestInvalidMigrationRecordsCannotAuthorizeAMove(t *testing.T) {
 	s := start(t)
 	write(t, "input", workLayout)
