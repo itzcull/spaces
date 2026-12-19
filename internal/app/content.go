@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"io/fs"
 	"runtime"
 	"slices"
 	"strings"
@@ -70,22 +71,29 @@ type PermissionFinding struct {
 	Path, Expected, Observed, Action string
 }
 
+func (o execution) folderPermissions(path, rel, platform string) (fs.FileMode, error) {
+	if platform != "darwin" && platform != "linux" {
+		return 0, fmt.Errorf("%s: maxMode is unsupported on %s", rel, platform)
+	}
+	info, err := o.Files.Lookup(path)
+	if err != nil {
+		return 0, fmt.Errorf("%s: cannot read folder permissions: %w", rel, err)
+	}
+	if !info.IsDir() {
+		return 0, fmt.Errorf("%s: expected a folder while checking permissions", rel)
+	}
+	return info.Mode().Perm(), nil
+}
+
 func (o execution) checkFolderMode(m *manifest, path, rel, key string) error {
 	t := m.Config.Types[key]
 	if t.MaxMode == nil {
 		return nil
 	}
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		return fmt.Errorf("%s: maxMode is unsupported on %s", rel, runtime.GOOS)
-	}
-	info, err := o.Files.Lookup(path)
+	mode, err := o.folderPermissions(path, rel, runtime.GOOS)
 	if err != nil {
-		return fmt.Errorf("%s: cannot read folder permissions: %w", rel, err)
+		return err
 	}
-	if !info.IsDir() {
-		return fmt.Errorf("%s: expected a folder while checking permissions", rel)
-	}
-	mode := info.Mode().Perm()
 	if mode&^t.modeLimit != 0 {
 		m.permissions = append(m.permissions, PermissionFinding{
 			Path: rel, Expected: *t.MaxMode, Observed: fmt.Sprintf("%04o", mode),
@@ -114,14 +122,11 @@ func (o execution) inspectContents(root string, m *manifest) error {
 			return nil
 		}
 		delete(m.files, e.rel)
-		if e.reason != "" {
+		if e.key == "" {
 			// inspectTree reports conflicts at required folder paths.
-			if m.folders[e.rel] == "" {
+			if e.reason != "" && m.folders[e.rel] == "" {
 				m.findings = append(m.findings, FileFinding{Path: e.rel, Reason: e.reason})
 			}
-			return nil
-		}
-		if e.key == "" {
 			return nil
 		}
 		if e.dir {
