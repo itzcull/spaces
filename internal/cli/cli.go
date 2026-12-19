@@ -67,14 +67,15 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
-	"from":      {"init", "adopt"},
-	"env":       {"doctor"},
-	"move":      {"migration generate"},
-	"template":  {"content create"},
-	"folder":    {"content create"},
-	"dry-run":   {"adopt"},
-	"recursive": {"list", "check", "plan", "sync"},
-	"fresh":     {"sync"},
+	"from":       {"init", "adopt"},
+	"definition": {"check"},
+	"env":        {"doctor"},
+	"move":       {"migration generate"},
+	"template":   {"content create"},
+	"folder":     {"content create"},
+	"dry-run":    {"adopt"},
+	"recursive":  {"list", "check", "plan", "sync"},
+	"fresh":      {"sync"},
 }
 
 func supportsFlag(command, name string) bool {
@@ -122,6 +123,7 @@ func selector(flag string, target *string) func(string) error {
 func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	flags.Func("definition", "Check against a built-in space instead of local rules", selector("definition", &o.Definition))
 	flags.Func("from", "Start from a registry space instead of --config", selector("from", &o.From))
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
 	flags.BoolVar(&o.Recursive, "recursive", false, "Include nested spaces for list, plan, check or sync")

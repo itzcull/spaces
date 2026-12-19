@@ -136,6 +136,11 @@ jobs:
         with:
           path: sample space
           recursive: 'true'
+      - run: mkdir -p sample/skills/one && touch sample/skills/one/{SKILL.md,LICENSE}
+      - uses: ./.github/actions/check
+        with:
+          path: sample
+          definition: agent-skills
       - uses: ./.github/actions/setup
       - name: Check the CLI on PATH
         run: spaces check --recursive "sample space"

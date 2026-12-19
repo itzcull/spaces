@@ -50,3 +50,29 @@ func TestRejectConflictingOrUnknownStartersBeforeWriting(t *testing.T) {
 	s.run(0, "adopt", "existing", "--from", "agent-skills")
 	s.run(0, "check", "existing")
 }
+
+func TestRegistryCheckIgnoresLocalPolicyAndDoesNotInstallIt(t *testing.T) {
+	s := withRegistry(t)
+	check := []string{"check", "repo", "--definition", "agent-skills"}
+	write(t, "repo/skills/one/SKILL.md", "plain text")
+	write(t, "repo/skills/one/LICENSE", "")
+	write(t, "repo/skills/one/more/example", "")
+	s.run(0, check...)
+	absent(t, "repo/spaces.json", "repo/.spaces")
+	write(t, "repo/spaces.json", `{"version":1,"name":"local","root":"free","types":{"free":{"kind":"folder"}}}`)
+	write(t, "repo/skills/two/skill.md", "")
+	s.run(0, "check", "repo")
+	contains(t, s.run(1, check...).out, "two/SKILL.md")
+	write(t, "repo/skills/two/spaces.json", "{}")
+	s.run(2, check...)
+	s.run(2, append(check, "--recursive")...)
+	s.run(2, "check", "--definition", "unknown")
+	s.run(2, "check", "--definition", "agent-skills", "--config", "repo/spaces.json")
+}
+
+func TestRegistryChecksRefuseLinkedSkills(t *testing.T) {
+	s := withRegistry(t)
+	write(t, "repo/skills/one/SKILL.md", "")
+	must(t, os.Symlink("one", "repo/skills/two"))
+	s.run(2, "check", "repo", "--definition", "agent-skills")
+}

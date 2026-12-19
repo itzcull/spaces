@@ -4,6 +4,9 @@ inputs:
   path:
     description: Directory containing spaces.json, relative to the checkout or absolute.
     default: '.'
+  definition:
+    description: Built-in space to enforce instead of local rules.
+    default: ''
   recursive:
     description: Check nested spaces too (true or false).
     default: 'false'
@@ -19,12 +22,16 @@ runs:
       env:
         SPACE_PATH: ${{ inputs.path }}
         RECURSIVE: ${{ inputs.recursive }}
+        DEFINITION: ${{ inputs.definition }}
       run: |
         case "$RECURSIVE" in
           true) set -- --recursive ;;
           false) set -- ;;
           *) echo 'recursive must be true or false' >&2; exit 2 ;;
         esac
+        if [[ -n "$DEFINITION" ]]; then
+          set -- "$@" "--definition=$DEFINITION"
+        fi
         bin=$(mktemp -d "$RUNNER_TEMP/spaces.XXXXXXXX")
         trap 'rm -rf "$bin"' EXIT
         bash "$GITHUB_ACTION_PATH/../build.sh" "$bin"

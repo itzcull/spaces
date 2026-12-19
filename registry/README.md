@@ -7,6 +7,18 @@ Each space in `spaces/NAME/spaces.json` is self-contained. A bundle in
 `types/NAME/VERSION.json` supplies types to [import](../docs/declaration.md#import-types)
 into an existing space. Add a new release instead of changing a published file.
 
+## Enforce a definition
+
+Use `spaces check --definition agent-skills PATH` to enforce the built-in
+definition instead of the project's copy. Do not combine this with
+`--config` or `--recursive`. The check rejects links and nested spaces
+at managed boundaries. It ignores local declarations and migration history.
+
+For named checks only, the catalogue can map a folder type to one regular
+filename under `requiredFiles.DEFINITION`. This checks the exact name
+without restricting the other contents of that folder. Adoption copies
+only the space declaration, not these extra rules.
+
 ## Skill collections
 
 The [agent-skills definition](spaces/agent-skills/spaces.json) is a starter

@@ -15,12 +15,12 @@ type Target struct {
 
 type Request struct {
 	Target
-	Command                 string
-	DryRun, Fresh           bool
-	Argument, From          string
-	Title, Template, Folder string
-	Moves                   []string
-	Program                 []string
+	Command                    string
+	DryRun, Fresh              bool
+	Argument, From, Definition string
+	Title, Template, Folder    string
+	Moves                      []string
+	Program                    []string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -53,6 +53,9 @@ func (svc Service) Run(request Request) Report {
 }
 
 func (o execution) run() (bool, error) {
+	if o.Definition != "" && (o.Command != "check" || o.ConfigPath != "" || o.Recursive) {
+		return false, SelectorError("use --definition only with check, without --config or --recursive")
+	}
 	if o.From != "" && (o.ConfigPath != "" || (o.Command != "init" && o.Command != "adopt")) {
 		return false, SelectorError("use --from only with init or adopt, without --config")
 	}
@@ -126,6 +129,9 @@ func (o execution) run() (bool, error) {
 		if err != nil {
 			return false, err
 		}
+	}
+	if o.Definition != "" {
+		return o.checkDefinition(root)
 	}
 	if o.Recursive {
 		return o.tree(root)

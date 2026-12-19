@@ -11,6 +11,15 @@
       "uniqueItems": true,
       "items": {"$ref": "space.schema.json#/$defs/name"}
     },
+    "requiredFiles": {
+      "type": "object",
+      "propertyNames": {"$ref": "space.schema.json#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {"$ref": "space.schema.json#/$defs/name"},
+        "additionalProperties": {"$ref": "space.schema.json#/$defs/path", "pattern": "^[^/]+$"}
+      }
+    },
     "types": {
       "type": "object",
       "propertyNames": {"$ref": "space.schema.json#/$defs/name"},

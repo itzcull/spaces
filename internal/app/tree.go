@@ -90,6 +90,9 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 			}
 			return nil
 		}
+		if o.Definition != "" && entry.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("linked entry in managed layout: %s", rel)
+		}
 		if rel == resource.Declaration || !entry.IsDir() && !entry.Type().IsRegular() {
 			return nil
 		}
@@ -102,8 +105,11 @@ func (o execution) walkSpace(root string, c *config, child func(string), visit f
 		}
 		key, reason := c.classify(parent.key, name, entry.IsDir())
 		opaque := entry.IsDir() && key != "" && !c.Types[key].managed()
-		if entry.IsDir() && !opaque {
+		if entry.IsDir() && (!opaque || o.Definition != "") {
 			if _, err := o.Files.Lookup(filepath.Join(path, resource.Declaration)); err == nil {
+				if o.Definition != "" {
+					return fmt.Errorf("nested space in managed layout: %s", rel)
+				}
 				if child != nil {
 					child(path)
 				}

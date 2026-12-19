@@ -6,6 +6,10 @@ on:
         description: Workspace directory relative to the caller's repository root.
         type: string
         default: '.'
+      definition:
+        description: Built-in space to enforce instead of local rules.
+        type: string
+        default: ''
       recursive:
         description: Check nested spaces too.
         type: boolean
@@ -33,3 +37,4 @@ jobs:
         with:
           path: workspace/${{ inputs.path }}
           recursive: ${{ inputs.recursive }}
+          definition: ${{ inputs.definition }}

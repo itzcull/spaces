@@ -1,5 +1,6 @@
 {
   "version": 1,
   "spaces": ["agent-skills"],
+  "requiredFiles": {"agent-skills": {"skill": "SKILL.md"}},
   "types": {"skill-collection": "2.0.0"}
 }
