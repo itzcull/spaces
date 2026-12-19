@@ -18,7 +18,7 @@ function repositoryLinks() {
 }
 
 export default defineConfig({
-  site: process.env.SITE_URL,
+  site: process.env.SITE_DOMAIN ? `https://${process.env.SITE_DOMAIN}` : undefined,
   markdown: { processor: unified({ remarkPlugins: [repositoryLinks] }) },
   integrations: [
     starlight({
