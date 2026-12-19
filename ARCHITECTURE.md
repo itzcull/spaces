@@ -54,7 +54,7 @@ migration history. See the [trust decision](adrs/ADR-0009-activation-trust.md),
   against the entire shell suite. Aim for under 100 ms of core test execution
   initially. Treat this as a target, not a CI timeout.
 - **Every change:** Run the affected Go and shell tests. Keep the existing
-  [CI checks](.github/workflows/verify.yml), including `go install .`. Use `go list` to check
+  [CI checks](.github/workflows/ci.yml), including `go install .`. Use `go list` to check
   direct imports in CI. Reject CLI, adapter, `os`, `os/exec` and Unix dependencies
   in application and domain packages.
 - **If a check fails:** Stop and fix or revert the last change. Use one production

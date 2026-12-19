@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "example",
+  "root": "workspace",
+  "types": {
+    "workspace": {"kind": "folder", "accepts": []}
+  }
+}

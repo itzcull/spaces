@@ -1,0 +1,16 @@
+name: Set up Spaces
+description: Build the pinned Spaces CLI and add it to PATH for subsequent steps.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      with:
+        go-version: '1.26.x'
+        cache: false
+    - name: Install Spaces
+      shell: bash
+      run: |
+        bin=$(mktemp -d "$RUNNER_TEMP/spaces.XXXXXXXX")
+        bash "$GITHUB_ACTION_PATH/../build.sh" "$bin"
+        [[ "$bin" != *$'\n'* && "$bin" != *$'\r'* ]] || exit 2
+        printf '%s\n' "$bin" >> "$GITHUB_PATH"

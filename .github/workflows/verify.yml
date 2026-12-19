@@ -1,147 +1,35 @@
-name: Verify Spaces
+name: Verify a workspace
 on:
-  pull_request:
-  push:
-    branches: [main]
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+-*'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      path:
+        description: Workspace directory relative to the caller's repository root.
+        type: string
+        default: '.'
+      recursive:
+        description: Check nested spaces too.
+        type: boolean
+        default: false
+
 permissions:
   contents: read
-jobs:
-  cli:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: macos-15, arch: arm64}
-          - {runner: ubuntu-24.04, arch: x86_64}
-          - {runner: ubuntu-24.04-arm, arch: aarch64}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - name: Check direct imports in the Go core
-        shell: bash
-        run: |
-          format='{{range .Imports}}{{$.ImportPath}} {{println .}}{{end}}'
-          core=(./internal/{app,resource})
-          imports=$(go list -f "$format" "${core[@]}")
-          while read -r package dependency; do
-            case "$dependency" in
-              github.com/itzcull/spaces/internal/resource) continue ;;
-              github.com/itzcull/spaces/*|github.com/spf13/pflag|\
-              os|os/exec|syscall|golang.org/x/sys/unix)
-                echo "$package must not import $dependency" >&2
-                exit 1 ;;
-            esac
-          done <<< "$imports"
-      - name: Require 90% Go statement coverage
-        shell: bash
-        run: |
-          profile="$RUNNER_TEMP/coverage.out"
-          go test -count=1 -coverpkg=./... -coverprofile="$profile" ./...
-          go tool cover -func="$profile" | tail -n 1
-          # Several test packages can cover the same block. Count it once,
-          # and compare statement counts before rounding the percentage.
-          awk '
-            NR == 1 { next }
-            !seen[$1]++ { total += $2 }
-            $3 > 0 && !hit[$1]++ { covered += $2 }
-            END {
-              if (!total || 100 * covered < 90 * total) {
-                print "::error::Go statement coverage is below 90%"
-                printf "Covered %d of %d statements\n", covered, total
-                exit 1
-              }
-            }
-          ' "$profile"
-      - name: Verify native CLI
-        shell: bash
-        run: |
-          uname -sm
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          go vet ./...
-          test -z "$(gofmt -l .)"
-          GOBIN="$RUNNER_TEMP/bin" go install .
-          export SPACES_CLI="$RUNNER_TEMP/bin/spaces"
-          for suite in cli hooks content ownership migrations declarations \
-            standalone layouts evolution guards remount tree
-          do
-            echo "::group::$suite"
-            bash "tests/$suite.sh"
-            echo "::endgroup::"
-          done
 
-  action:
+jobs:
+  check:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          path: workspace
           persist-credentials: false
-      - name: Create a workspace with drift in a nested space
-        run: |
-          mkdir -p "sample space/child"
-          cd "sample space"
-          echo '{"version":1,"name":"sample","root":"root","types":{"root":{"kind":"folder","accepts":["child"]},"child":{"kind":"folder","accepts":[]}}}' > spaces.json
-          echo '{"version":1,"name":"child","root":"root","types":{"root":{"kind":"folder","requires":{"notes":"notes"}},"notes":{"kind":"folder"}}}' > child/spaces.json
-          cp -R . "$RUNNER_TEMP/before"
-      - uses: ./
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          path: sample space
-      - uses: ./
-        id: nested
-        continue-on-error: true
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: spaces
+          persist-credentials: false
+      - uses: ./spaces/.github/actions/check
         with:
-          path: sample space
-          recursive: 'true'
-      - name: Verify recursive drift fails without creating notes
-        env:
-          RESULT: ${{ steps.nested.outcome }}
-        run: |
-          test "$RESULT" = failure
-          diff -r "$RUNNER_TEMP/before" "sample space"
-          mkdir "sample space/child/notes"
-      - uses: ./
-        with:
-          path: sample space
-          recursive: 'true'
-
-  release:
-    if: >-
-      github.event_name == 'push' && github.ref_type == 'tag' &&
-      github.event.created
-    needs: cli
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - name: Publish GitHub release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            echo "Release $GITHUB_REF_NAME already exists."
-            exit 0
-          fi
-          commit=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
-          if [[ $commit != "$GITHUB_SHA" ]]; then
-            echo 'The tag no longer points to the verified commit.' >&2
-            exit 1
-          fi
-          flags=(--verify-tag --generate-notes)
-          if [[ $GITHUB_REF_NAME == *-* ]]; then
-            flags+=(--prerelease)
-          fi
-          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+          path: workspace/${{ inputs.path }}
+          recursive: ${{ inputs.recursive }}

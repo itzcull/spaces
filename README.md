@@ -81,32 +81,55 @@ manager, add `spaces check --recursive` to it instead.
 
 ## Check in GitHub Actions
 
-Replace `FULL_COMMIT_SHA` with a reviewed Spaces commit. The
-[composite action](action.yml) builds the CLI from that commit on Linux
-or macOS. It does not build the checked-out project.
+Replace `FULL_COMMIT_SHA` with a reviewed Spaces commit.
+
+### Verify a workspace in one job
+
+The [verify workflow](.github/workflows/verify.yml) checks out your
+repository and checks its layout on Linux. Omit `with` to check only
+the repository root. Set `path` relative to that root.
 
 ```yaml
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: itzcull/spaces@FULL_COMMIT_SHA
-        with:
-          path: 'example workspace'
-          recursive: 'true'
+  layout:
+    uses: itzcull/spaces/.github/workflows/verify.yml@FULL_COMMIT_SHA
+    with:
+      path: 'example workspace'
+      recursive: true
 ```
 
-Omit `with` to check only the checkout root. The action runs
-`spaces check --json` and returns the [CLI exit status](docs/commands.md#automation).
-It never runs sync or migrations. It checks the local declaration and
-[imports](docs/declaration.md#import-types). If a particular layout is
-mandatory, check its use separately against a trusted policy.
+### Check a workspace in an existing job
+
+After checkout, use the [check action](.github/actions/check/action.yml)
+on Linux or macOS. It builds Spaces from the pinned action source.
+It does not need a separate setup step.
+
+```yaml
+- uses: itzcull/spaces/.github/actions/check@FULL_COMMIT_SHA
+  with:
+    path: 'example workspace'
+    recursive: 'true'
+```
+
+Both interfaces run `spaces check --json` without sync or migrations.
+They return the [CLI exit status](docs/commands.md#automation) and check
+local [imports](docs/declaration.md#import-types). If a particular layout
+is mandatory, check its use separately against a trusted policy.
+
+### Install the CLI for later steps
+
+Use the [setup action](.github/actions/setup/action.yml) instead of
+`check` when you need to run your own commands. It adds the pinned
+CLI to `PATH` for the rest of the job.
+
+```yaml
+- uses: itzcull/spaces/.github/actions/setup@FULL_COMMIT_SHA
+- run: spaces config validate
+- run: spaces check --recursive
+```
 
 ## Upgrade a layout
 
@@ -131,7 +154,7 @@ Do not include real workspace contents in fixtures or logs.
 ## Publish a release
 
 Push a new version tag such as `v1.0.0` to GitHub.
-The [workflow](.github/workflows/verify.yml) checks the tagged commit on
+The [CI workflow](.github/workflows/ci.yml) checks the tagged commit on
 macOS and Linux. If all checks pass, it publishes a GitHub release with
 generated notes. Use a tag such as `v1.0.0-rc.1` for a prerelease.
 

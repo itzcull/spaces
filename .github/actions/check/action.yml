@@ -19,7 +19,6 @@ runs:
       env:
         SPACE_PATH: ${{ inputs.path }}
         RECURSIVE: ${{ inputs.recursive }}
-        GOWORK: 'off'
       run: |
         case "$RECURSIVE" in
           true) set -- --recursive ;;
@@ -28,5 +27,5 @@ runs:
         esac
         bin=$(mktemp -d "$RUNNER_TEMP/spaces.XXXXXXXX")
         trap 'rm -rf "$bin"' EXIT
-        go -C "$GITHUB_ACTION_PATH" build -mod=readonly -buildvcs=false -o "$bin/spaces" .
+        bash "$GITHUB_ACTION_PATH/../build.sh" "$bin"
         "$bin/spaces" check "$@" --json -- "${SPACE_PATH:?path must not be empty}"
