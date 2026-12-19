@@ -1,6 +1,7 @@
 package main
 
 import (
+	"embed"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -19,11 +20,15 @@ func cliVersion() string {
 	return strings.TrimPrefix(info.Main.Version, "v")
 }
 
+//go:embed registry/registry.json registry/spaces/*/spaces.json registry/types/*/*.json
+var published embed.FS
+
 func main() {
 	local := workspace.Local{}
 	store := journal.Store{}
 	service := app.Service{
-		Layouts: local, Locations: local, Files: local, Locks: local,
+		Registry: published.ReadFile,
+		Layouts:  local, Locations: local, Files: local, Locks: local,
 		Journals: store, Approvals: store, Hooks: local, Processes: local, LookupEnv: os.LookupEnv,
 	}
 	os.Exit(cli.Run(service, os.Args[1:], cliVersion()))

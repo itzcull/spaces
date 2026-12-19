@@ -31,6 +31,8 @@ func Run(service app.Service, args []string, version string) int {
 }
 
 var commands = map[string]string{
+	"registry list":      "List published space definitions and type bundles",
+	"registry show":      "NAME Print the published JSON for one registry item",
 	"content create":     "TYPE \"Title\" Create a file from a template",
 	"doctor":             "Diagnose this root only; use check --recursive for descendants",
 	"migration create":   "NAME Scaffold a manual transition",
@@ -65,6 +67,7 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
+	"from":      {"init", "adopt"},
 	"env":       {"doctor"},
 	"move":      {"migration generate"},
 	"template":  {"content create"},
@@ -78,7 +81,7 @@ func supportsFlag(command, name string) bool {
 	if (command == "open" || command == "exec") && (name == "json" || name == "config") {
 		return false
 	}
-	if name == "config" && (command == "get" || command == "env" || command == "trust" || command == "untrust") {
+	if name == "config" && (strings.HasPrefix(command, "registry") || command == "get" || command == "env" || command == "trust" || command == "untrust") {
 		return false
 	}
 	allowed := flagCommands[name]
@@ -106,10 +109,10 @@ func (o *options) run(service app.Service, args []string, cliVersion string) app
 	return service.Run(o.Request)
 }
 
-func selector(target *string) func(string) error {
+func selector(flag string, target *string) func(string) error {
 	return func(value string) error {
 		if value == "" || *target != "" {
-			return app.SelectorError("provide one nonempty --config path")
+			return app.SelectorError("provide one nonempty --%s value", flag)
 		}
 		*target = value
 		return nil
@@ -119,6 +122,7 @@ func selector(target *string) func(string) error {
 func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	flags.Func("from", "Start from a registry space instead of --config", selector("from", &o.From))
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
 	flags.BoolVar(&o.Recursive, "recursive", false, "Include nested spaces for list, plan, check or sync")
 	checkEnv := flags.Bool("env", false, "Compare the current environment with an approved space (doctor only)")
@@ -128,7 +132,7 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags.StringArrayVar(&o.Moves, "move", nil, "Map a required folder path FROM=TO; repeat for separate moves")
 	flags.StringVar(&o.Template, "template", "", "Template name for content create")
 	flags.StringVar(&o.Folder, "folder", "", "Relative folder path for content create")
-	flags.Func("config", "Select spaces.json or supply input for init or adopt", selector(&o.ConfigPath))
+	flags.Func("config", "Select spaces.json or supply input for init or adopt", selector("config", &o.ConfigPath))
 	flags.BoolVar(&o.DryRun, "dry-run", false, "Preview adoption without writing files")
 	if err := flags.Parse(args); err != nil {
 		// Parsing stops at the first invalid flag, which can precede --json.
@@ -201,6 +205,15 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		return nil, flagErr
 	}
 	switch o.Command {
+	case "registry list":
+		if len(rest) != 0 {
+			return nil, errors.New("expected registry list")
+		}
+	case "registry show":
+		if len(rest) != 1 || rest[0] == "" {
+			return nil, errors.New("expected registry show NAME")
+		}
+		o.Argument, rest = rest[0], nil
 	case "doctor":
 		if *checkEnv {
 			o.Command = "doctor --env"

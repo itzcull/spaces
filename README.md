@@ -72,6 +72,22 @@ See [commands](docs/commands.md), [model](docs/model.md),
 [declaration](docs/declaration.md),
 [ownership](docs/ownership.md) and [recovery](docs/lifecycle.md).
 
+## Browse the [registry](registry/)
+
+The CLI includes the [catalogue](registry/registry.json). These commands
+work offline. Inspect a starter before copying it into a new space:
+
+```sh
+spaces registry list
+spaces registry show agent-skills
+spaces init ./example --from agent-skills
+```
+
+For an existing directory without a declaration, preview
+`spaces adopt ./example --from agent-skills --dry-run`.
+Omit `--dry-run` to adopt it. The copy belongs to your project.
+Upgrading Spaces does not change it.
+
 ## Check before committing
 
 If the space root is also the Git repository root, run `spaces hooks install`.

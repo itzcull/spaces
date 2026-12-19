@@ -17,7 +17,7 @@ type Request struct {
 	Target
 	Command                 string
 	DryRun, Fresh           bool
-	Argument                string
+	Argument, From          string
 	Title, Template, Folder string
 	Moves                   []string
 	Program                 []string
@@ -53,7 +53,16 @@ func (svc Service) Run(request Request) Report {
 }
 
 func (o execution) run() (bool, error) {
+	if o.From != "" && (o.ConfigPath != "" || (o.Command != "init" && o.Command != "adopt")) {
+		return false, SelectorError("use --from only with init or adopt, without --config")
+	}
 	switch o.Command {
+	case "registry list", "registry show":
+		data, err := catalogueItem(o.Registry, o.Argument, "")
+		if err == nil {
+			o.data(data)
+		}
+		return false, err
 	case "get", "doctor --env", "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":

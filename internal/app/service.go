@@ -10,6 +10,7 @@ type LayoutStore interface {
 }
 
 type Service struct {
+	Registry  func(string) ([]byte, error)
 	Layouts   LayoutStore
 	Locks     RootLocker
 	Journals  Journals

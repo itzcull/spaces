@@ -20,6 +20,9 @@ func pretty(v any) []byte {
 }
 
 func (o execution) initialDeclaration(root string) ([]byte, error) {
+	if o.From != "" {
+		return catalogueItem(o.Registry, o.From, "space")
+	}
 	if o.ConfigPath != "" {
 		info, e := o.Files.Lookup(o.ConfigPath)
 		if e != nil || !info.Mode().IsRegular() {
