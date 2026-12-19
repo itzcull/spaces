@@ -81,6 +81,41 @@ jobs:
             echo "::endgroup::"
           done
 
+  action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Create a workspace with drift in a nested space
+        run: |
+          mkdir -p "sample space/child"
+          cd "sample space"
+          echo '{"version":1,"name":"sample","root":"root","types":{"root":{"kind":"folder","accepts":["child"]},"child":{"kind":"folder","accepts":[]}}}' > spaces.json
+          echo '{"version":1,"name":"child","root":"root","types":{"root":{"kind":"folder","requires":{"notes":"notes"}},"notes":{"kind":"folder"}}}' > child/spaces.json
+          cp -R . "$RUNNER_TEMP/before"
+      - uses: ./
+        with:
+          path: sample space
+      - uses: ./
+        id: nested
+        continue-on-error: true
+        with:
+          path: sample space
+          recursive: 'true'
+      - name: Verify recursive drift fails without creating notes
+        env:
+          RESULT: ${{ steps.nested.outcome }}
+        run: |
+          test "$RESULT" = failure
+          diff -r "$RUNNER_TEMP/before" "sample space"
+          mkdir "sample space/child/notes"
+      - uses: ./
+        with:
+          path: sample space
+          recursive: 'true'
+
   release:
     if: >-
       github.event_name == 'push' && github.ref_type == 'tag' &&
