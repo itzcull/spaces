@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "spaces": ["agent-skills"],
+  "types": {"skill-collection": "2.0.0"}
+}

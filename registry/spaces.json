@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "registry",
+  "root": "registry",
+  "types": {
+    "registry": {
+      "kind": "folder",
+      "requires": {
+        "registry.json": "catalogue",
+        "spaces": "definitions",
+        "types": "bundles",
+        "validate-policy.py": "python",
+        "test_registry.py": "python",
+        "README.md": "markdown"
+      }
+    },
+    "definitions": {"kind": "folder", "accepts": ["definition"]},
+    "definition": {"kind": "folder", "namingRule": "[a-z][a-z0-9-]*"},
+    "bundles": {"kind": "folder", "requires": {"skill-collection": "bundle"}, "accepts": ["bundle"]},
+    "bundle": {"kind": "folder", "namingRule": "[a-z][a-z0-9-]*", "accepts": ["release"]},
+    "release": {"kind": "file", "namingRule": "[0-9]+[.][0-9]+[.][0-9]+", "extensions": ["json"]},
+    "catalogue": {"kind": "file", "extensions": ["json"]},
+    "python": {"kind": "file", "extensions": ["py"]},
+    "markdown": {"kind": "file", "extensions": ["md"]}
+  },
+  "exclude": ["__pycache__"]
+}

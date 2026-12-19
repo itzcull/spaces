@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spaces registry catalogue",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "spaces", "types"],
+  "properties": {
+    "version": {"const": 1},
+    "spaces": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"$ref": "space.schema.json#/$defs/name"}
+    },
+    "types": {
+      "type": "object",
+      "propertyNames": {"$ref": "space.schema.json#/$defs/name"},
+      "additionalProperties": {"$ref": "space.schema.json#/$defs/release"}
+    }
+  }
+}

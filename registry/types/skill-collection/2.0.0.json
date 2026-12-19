@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "release": "2.0.0",
+  "types": {
+    "skill-collection": {
+      "kind": "folder",
+      "accepts": [
+        "skill"
+      ]
+    },
+    "skill": {
+      "kind": "folder",
+      "namingRule": "[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}]+(-[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}]+)*"
+    }
+  }
+}

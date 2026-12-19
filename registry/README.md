@@ -1,0 +1,35 @@
+# Spaces registry
+
+The [catalogue](registry.json) lists complete [space declarations](../schema/space.schema.json)
+and the current releases of [type bundles](../schema/bundle.schema.json).
+See the [catalogue schema](../schema/registry.schema.json).
+Each space in `spaces/NAME/spaces.json` is self-contained. A bundle in
+`types/NAME/VERSION.json` supplies types to [import](../docs/declaration.md#import-types)
+into an existing space. Add a new release instead of changing a published file.
+
+## Skill collections
+
+The [agent-skills definition](spaces/agent-skills/spaces.json) is a starter
+layout for a repository with a `skills/` directory. Its skill types match
+[skill-collection 2.0.0](types/skill-collection/2.0.0.json).
+Use the bundle instead if your repository needs different root rules.
+
+The [Agent Skills directory specification](https://agentskills.io/specification#directory-structure)
+permits arbitrary files alongside a regular `SKILL.md`. Requiring that file
+in the declaration would reject extensionless siblings. The [collection policy](validate-policy.py)
+checks the exact filename, not its contents. A passing check does not establish
+that a skill is safe to use.
+
+For repositories that import `skill-collection` as `registry`, require
+`"skills": "registry-skill-collection"` on the root type. Never exclude any
+path under `skills/` except `skills/.gitkeep`. From the consumer checkout,
+run the following against a separate, trusted Spaces checkout:
+
+```sh
+python3 -I "$SPACES/registry/validate-policy.py" "$(git -C "$SPACES" rev-parse HEAD)" itzcull/spaces
+spaces check
+```
+
+Pin the checkout independently of the declaration. Use a 10-minute CI timeout.
+The policy limits the declaration to 1 MiB, the collection to 1,024 entries,
+each `SKILL.md` to 256 KiB and all such files together to 16 MiB.

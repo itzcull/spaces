@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "agent-skills",
+  "root": "repository",
+  "types": {
+    "repository": {
+      "kind": "folder",
+      "requires": {
+        "skills": "skill-collection"
+      },
+      "accepts": [
+        "readme"
+      ]
+    },
+    "readme": {
+      "kind": "file",
+      "name": "README",
+      "extensions": [
+        "md"
+      ]
+    },
+    "skill-collection": {
+      "kind": "folder",
+      "accepts": [
+        "skill"
+      ]
+    },
+    "skill": {
+      "kind": "folder",
+      "namingRule": "[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}]+(-[\\p{Ll}\\p{Lo}\\p{Lm}\\p{N}]+)*"
+    }
+  },
+  "exclude": [
+    ".github",
+    ".worktrees",
+    "LICENSE",
+    "skills/.gitkeep"
+  ]
+}

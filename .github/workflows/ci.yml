@@ -29,6 +29,21 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Verify registry
+        if: matrix.runner == 'ubuntu-24.04'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            git diff --quiet --no-renames --diff-filter=a "$BASE" "$GITHUB_SHA" -- registry/types/ || {
+              echo "::error::Add a new bundle version instead of changing a release."
+              exit 1
+            }
+          fi
+          skipped=$(find registry \( -type l -o -name .spaces -o -path 'registry/types/*/spaces.json' \) -print -quit)
+          test -z "$skipped"
+          go run . check registry
+          python3 -B -m unittest discover -s registry -v
       - name: Check direct imports in the Go core
         shell: bash
         run: |
