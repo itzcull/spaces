@@ -9,17 +9,23 @@ type LayoutStore interface {
 	Walk(root string, visit fs.WalkDirFunc) error
 }
 
+type RegistrySource struct {
+	Read    func(string) ([]byte, error)
+	BaseURL string
+}
+
 type Service struct {
-	Registry  func(string) ([]byte, error)
-	Layouts   LayoutStore
-	Locks     RootLocker
-	Journals  Journals
-	Approvals Approvals
-	Processes Processes
-	LookupEnv func(string) (string, bool)
-	Hooks     GitHooks
-	Locations Locations
-	Files     Files
+	OpenGitHub func(repository, ref string) (RegistrySource, error)
+	Registry   func(string) ([]byte, error)
+	Layouts    LayoutStore
+	Locks      RootLocker
+	Journals   Journals
+	Approvals  Approvals
+	Processes  Processes
+	LookupEnv  func(string) (string, bool)
+	Hooks      GitHooks
+	Locations  Locations
+	Files      Files
 }
 
 type Processes interface {

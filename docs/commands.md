@@ -4,14 +4,19 @@ For `get` and [activation](#activation), use a selector instead of PATH or `--co
 For other commands, use `spaces COMMAND [PATH]`. The default is the current directory.
 For commands with a required argument, use `--config PATH` to select
 the space. The parent directory of the file is the space root.
-Except for `hooks uninstall` and `untrust` by path, commands require a declaration or create one.
+The [registry](../registry/) commands and `check --definition NAME` do
+not require a local declaration. Other commands require one or create one,
+except for `hooks uninstall` and `untrust` by path.
 An empty selector is an error.
-For init and adopt, specify a target and use `--config INPUT` to copy a
+For init and adopt, specify a target and use `--from NAME` or `--config INPUT` to copy a
 reviewed declaration into the root. For other commands, `--config` selects
 a file named `spaces.json`.
 
 | Space command | Effect |
 | --- | --- |
+| registry list | List built-in entries or specify a [GitHub registry](../registry/#use-a-public-github-registry). |
+| registry show NAME | Print the selected JSON without installing it. |
+| add TYPE | [Import a type](declaration.md#import-types) into an existing space. |
 | current | Print the declared name of the nearest enclosing space. |
 | root | Print the absolute path of the nearest enclosing space. |
 | list | Print the selected space name and root path. Use `--recursive` to include nested spaces. |
@@ -19,7 +24,7 @@ a file named `spaces.json`.
 | adopt | Record the [baseline](lifecycle.md#establish-a-baseline) without moving or installing content. Use `--dry-run` to preview it. |
 | inspect | Report differences at declared paths. |
 | plan | Preview missing folders, conflicts and pending moves. |
-| check | Report drift without writing. |
+| check | Report drift without writing. Use `--definition NAME` to [enforce built-in rules](../registry/#enforce-a-definition). |
 | sync | Create missing required folders. Never move or change user files. |
 | doctor | Diagnose the selected root. Use `check --recursive` to check child contents. |
 

@@ -21,7 +21,8 @@ func pretty(v any) []byte {
 
 func (o execution) initialDeclaration(root string) ([]byte, error) {
 	if o.From != "" {
-		return catalogueItem(o.Registry, o.From, "space")
+		item, err := o.registryItem(o.From, "space")
+		return item.data, err
 	}
 	if o.ConfigPath != "" {
 		info, e := o.Files.Lookup(o.ConfigPath)

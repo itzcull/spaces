@@ -90,6 +90,7 @@ Upgrading Spaces does not change it.
 
 To [import a type](docs/declaration.md#import-types) into an existing space,
 run `spaces add skill-collection`. This does not change the root rules.
+For third-party entries, see [public GitHub registries](registry/#use-a-public-github-registry).
 
 ## Check before committing
 

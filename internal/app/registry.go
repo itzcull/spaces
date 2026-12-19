@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,60 +18,117 @@ type catalogue struct {
 	Types         map[string]string            `json:"types"`
 }
 
-func catalogueItem(read func(string) ([]byte, error), name, kind string) (json.RawMessage, error) {
-	var c catalogue
-	return c.item(read, name, kind)
+type registryEntry struct {
+	name, release, source string
+	data                  json.RawMessage
 }
 
-func (c *catalogue) item(read func(string) ([]byte, error), name, kind string) (json.RawMessage, error) {
-	if read == nil {
-		return nil, fmt.Errorf("no registry configured")
+var githubSelector = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,99})(?:/([a-z][a-z0-9-]*))?#([a-f0-9]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$`)
+
+func (o execution) registryItem(selector, kind string) (registryEntry, error) {
+	var item registryEntry
+	source := RegistrySource{Read: o.Registry}
+	item.name = selector
+	if strings.ContainsAny(selector, "/#") {
+		if len(selector) > 512 {
+			return item, fmt.Errorf("registry selector exceeds 512 bytes")
+		}
+		parts := githubSelector.FindStringSubmatch(selector)
+		if len(parts) == 0 || (parts[2] == "") != (kind == "list") || o.OpenGitHub == nil {
+			return item, fmt.Errorf("expected OWNER/REPO[/NAME]#COMMIT or #vX.Y.Z")
+		}
+		var err error
+		source, err = o.OpenGitHub(parts[1], parts[3])
+		if err != nil {
+			return item, err
+		}
+		item.name = parts[2]
+	} else if (kind == "list") != (selector == "") {
+		return item, fmt.Errorf("expected a registry item or OWNER/REPO#COMMIT for list")
 	}
-	index, err := read("registry/registry.json")
+	var c catalogue
+	return c.item(source, item.name, kind)
+}
+
+func (c *catalogue) item(source RegistrySource, name, kind string) (registryEntry, error) {
+	item := registryEntry{name: name}
+	if source.Read == nil {
+		return item, fmt.Errorf("no registry configured")
+	}
+	path := "registry/registry.json"
+	data, err := source.Read(path)
 	if err != nil {
-		return nil, err
+		return item, err
 	}
+	if err := c.parse(data); err != nil {
+		return item, err
+	}
+	if name != "" {
+		switch {
+		case kind != "type" && slices.Contains(c.Spaces, name):
+			path = "registry/spaces/" + name + "/spaces.json"
+		case kind != "space" && c.Types[name] != "":
+			item.release = c.Types[name]
+			path = "registry/types/" + name + "/" + item.release + ".json"
+		default:
+			return item, fmt.Errorf("unknown registry item %q for this command", name)
+		}
+		data, err = source.Read(path)
+		if err != nil {
+			return item, err
+		}
+		if kind == "show" {
+			var raw json.RawMessage
+			if err := decode(data, &raw); err != nil {
+				return item, err
+			}
+		}
+	}
+	if source.BaseURL != "" {
+		item.source = source.BaseURL + path
+	}
+	item.data = data
+	return item, nil
+}
+
+func (c *catalogue) parse(index []byte) error {
 	if err := decode(index, c); err != nil {
-		return nil, err
+		return err
 	}
 	if c.Version != 1 || c.Spaces == nil || c.Types == nil {
-		return nil, fmt.Errorf("invalid registry catalogue")
+		return fmt.Errorf("invalid registry catalogue")
 	}
 	if err := uniqueValues("spaces", c.Spaces); err != nil {
-		return nil, err
+		return err
 	}
 	for _, key := range c.Spaces {
 		if !namePattern.MatchString(key) || c.Types[key] != "" {
-			return nil, fmt.Errorf("invalid or ambiguous space %q", key)
+			return fmt.Errorf("invalid or ambiguous space %q", key)
 		}
 	}
 	for key, release := range c.Types {
 		if !namePattern.MatchString(key) || !releasePattern.MatchString(release) {
-			return nil, fmt.Errorf("invalid type release for %q", key)
+			return fmt.Errorf("invalid type release for %q", key)
 		}
 	}
-	if name == "" {
-		return index, nil
+	for key := range c.RequiredFiles {
+		if !slices.Contains(c.Spaces, key) {
+			return fmt.Errorf("unknown space in requiredFiles: %q", key)
+		}
 	}
-	if kind != "type" && slices.Contains(c.Spaces, name) {
-		return read("registry/spaces/" + name + "/spaces.json")
-	}
-	if release, ok := c.Types[name]; kind != "space" && ok {
-		return read("registry/types/" + name + "/" + release + ".json")
-	}
-	return nil, fmt.Errorf("unknown registry item %q for this command", name)
+	return nil
 }
 
 // A pinned check uses neither the target's declaration nor its migration history.
 func (o execution) checkDefinition(root string) (bool, error) {
 	var c catalogue
-	data, err := c.item(o.Registry, o.Definition, "space")
+	item, err := c.item(RegistrySource{Read: o.Registry}, o.Definition, "space")
 	if err != nil {
 		return false, err
 	}
 	o.out.Root = root
 	o.out.Source = "registry/spaces/" + o.Definition + "/spaces.json"
-	m, err := Resolve(data)
+	m, err := Resolve(item.data)
 	if err != nil {
 		return false, err
 	}

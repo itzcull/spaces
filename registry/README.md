@@ -7,6 +7,35 @@ Each space in `spaces/NAME/spaces.json` is self-contained. A bundle in
 `types/NAME/VERSION.json` supplies types to [import](../docs/declaration.md#import-types)
 into an existing space. Add a new release instead of changing a published file.
 
+## Use a public GitHub registry
+
+Publish the same `registry/` layout at the repository root. Use a unique
+name for each entry. A type bundle must export its catalogue name.
+The CLI reads the catalogue and the selected JSON file. It does not
+clone the repository, follow redirects or run publisher code.
+
+Use a full lowercase commit SHA or a version ref such as `v2.0.0`.
+Spaces [resolves version refs](https://docs.github.com/en/rest/commits/commits#get-a-commit)
+once per command. A ref can move. Review the `source` in the JSON output.
+Use that commit for installation. For example:
+
+```sh
+ref=39fe090226b5ab0a0e6cc0b4553eef905ff57183
+spaces registry list "itzcull/spaces#$ref"
+spaces registry show "itzcull/spaces/skill-collection#$ref" --json
+spaces add "itzcull/spaces/skill-collection#$ref" ./existing
+spaces init ./new --from "itzcull/spaces/agent-skills#$ref"
+```
+
+`add` records the commit URL, release and digest in the
+[import](../docs/declaration.md#import-types). Commit both files.
+For a starter, review the declaration before copying it. Keep its source
+in the adoption commit. The project owns the copy.
+Neither operation grants [activation trust](../docs/commands.md#activation).
+
+Only explicit GitHub selectors use the network. Requests have a 15-second
+timeout and a 1 MiB response limit. Checks never fetch imports or definitions.
+
 ## Enforce a definition
 
 Use `spaces check --definition agent-skills PATH` to enforce the built-in

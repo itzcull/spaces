@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/itzcull/spaces/internal/resource"
 )
@@ -61,9 +62,10 @@ func (o execution) run() (bool, error) {
 	}
 	switch o.Command {
 	case "registry list", "registry show":
-		data, err := catalogueItem(o.Registry, o.Argument, "")
+		item, err := o.registryItem(o.Argument, strings.TrimPrefix(o.Command, "registry "))
 		if err == nil {
-			o.data(data)
+			o.out.Source = item.source
+			o.data(item.data)
 		}
 		return false, err
 	case "add", "get", "doctor --env", "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",

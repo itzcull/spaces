@@ -216,8 +216,11 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		}
 		o.Argument, rest = rest[0], rest[1:]
 	case "registry list":
-		if len(rest) != 0 {
-			return nil, errors.New("expected registry list")
+		if len(rest) > 1 {
+			return nil, errors.New("expected registry list [OWNER/REPO#REF]")
+		}
+		if len(rest) == 1 {
+			o.Argument, rest = rest[0], nil
 		}
 	case "registry show":
 		if len(rest) != 1 || rest[0] == "" {

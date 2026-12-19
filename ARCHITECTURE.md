@@ -22,6 +22,7 @@ Create each package only when the first behaviour needs it.
 | `internal/cli` | Parse flags and translate typed results into text, JSON, stderr and exit codes. |
 | `internal/app` | Expose `Plan`, `Check`, `Sync` and `Run`. Define the ports they use. Control ordering, checks before writes and partial results. |
 | `internal/resource` | Use values to decide what is allowed. Do not read files, start processes or produce CLI output. |
+| `internal/github` | Resolve explicit [registry selectors](registry/#use-a-public-github-registry) to a commit and read bounded JSON over HTTPS. |
 | `internal/workspace`, `internal/journal` | Perform guarded writes and persist private state. Implement the ports. |
 
 The CLI calls the application. The application imports domain packages, never
