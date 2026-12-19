@@ -148,6 +148,13 @@ Use a [type bundle](../schema/bundle.schema.json) to reuse reviewed types
 across spaces. See the [two complete examples](../adrs/ADR-0004-type-registry.md#fictional-publisher-and-two-consumers).
 Upgrade all readers first. Add imports after `init` or `adopt`.
 
+For a built-in type, inspect `spaces registry show skill-collection`.
+Run `spaces add skill-collection [PATH]` to perform steps 1 and 2 offline.
+The alias defaults to `registry`. Use `--alias NAME` to select another.
+The command refuses existing aliases and files. If the declaration write
+fails, review the new bundle before retrying. To use the default import,
+reference `registry-skill-collection` in step 3.
+
 1. Review a local bundle or download a release outside Spaces. Save the
    exact bytes as `.spaces/types/ALIAS.json` in each space. Use a type key
    for the alias. Do not use links.

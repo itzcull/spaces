@@ -88,6 +88,9 @@ For an existing directory without a declaration, preview
 Omit `--dry-run` to adopt it. The copy belongs to your project.
 Upgrading Spaces does not change it.
 
+To [import a type](docs/declaration.md#import-types) into an existing space,
+run `spaces add skill-collection`. This does not change the root rules.
+
 ## Check before committing
 
 If the space root is also the Git repository root, run `spaces hooks install`.

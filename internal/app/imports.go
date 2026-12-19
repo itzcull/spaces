@@ -106,6 +106,13 @@ func (pin typeImport) load(files ResourceReader, root, path string) (*config, er
 	if err != nil {
 		return nil, err
 	}
+	return pin.parse(data)
+}
+
+func (pin typeImport) parse(data []byte) (*config, error) {
+	if len(data) > 1<<20 {
+		return nil, fmt.Errorf("bundle too large (maximum 1 MiB)")
+	}
 	if resource.Digest(data) != pin.SHA256 {
 		return nil, fmt.Errorf("digest mismatch; review the local copy and sha256")
 	}

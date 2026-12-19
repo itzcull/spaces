@@ -15,12 +15,12 @@ type Target struct {
 
 type Request struct {
 	Target
-	Command                    string
-	DryRun, Fresh              bool
-	Argument, From, Definition string
-	Title, Template, Folder    string
-	Moves                      []string
-	Program                    []string
+	Command                           string
+	DryRun, Fresh                     bool
+	Argument, From, Definition, Alias string
+	Title, Template, Folder           string
+	Moves                             []string
+	Program                           []string
 }
 
 func (svc Service) Plan(target Target) Report {
@@ -66,7 +66,7 @@ func (o execution) run() (bool, error) {
 			o.data(data)
 		}
 		return false, err
-	case "get", "doctor --env", "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
+	case "add", "get", "doctor --env", "env", "exec", "open", "trust", "untrust", "hooks install", "hooks uninstall", "list", "current", "root", "inspect", "check", "plan", "init", "adopt", "sync", "doctor",
 		"migration create", "migration generate", "migration list", "migration show", "migration plan", "migrate", "rollback",
 		"config show", "config validate", "config diff", "content create":
 	default:
@@ -217,7 +217,7 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 		return false, nil
 	}
 	switch opt.Command {
-	case "content create", "migration create", "migration generate", "init", "sync", "migrate", "rollback":
+	case "add", "content create", "migration create", "migration generate", "init", "sync", "migrate", "rollback":
 		unlock, err := opt.Locks.Lock(root)
 		if unlock != nil {
 			defer func() {
@@ -232,6 +232,9 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 		if err != nil {
 			return false, err
 		}
+	}
+	if opt.Command == "add" {
+		return false, opt.addType(root, m)
 	}
 	switch opt.Command {
 	case "plan", "check", "doctor", "inspect", "sync", "content create",

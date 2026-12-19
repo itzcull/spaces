@@ -31,6 +31,7 @@ func Run(service app.Service, args []string, version string) int {
 }
 
 var commands = map[string]string{
+	"add":                "TYPE [PATH] Pin a registry type in an existing space",
 	"registry list":      "List published space definitions and type bundles",
 	"registry show":      "NAME Print the published JSON for one registry item",
 	"content create":     "TYPE \"Title\" Create a file from a template",
@@ -67,6 +68,7 @@ var commands = map[string]string{
 }
 
 var flagCommands = map[string][]string{
+	"alias":      {"add"},
 	"from":       {"init", "adopt"},
 	"definition": {"check"},
 	"env":        {"doctor"},
@@ -123,6 +125,7 @@ func selector(flag string, target *string) func(string) error {
 func (o *options) parse(args []string, cliVersion string) (any, error) {
 	flags := pflag.NewFlagSet("spaces", pflag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
+	flags.Func("alias", "Local import alias (default registry)", selector("alias", &o.Alias))
 	flags.Func("definition", "Check against a built-in space instead of local rules", selector("definition", &o.Definition))
 	flags.Func("from", "Start from a registry space instead of --config", selector("from", &o.From))
 	flags.BoolVar(&o.Fresh, "fresh", false, "Provision a new sync target without historical content")
@@ -207,6 +210,11 @@ func (o *options) parse(args []string, cliVersion string) (any, error) {
 		return nil, flagErr
 	}
 	switch o.Command {
+	case "add":
+		if len(rest) == 0 || rest[0] == "" {
+			return nil, errors.New("expected add TYPE [PATH]")
+		}
+		o.Argument, rest = rest[0], rest[1:]
 	case "registry list":
 		if len(rest) != 0 {
 			return nil, errors.New("expected registry list")
