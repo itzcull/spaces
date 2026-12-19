@@ -4,7 +4,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/itzcull/spaces/internal/app"
 )
 
 func withRegistry(t *testing.T) session {
@@ -13,6 +16,68 @@ func withRegistry(t *testing.T) session {
 	s := start(t)
 	s.service.Registry = func(name string) ([]byte, error) { return fs.ReadFile(os.DirFS(root), name) }
 	return s
+}
+
+func TestRegistryFailuresLeaveLocalFilesAlone(t *testing.T) {
+	s := start(t)
+	s.run(0, "init", "local")
+	before := read(t, "local/spaces.json")
+	s.service.OpenGitHub = func(string, string) (app.RegistrySource, error) { return app.RegistrySource{}, fs.ErrPermission }
+	contains(t, s.run(2, "add", "org/repo/book#v1.0.0", "local").err, "permission")
+	contains(t, s.run(2, "registry", "show", "org/repo/"+strings.Repeat("x", 512)+"#v1.0.0").err, "512")
+	files := map[string]string{}
+	s.service.Registry = func(path string) ([]byte, error) {
+		data, ok := files[path]
+		if !ok {
+			return nil, fs.ErrNotExist
+		}
+		return []byte(data), nil
+	}
+	s.service.OpenGitHub = func(string, string) (app.RegistrySource, error) {
+		return app.RegistrySource{Read: s.service.Registry, BaseURL: "http://untrusted/"}, nil
+	}
+	const index = "registry/registry.json"
+	s.run(2, "registry", "list")
+	for _, bad := range []string{
+		`{`, `{}`, `{"version":1,"spaces":["a","a"],"types":{}}`,
+		`{"version":1,"spaces":["a"],"types":{"a":"1.0.0"}}`,
+		`{"version":1,"spaces":[],"types":{"a":"latest"}}`,
+		`{"version":1,"spaces":[],"types":{},"requiredFiles":{"missing":{}}}`,
+	} {
+		files[index] = bad
+		s.run(2, "registry", "list")
+	}
+	files[index] = `{"version":1,"spaces":["book"],"types":{"chapter":"1.0.0"}}`
+	s.run(2, "registry", "show", "book")
+	files["registry/types/chapter/1.0.0.json"] = "{}"
+	contains(t, s.run(2, "add", "org/repo/chapter#v1.0.0", "local").err, "HTTPS")
+	files["registry/spaces/book/spaces.json"] = "not JSON"
+	s.run(2, "registry", "show", "book")
+	s.run(2, "check", "--definition", "book", "local")
+	files["registry/types/chapter/1.0.0.json"] = strings.Repeat(" ", 1<<20) + "{}"
+	contains(t, s.run(2, "add", "chapter", "local").err, "1 MiB")
+	absent(t, "local/.spaces/types")
+	if read(t, "local/spaces.json") != before {
+		t.Fatal("changed local declaration")
+	}
+}
+
+func TestPinnedRulesReportMissingFoldersAndExcessPermissions(t *testing.T) {
+	s := withRegistry(t)
+	must(t, os.Mkdir("repo", 0755))
+	contains(t, s.run(1, "check", "repo", "--definition", "agent-skills").out, "skills")
+	must(t, os.Chmod("repo", 0755))
+	index := `{"version":1,"spaces":["private"],"types":{}}`
+	s.service.Registry = func(path string) ([]byte, error) {
+		if path == "registry/registry.json" {
+			return []byte(index), nil
+		}
+		return []byte(`{"version":1,"name":"private","root":"home","types":{"home":{"kind":"folder","maxMode":"0700"}}}`), nil
+	}
+	contains(t, s.run(1, "check", "repo", "--definition", "private").out, "0700")
+	index = `{"version":1,"spaces":["private"],"types":{},"requiredFiles":{"private":{"home":"../secret"}}}`
+	contains(t, s.run(2, "check", "repo", "--definition", "private").err, "invalid required file")
+	absent(t, "repo/spaces.json", "repo/.spaces")
 }
 
 func TestBrowseTheRegistryOutsideASpace(t *testing.T) {

@@ -101,6 +101,7 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 	write(t, root+bundlePath, fieldBundle)
 	for _, tc := range []struct{ from, to, reason string }{
 		{`"field":`, `"../field":`, "alias"},
+		{`"types":["projects"]`, `"types":["Bad"]`, "invalid type key"},
 		{`"types":["projects"]`, `"types":["missing"]`, "missing"},
 		{`"types":["projects"]`, `"types":["projects","projects"]`, "repeated"},
 		{`"types":["projects"]`, `"types":[]`, "types"},
@@ -115,6 +116,8 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 		reject(changed, tc.reason)
 	}
 	for _, tc := range []struct{ from, to, reason string }{
+		{`"unused":{"kind":"folder"}`, `"unused":{"kind":"unknown"}`, "kind"},
+		{`"unused":{"kind":"folder"}`, `"unused":{"kind":"folder","namingRule":"` + strings.Repeat("x", 4097) + `"}`, "expression"},
 		{`"version":1`, `"version":2`, "version"},
 		{`"version":1`, `"version":1,"imports":{"back":{}}`, "imports"},
 		{`"version":1`, `"version":1,"environment":{}`, "environment"},
@@ -133,6 +136,13 @@ func TestImportFailuresStopBeforeWritesAndIdentifyTheSource(t *testing.T) {
 		write(t, root+bundlePath, bundle)
 		reject(projectDeclaration(root, bundle), tc.reason)
 	}
+	var types strings.Builder
+	for i := range 1001 {
+		fmt.Fprintf(&types, `"folder%d":{"kind":"folder"},`, i)
+	}
+	large := strings.Replace(fieldBundle, `"types":{`, `"types":{`+types.String(), 1)
+	write(t, root+bundlePath, large)
+	reject(projectDeclaration(root, large), "1000 definitions")
 	write(t, "input", input)
 	s.run(2, "init", "new", "--config", "input")
 	must(t, os.Mkdir("existing", 0755))
