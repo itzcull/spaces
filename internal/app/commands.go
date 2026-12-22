@@ -286,6 +286,13 @@ func (opt execution) execute(root string) (drift bool, resultErr error) {
 		case "sync", "migrate", "content create":
 			return false, errors.New("layout changed; review config diff and use migration generate NAME --move FROM=TO")
 		case "check", "doctor":
+			// An ambiguous baseline must not hide files that break the current rules.
+			for _, change := range m.inspectTree(opt.Files, root) {
+				opt.emit(change)
+			}
+			for _, issue := range m.findings {
+				opt.emit(issue)
+			}
 			return true, nil
 		case "plan":
 			opt.Command = "migration plan"

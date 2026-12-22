@@ -2,6 +2,7 @@ package tests_test
 
 import (
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -229,6 +230,37 @@ func TestUnreviewedRelocationBlocksWritesButCanBePreviewed(t *testing.T) {
 	s.run(2, "content", "create", "text", "New", "--config", "study/spaces.json")
 	absent(t, "study/context")
 	folders(t, "study/meetings")
+}
+
+func TestUnreviewedRelocationDoesNotHideOtherDrift(t *testing.T) {
+	s := start(t)
+	declaration := `{"version":1,"name":"study","root":"home","types":{
+		"home":{"kind":"folder","requires":{"README.md":"index","Notes":"notes"}},
+		"index":{"kind":"file","extensions":["md"],"requires":{"sections":["Purpose"]}},
+		"notes":{"kind":"folder"}}}`
+	write(t, "input", declaration)
+	s.run(0, "init", "study", "--config", "input")
+	write(t, "study/spaces.json", strings.Replace(declaration, "Notes", "Logs", 1))
+	write(t, "study/README.md", "# Study")
+	write(t, "study/stray.txt", "preserve")
+
+	want := []map[string]any{
+		{"kind": "ambiguous"},
+		{"path": "Logs", "status": "missing"},
+		{"path": "Notes", "reason": "no_matching_type"},
+		{"path": "README.md", "reason": "missing_section", "name": "Purpose"},
+		{"path": "stray.txt", "reason": "no_matching_type"},
+	}
+	if got := s.json(1, "check", "study"); !reflect.DeepEqual(got.Items, want) {
+		t.Fatalf("check hid drift: %+v", got.Items)
+	}
+	contains(t, s.run(1, "check", "study", "--recursive").out, "missing Logs", "missing_section: Purpose", "stray.txt: no_matching_type")
+	contains(t, s.run(1, "doctor", "study").out, "pending layout change", "Logs: missing", "missing_section: Purpose", "stray.txt: no_matching_type")
+	absent(t, "study/Logs")
+	folders(t, "study/Notes")
+	if read(t, "study/stray.txt") != "preserve" {
+		t.Fatal("check changed a user file")
+	}
 }
 
 func TestPendingMovesBlockContentCreationAndFreshSyncOfOldPaths(t *testing.T) {
