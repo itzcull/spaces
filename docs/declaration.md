@@ -269,6 +269,9 @@ overwrites a file. Use `--json` to read the path from `data`.
 ## Checking files
 
 Run `spaces check --json` to see each path and its reason for drift.
+If you removed one required folder and added another, the result also has an
+item with `"kind": "ambiguous"`. [Review the change](lifecycle.md#change-a-folder-path)
+before you sync. The check still reports each path that breaks the current rules.
 The parent folder type determines the rules for each child. A required
 file can be missing (`missing_file`) or have the wrong kind (`wrong_kind`).
 An additional child can match no type (`no_matching_type`) or multiple
